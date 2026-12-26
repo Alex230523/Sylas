@@ -12,6 +12,7 @@ import {
   updatePlace,
 } from "../domains/travel/places";
 import { mergeInputSchema, mergePlaces } from "../domains/travel/place-merge";
+import { setPlaceCover } from "../domains/travel/place-photos";
 import {
   addChecklist,
   addStop,
@@ -138,6 +139,17 @@ export const setCoverAction = defineAction({
   agents: "autonomous",
   input: z.object({ tripId: id, assetId: assetIdSchema }),
   run: ({ db, actor }, input) => setTripCover(db, input.tripId, input.assetId, actor),
+});
+
+/** Atlas : la couverture d'un lieu, choisie parmi les photos prises ici ; `null` rend le choix à SYLAS. Se défait d'un geste. */
+export const setPlaceCoverAction = defineAction({
+  name: "travel.place.cover.set",
+  module: "voyages",
+  summary: "Choisir la photo de couverture d'un lieu, ou revenir au choix automatique",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ id, assetId: assetIdSchema.nullable() }),
+  run: ({ db, actor }, input) => setPlaceCover(db, input.id, input.assetId, actor),
 });
 
 export const rereadPhotosAction = defineAction({

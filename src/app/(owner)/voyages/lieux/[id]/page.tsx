@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { formatDayYear } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { PlaceActions, PlacePresenceActions } from "@/components/memory/place-forms";
-import { MergeButton, PlaceOpinion, PlaceVisitForm } from "@/components/travel/place-card-forms";
+import { MergeButton, PlaceCoverPicker, PlaceOpinion, PlaceVisitForm } from "@/components/travel/place-card-forms";
 import { WishExtrasForms, WishForm, WishPlanForm } from "@/components/travel/wish-forms";
 import { localDate } from "@/lib/time";
 import { countriesByName, countryName } from "@/domains/travel/countries";
@@ -124,8 +124,19 @@ export default async function PlacePage({
               ))}
               {photos.trips.length > 3 ? ` et ${photos.trips.length - 3} autre${photos.trips.length > 4 ? "s" : ""}` : ""}. Celle-ci date du{" "}
               {formatDayYear(photos.cover.day)}
-              {photos.cover.favorite ? " ; c'est une favorite" : ""}.
+              {photos.cover.favorite ? " ; c'est une favorite" : ""}
+              {photos.chosen ? " ; tu l'as choisie" : ""}.
             </figcaption>
+            {photos.gallery.length > 1 && (
+              <PlaceCoverPicker
+                id={place.id}
+                name={place.name}
+                photos={photos.gallery.map((p) => ({ assetId: p.assetId, day: p.day, favorite: p.favorite }))}
+                coverAssetId={photos.cover.assetId}
+                chosen={photos.chosen}
+                total={photos.total}
+              />
+            )}
           </figure>
         )}
         {photos.total > 0 && !photosReady && (

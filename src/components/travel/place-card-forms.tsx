@@ -122,3 +122,83 @@ export function MergeButton({ keepId, otherId, otherName }: { keepId: string; ot
     </div>
   );
 }
+
+/**
+ * Choisir la couverture d'un lieu parmi les photos prises ici. Les vignettes passent par la route privée des
+ * photos de voyage ; seul l'identifiant de la photo choisie est gardé.
+ */
+export function PlaceCoverPicker({
+  id,
+  name,
+  photos,
+  coverAssetId,
+  chosen,
+  total,
+}: {
+  id: string;
+  name: string;
+  photos: { assetId: string; day: string; favorite: boolean }[];
+  coverAssetId: string;
+  chosen: boolean;
+  total: number;
+}) {
+  const { busy, error, errorCode, run } = useAction();
+  const set = (assetId: string | null) => void run(() => api(`/api/voyages/lieux/${id}/couverture`, { method: "PUT", body: { assetId } }));
+  return (
+    <details>
+      <summary className="tiny">Choisir la couverture</summary>
+      <div className="stack" style={{ gap: 8, marginTop: 8 }}>
+        <ul
+          aria-label={`Photos prises à ${name}`}
+          style={{ display: "flex", flexWrap: "wrap", gap: 8, listStyle: "none", padding: 0, margin: 0 }}
+        >
+          {photos.map((photo, index) => {
+            const current = photo.assetId === coverAssetId;
+            return (
+              <li key={photo.assetId}>
+                <button
+                  type="button"
+                  aria-pressed={current}
+                  disabled={busy}
+                  onClick={() => set(photo.assetId)}
+                  style={{
+                    padding: 0,
+                    border: current ? "3px solid var(--accent)" : "3px solid transparent",
+                    borderRadius: 10,
+                    background: "transparent",
+                    cursor: "pointer",
+                    display: "block",
+                  }}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element -- photo d'Immich par une route privée */}
+                  <img
+                    src={`/api/voyages/photos/${photo.assetId}?taille=vignette`}
+                    alt={`Photo ${index + 1}, du ${photo.day.split("-").reverse().join("/")}${photo.favorite ? ", favorite" : ""}${current ? ", couverture actuelle" : ""}`}
+                    width={96}
+                    height={96}
+                    loading="lazy"
+                    style={{ width: 96, height: 96, objectFit: "cover", borderRadius: 7, display: "block" }}
+                  />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="tiny soft" style={{ margin: 0 }}>
+          {total > photos.length
+            ? `Les ${photos.length} premières des ${total} photos prises ici : favorites d'abord, puis les plus récentes.`
+            : "Favorites d'abord, puis les plus récentes."}{" "}
+          {chosen ? "Cette couverture est ton choix." : "Sans choix de ta part, SYLAS prend la première."}
+        </p>
+        {chosen && (
+          <div>
+            <button type="button" className="btn small" disabled={busy} onClick={() => set(null)}>
+              Revenir au choix automatique
+            </button>
+          </div>
+        )}
+        <Feedback error={error} notice="" code={errorCode} />
+      </div>
+    </details>
+  );
+}
