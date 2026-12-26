@@ -176,6 +176,12 @@ Quatre règles du plan directeur : **rien n'est exposé, tout est chiffré, chaq
   - seuls les vocaux demandés par Alex sont écoutés, jamais ceux d'une conversation privée ou exclue ; rien n'est écrit si elle le devient pendant l'écoute ;
   - le texte est chiffré (`encryptField`, contexte `message_transcripts/<message>/<place>`), gardé quand le son s'efface, supprimé avec le message ; ni les événements, ni les journaux ne le portent (la sortie du moteur est coupée) ;
   - une transcription est un contenu externe comme un message : lue par des règles, jamais par une IA. Un passage incertain ne fonde ni demande, ni décision, ni échéance.
+- **Traduction des messages, étape 17D (26/12/2026, [ADR 0067](decisions/0067-traduction-locale-des-messages.md))** :
+  - le conteneur qui traduit n'a pas Internet, aucun port publié, aucun droit, un disque en lecture seule, et n'écrit aucun texte dans ses journaux. Celui qui télécharge les modèles a Internet et ne voit jamais un message ; leurs empreintes sont vérifiées à chaque démarrage ;
+  - `SYLAS_TRANSLATION_URL` refuse toute adresse hors de la machine ;
+  - aucune traduction n'est enregistrée : elle vit dans l'écran ouvert, et ne passe ni dans la liste, ni dans une alerte, ni dans la recherche. Une conversation exclue n'est pas traduite ;
+  - le texte traduit est un contenu externe comme l'original : jamais lu par une IA, et seuls les liens présents dans l'original sont cliquables ;
+  - les routes demandent la session d'Alex et l'origine de SYLAS ; elles n'écrivent rien.
 - **Annuaire et exports (Communication V7, étape 04)** :
   - un export du carnet (CSV, Excel, vCard, PDF) demande une connexion de moins de 30 minutes, se prévisualise avant d'être produit, n'est envoyé à personne et ne contient jamais les notes privées, idées de cadeaux, champs libres ni coordonnées bancaires ; une cellule qui commencerait par `=`, `+`, `-` ou `@` est neutralisée ; le journal d'audit note le format, la portée et le nombre de fiches, jamais un nom ;
   - l'état de l'annuaire passe dans l'adresse (critères et identifiants internes seulement, jamais un nom ni une adresse) ; le mail collectif se prépare en copie cachée et s'ouvre dans l'application de mail : SYLAS n'envoie rien ;

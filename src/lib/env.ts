@@ -261,6 +261,20 @@ export function embeddingsService(env: EnvSource = process.env): { url: string; 
   return { url: url.replace(/\/+$/, ""), model: readSetting(env, "SYLAS_EMBEDDINGS_MODEL") ?? "intfloat/multilingual-e5-small" };
 }
 
+/**
+ * L'adresse d'un moteur local (transcription, traduction) : un conteneur voisin, dont le nom n'a pas de point, ou la machine
+ * elle-même. Un réglage ne peut donc pas envoyer un message ou un vocal à un service distant.
+ */
+function localEngineUrl(env: EnvSource, name: string, engine: string, example: string): string | undefined {
+  const url = readSetting(env, name);
+  if (!url) return undefined;
+  const parsed = URL.canParse(url) ? new URL(url) : null;
+  const local = parsed && (/^[a-z0-9-]+$/i.test(parsed.hostname) || parsed.hostname === "127.0.0.1");
+  if (!parsed || parsed.protocol !== "http:" || !local || parsed.username || parsed.password)
+    throw new ConfigError(`${name} doit désigner ${engine}, par exemple ${example}.`);
+  return url.replace(/\/+$/, "");
+}
+
 /** Les modèles que l'image `deploy/transcription` sait télécharger et vérifier (ADR 0066). */
 export const TRANSCRIPTION_MODELS = ["large-v3-turbo-q5_0", "medium-q5_0", "small-q5_1"] as const;
 
@@ -269,14 +283,8 @@ export const TRANSCRIPTION_MODELS = ["large-v3-turbo-q5_0", "medium-q5_0", "smal
  * s'écoute, il ne se lit pas. L'adresse ne mène jamais hors de la machine : pas de service distant par simple réglage.
  */
 export function transcriptionService(env: EnvSource = process.env): { url: string; model: string } | undefined {
-  const url = readSetting(env, "SYLAS_TRANSCRIPTION_URL");
-  if (!url) return undefined;
-  const parsed = URL.canParse(url) ? new URL(url) : null;
-  // Un nom de service Docker n'a pas de point ; le reste est la machine elle-même.
-  const local = parsed && (/^[a-z0-9-]+$/i.test(parsed.hostname) || parsed.hostname === "127.0.0.1");
-  if (!parsed || parsed.protocol !== "http:" || !local || parsed.username || parsed.password)
-    throw new ConfigError("SYLAS_TRANSCRIPTION_URL doit désigner le moteur local, par exemple http://transcription:8080.");
-  return { url: url.replace(/\/+$/, ""), model: readSetting(env, "SYLAS_TRANSCRIPTION_MODEL") ?? TRANSCRIPTION_MODELS[0] };
+  const url = localEngineUrl(env, "SYLAS_TRANSCRIPTION_URL", "le moteur local", "http://transcription:8080");
+  return url ? { url, model: readSetting(env, "SYLAS_TRANSCRIPTION_MODEL") ?? TRANSCRIPTION_MODELS[0] } : undefined;
 }
 
 /**
@@ -303,6 +311,15 @@ export function openLibraryService(env: EnvSource = process.env): { baseUrl: str
       throw new ConfigError(`${name} doit être une adresse http(s) (ou « off »).`);
   }
   return { baseUrl: base.replace(/\/+$/, ""), coversUrl: covers.replace(/\/+$/, "") };
+}
+
+/**
+ * Traducteur local des messages (V7, étape 17D, ADR 0067) : `deploy/traduction`, profil Docker « traduction ». Absent : pas
+ * de bouton « Traduire ». L'adresse ne mène jamais hors de la machine : pas de service distant par simple réglage.
+ */
+export function translationService(env: EnvSource = process.env): { url: string } | undefined {
+  const url = localEngineUrl(env, "SYLAS_TRANSLATION_URL", "le traducteur local", "http://traduction:8080");
+  return url ? { url } : undefined;
 }
 
 /**
