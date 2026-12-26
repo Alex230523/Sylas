@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createItem } from "@/lib/items/items";
 import { listEvents } from "@/lib/events/events";
-import { addLink, addPersonRole, createMention } from "@/domains/crm/identities";
+import { addLink, addPersonRole, createMention, declareAffiliation } from "@/domains/crm/identities";
 import { recordEncounter } from "@/domains/crm/encounters";
 import {
   answerPlacementQuestion,
@@ -13,9 +13,10 @@ import {
   setGroupImportance,
   setMainGroup,
   setProximity,
+  showOrganization,
 } from "@/domains/crm/network";
 import { changeListMembers, createContactList, deleteContactList, listContactLists, updateContactList } from "@/domains/crm/directory";
-import { createPerson } from "@/domains/crm/people";
+import { createPerson, updatePerson } from "@/domains/crm/people";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 
 /**
@@ -276,6 +277,68 @@ describe("Groupes d'Alex (16E)", () => {
     expect((await db.pool.query(`SELECT 1 FROM crm_network_groups WHERE group_key = $1`, [key])).rowCount).toBe(0);
     expect((await db.pool.query(`SELECT 1 FROM crm_network_people WHERE main_group IS NOT NULL`)).rowCount).toBe(0);
     expect((await db.pool.query(`SELECT count(*)::int AS n FROM crm_people`)).rows[0].n).toBe(people);
+  });
+});
+
+describe("Organisations de la carte (16F)", () => {
+  const view = () => myNetwork(db.pool, NOW);
+  let atelier = "";
+
+  it("membres tirés des fiches : en cours seulement, une fois chacun ; dernier contact daté", async () => {
+    // Paul : champ de la fiche et affiliation ; Lou : hors de la carte ; Sam : poste terminé.
+    await updatePerson(db.pool, ids.pro!, { organization: "Atelier Fictif" }, owner);
+    await declareAffiliation(db.pool, { personId: ids.pro!, organization: "Atelier Fictif", role: "Gérant" }, owner);
+    await declareAffiliation(db.pool, { personId: ids.lou!, organization: "Atelier Fictif" }, owner);
+    await declareAffiliation(db.pool, { personId: ids.sam!, organization: "Atelier Fictif", past: true }, owner);
+    const { nodes, periphery, organizations, zones } = await view();
+    atelier = organizations[0]!.id;
+    expect(organizations).toEqual([
+      {
+        id: atelier,
+        name: "Atelier Fictif",
+        onNetwork: false,
+        members: [
+          { id: ids.lou, label: "Lou Inconnue", shown: false },
+          { id: ids.pro, label: "Paul Bureau", shown: true },
+        ],
+      },
+    ]);
+    const node = (key: string) => nodes.find((n) => n.id === ids[key])!;
+    expect(node("pro")).toMatchObject({ organizations: [{ id: atelier, label: "Atelier Fictif" }], contactDays: 1 });
+    expect(node("sam")).toMatchObject({ organizations: [], contactDays: 2 });
+    expect(node("lea").contactDays).toBeNull();
+    expect(periphery.find((p) => p.id === ids.lou)).toMatchObject({ organizations: [{ id: atelier }], contactDays: null });
+    // Rien n'est montré sans le choix d'Alex.
+    expect(zones.some((z) => z.key.startsWith("organisation:"))).toBe(false);
+  });
+
+  it("montrée : sa zone, sans toucher ni proximité ni fiche ; retirée, elle retrouve ses réglages", async () => {
+    const key = `organisation:${atelier}`;
+    const before = (await view()).nodes.find((n) => n.id === ids.pro)!;
+    await showOrganization(db.pool, { organizationId: atelier, onNetwork: true }, owner);
+    await setGroupImportance(db.pool, { group: key, dimension: "professionnelle", importance: "majeur" }, owner);
+    let now = await view();
+    const after = now.nodes.find((n) => n.id === ids.pro)!;
+    expect(after).toMatchObject({ level: before.level, reasons: before.reasons, groups: [key, ...before.groups] });
+    expect(now.zones.find((z) => z.key === key)).toMatchObject({ label: "Atelier Fictif", count: 1 });
+    expect((await personNetwork(db.pool, ids.pro!, NOW))!.groups[0]).toMatchObject({ key, label: "Atelier Fictif" });
+    await showOrganization(db.pool, { organizationId: atelier, onNetwork: false }, owner);
+    expect((await view()).nodes.find((n) => n.id === ids.pro)!.groups).toEqual(before.groups);
+    await showOrganization(db.pool, { organizationId: atelier, onNetwork: true }, owner);
+    now = await view();
+    expect(now.groups.find((g) => g.key === key)!.importance).toEqual({ professionnelle: "majeur" });
+    await showOrganization(db.pool, { organizationId: atelier, onNetwork: false }, owner);
+    const events = await listEvents(db.pool, { type: "crm.network_changed" });
+    expect(events.map((e) => (e.payload as { what: string }).what)).toContain("organization_shown");
+    expect(JSON.stringify(events.map((e) => e.payload))).not.toContain("Atelier");
+  });
+
+  it("une organisation archivée ou inconnue ne se montre pas", async () => {
+    await expect(showOrganization(db.pool, { organizationId: ids.pro!, onNetwork: true }, owner)).rejects.toThrow("introuvable");
+    await db.pool.query(`UPDATE items SET archived_at = now() WHERE id = $1`, [atelier]);
+    await expect(showOrganization(db.pool, { organizationId: atelier, onNetwork: true }, owner)).rejects.toThrow("introuvable");
+    expect((await view()).organizations).toEqual([]);
+    await db.pool.query(`UPDATE items SET archived_at = NULL WHERE id = $1`, [atelier]);
   });
 });
 

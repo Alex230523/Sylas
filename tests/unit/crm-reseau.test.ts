@@ -1,3 +1,4 @@
+import { matchesFilters, NO_FILTER, validFilters, type Filters } from "@/components/crm/network-filters";
 import { describe, expect, it } from "vitest";
 import { boundedPlace, fanOut, layoutNetwork, RING_RADIUS, ringAt, sectorPath } from "@/domains/crm/network-layout";
 import {
@@ -7,6 +8,7 @@ import {
   circleOfType,
   groupRank,
   listGroupKey,
+  organizationGroupKey,
   orderGroups,
   placedLevel,
   placementQuestion,
@@ -65,6 +67,44 @@ describe("groupes d'Alex (16E)", () => {
     expect(circleNamed(" amis PROCHES ")).toBe("Amis proches");
     expect(circleNamed("Anciens du camp")).toBeNull();
     expect(suggestProximity({ ...none, groups: [camp] })).toEqual(suggestProximity(none));
+  });
+});
+
+describe("filtres de la carte (16F)", () => {
+  const paul = {
+    label: "Paul Bureau",
+    groups: ["professionnel"],
+    families: ["professionnel"],
+    projects: ["tigerstorm"],
+    organizations: [{ id: "o1", label: "Atelier Fictif" }],
+    contactDays: 40,
+  };
+  const only = (f: Partial<Filters>) => ({ ...NO_FILTER, ...f });
+
+  it("organisation et dernier contact, combinés aux autres", () => {
+    expect(matchesFilters(paul, NO_FILTER)).toBe(true);
+    expect(matchesFilters(paul, only({ organization: "o1", contact: "trimestre" }))).toBe(true);
+    expect(matchesFilters(paul, only({ organization: "o1", contact: "mois" }))).toBe(false);
+    expect(matchesFilters(paul, only({ organization: "o2" }))).toBe(false);
+    expect(matchesFilters(paul, only({ organization: "o1", project: "volte" }))).toBe(false);
+  });
+
+  it("les périodes : bornes, plus d'un an, aucun connu ; un proche sans fiche n'en a aucune", () => {
+    const at = (contactDays: number | null | undefined, contact: string) => matchesFilters({ ...paul, contactDays }, only({ contact }));
+    expect([at(30, "mois"), at(31, "mois"), at(365, "an"), at(366, "an"), at(366, "ancien")]).toEqual([true, false, true, false, true]);
+    expect([at(null, "aucun"), at(null, "ancien"), at(3, "aucun")]).toEqual([true, false, false]);
+    expect(["mois", "ancien", "aucun"].map((c) => at(undefined, c))).toEqual([false, false, false]);
+  });
+
+  it("un choix disparu, ou une vue gardée par une version d'avant, ne filtre pas", () => {
+    const known = { project: new Set(["p"]), group: new Set<string>(), family: new Set<string>(), organization: new Set(["o1"]) };
+    expect(validFilters({ project: "p", organization: "o9", group: "liste:x", contact: "siècle" }, known)).toEqual(only({ project: "p" }));
+  });
+
+  it("une organisation montrée passe après les cercles intimes et les groupes d'Alex, avant les cercles ordinaires", () => {
+    const [atelier, camp] = [organizationGroupKey("a"), listGroupKey("camp")];
+    expect(orderGroups(["professionnel", atelier, camp, "couple"])).toEqual(["couple", camp, atelier, "professionnel"]);
+    expect(circleLabel(atelier, new Map(), new Map([[atelier, "Atelier Fictif"]]))).toBe("Atelier Fictif");
   });
 });
 

@@ -241,3 +241,24 @@
 .circleBody {
   padding: 4px 12px 12px;
 }
+.outside {
+  /* 44 px au doigt, sans « flex » qui effacerait la flèche. */
+  padding: 14px 0;
+  cursor: pointer;
+}
+.outsideList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.outsideList a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+/* 16F : sous tes groupes, dans le même bloc. */
+.organizations {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
