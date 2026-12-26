@@ -562,6 +562,7 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
                     inTrash={messages.every((m) => m.folder === "trash")}
                     snooze={snooze ? snooze.toISOString() : null}
                     snoozeChoices={choices}
+                    archiveLeaves={(view === "boite" || view === "a-traiter") && !q && !categoryId && !projectId && !casquette}
                   />
                   <TransformButton key={(lastIncoming ?? latest).itemId} source={{ type: "mail", id: (lastIncoming ?? latest).itemId }} />
                   {/* Le dernier message est d'Alex : il peut demander à suivre la réponse après coup. */}

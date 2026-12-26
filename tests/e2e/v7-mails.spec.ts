@@ -292,5 +292,34 @@ test("un geste de la liste se voit avant la réponse du serveur ; un refus le d�
   await fast.reload();
   await expect(fast.getByRole("navigation", { name: "Vues des mails" })).toBeVisible();
   await expect(line).toHaveCount(0);
+
+  // Depuis le fil ouvert : « Archiver » fait partir la ligne de la liste au clic ; un refus la ramène.
+  await mail("vite-fil", { subject: "Archivé du fil (e2e-05a)", minutes: 4 });
+  await fast.goto("/mails?compte=e2e-05a&vue=boite");
+  await pageReady(fast);
+  const second = fast.locator(".conv-row").filter({ hasText: "Archivé du fil (e2e-05a)" });
+  await second.getByRole("link").first().click();
+  await expect(bar.getByRole("button", { name: "Archiver" })).toBeVisible();
+  await fast.waitForLoadState("networkidle");
+  let again: () => void = () => undefined;
+  let gate = new Promise<void>((resolve) => (again = resolve));
+  let refused = true;
+  await fast.route("**/api/mails/gerer", async (route) => {
+    await gate;
+    if (refused) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "CONFLICT" }) });
+    await route.continue();
+  });
+  await bar.getByRole("button", { name: "Archiver" }).click();
+  await expect(second).toBeHidden();
+  again();
+  await expect(second).toBeVisible();
+  await expect(fast.getByRole("alert").filter({ hasText: "impossible dans l'état actuel" })).toBeVisible();
+  gate = new Promise<void>((resolve) => (again = resolve));
+  refused = false;
+  await bar.getByRole("button", { name: "Archiver" }).click();
+  await expect(second).toBeHidden();
+  again();
+  await expect(second).toHaveCount(0);
+  await fast.unrouteAll({ behavior: "wait" });
   await context.close();
 });

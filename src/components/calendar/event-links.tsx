@@ -2,6 +2,7 @@
 
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
+import { useInstantValue } from "../use-instant";
 import { submitHandler } from "../forms";
 
 /**
@@ -82,6 +83,8 @@ export function EventHabitForm({
   today: string | null;
 }) {
   const { busy, error, notice, run } = useAction();
+  // La coche répond au clic ; le serveur confirme derrière, un échec la remet.
+  const [habitDone, showHabitDone] = useInstantValue(linked?.done ?? false, busy);
   return (
     <div className="stack" style={{ gap: 8 }}>
       <form
@@ -114,13 +117,14 @@ export function EventHabitForm({
           <button
             type="button"
             className="btn small"
-            aria-pressed={linked.done}
+            aria-pressed={habitDone}
             disabled={busy}
-            onClick={() =>
-              void run(() => api(`/api/journal/habitudes/${linked.id}/coche`, { method: "PUT", body: { day: today, done: !linked.done } }))
-            }
+            onClick={() => {
+              showHabitDone(!habitDone);
+              void run(() => api(`/api/journal/habitudes/${linked.id}/coche`, { method: "PUT", body: { day: today, done: !habitDone } }));
+            }}
           >
-            {linked.done ? `Décocher « ${linked.name} » aujourd'hui` : `Cocher « ${linked.name} » aujourd'hui`}
+            {habitDone ? `Décocher « ${linked.name} » aujourd'hui` : `Cocher « ${linked.name} » aujourd'hui`}
           </button>
         </div>
       )}
