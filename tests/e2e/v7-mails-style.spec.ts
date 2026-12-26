@@ -175,7 +175,7 @@ test("rédaction : la signature garde ses styles, « Mon style » suit le projet
   await composer().getByRole("button", { name: "Aperçu" }).click();
   const frame = page.getByRole("dialog", { name: "Aperçu du mail" }).frameLocator("iframe");
   await expect(frame.locator("strong")).toHaveText("Alex Essai");
-  await expect(frame.locator("a")).toHaveAttribute("href", "https://club.example.test");
+  await expect(frame.getByRole("link", { name: "Club fictif", exact: true })).toHaveAttribute("href", "https://club.example.test");
   // Le logo de l'aperçu est l'image elle-même : le cadre isolé ne lit aucune adresse.
   const logo = frame.getByRole("img", { name: "Logo du club fictif" });
   await expect(logo).toHaveAttribute("src", /^data:image\/png/);
