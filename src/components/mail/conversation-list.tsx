@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { Avatar, Empty, Tag } from "../hud";
 import { formatDue } from "../format";
 import { FicheButton } from "../today/fiche-dialog";
 import { useAction } from "../use-action";
 import { api } from "../use-api";
+import { useInstant } from "../use-instant";
 import { SenderToolDialog, type ClassifyTargets, type SenderToolKind } from "./sender-tools";
 import { SnoozeDialog, type SnoozeChoiceView } from "./snooze-dialog";
 
@@ -81,13 +82,38 @@ function idsFor(row: ConversationRowView, action: Action): string[] {
   }
 }
 
+/**
+ * Ce qu'un geste change sur la ligne, tout de suite (audit de vitesse du 25/12/2026) : lu, important, ou la ligne
+ * qui quitte la vue. Le serveur confirme derrière ; la liste relue fait foi dès qu'elle arrive.
+ */
+export type RowPatch =
+  { gone: true } | Pick<ConversationRowView, "unread" | "unreadIds"> | Pick<ConversationRowView, "starred" | "starredIds">;
+
+export function instantPatch(row: ConversationRowView, action: Action, archiveLeaves: boolean): RowPatch | null {
+  switch (action) {
+    case "read":
+      return { unread: 0, unreadIds: [] };
+    case "unread":
+      return { unread: Math.max(1, row.unread), unreadIds: [...new Set([...row.unreadIds, row.mailId])] };
+    case "star":
+      return { starred: true, starredIds: [...new Set([...row.starredIds, row.mailId])] };
+    case "unstar":
+      return { starred: false, starredIds: [] };
+    case "archive":
+      // Hors de la boîte (recherche, « Tout »), une conversation archivée reste affichée : on attend le serveur.
+      return archiveLeaves ? { gone: true } : null;
+    default:
+      return { gone: true };
+  }
+}
+
 const who = (r: ConversationRowView) =>
   r.folder === "sent"
     ? `À ${r.to.map((a) => a.name || a.address).join(", ") || "—"}`
     : r.from?.name || r.from?.address || "Expéditeur inconnu";
 
 export function ConversationList({
-  rows,
+  rows: serverRows,
   today,
   empty,
   selected,
@@ -98,6 +124,7 @@ export function ConversationList({
   snoozeChoices,
   targets,
   results,
+  archiveLeaves = false,
 }: {
   rows: ConversationRowView[];
   today: string;
@@ -114,6 +141,8 @@ export function ConversationList({
   targets: ClassifyTargets;
   /** La vue telle que le serveur la relit, et son total : pour agir au-delà des lignes visibles. */
   results: { total: number; max: number; query: Record<string, string | undefined> };
+  /** Dans la boîte, archiver fait partir la conversation de la vue. */
+  archiveLeaves?: boolean;
 }) {
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const anchor = useRef<number | null>(null);
@@ -122,7 +151,30 @@ export function ConversationList({
   const [tool, setTool] = useState<{ kind: SenderToolKind; mailId: string } | null>(null);
   const [snoozing, setSnoozing] = useState<ConversationRowView[] | null>(null);
   const press = useRef<number | undefined>(undefined);
-  const { busy, error, run } = useAction();
+  // `writing` : on enchaîne les gestes (lu, important, archiver) sans attendre la relecture de la page.
+  const { writing: busy, error, run } = useAction();
+  // Réponse immédiate : la ligne montre le geste au clic, le serveur confirme derrière.
+  const instant = useInstant<RowPatch>(serverRows);
+  const patches = instant.values;
+  const rows = useMemo(
+    () =>
+      serverRows.flatMap((r) => {
+        const patch = patches[r.mailId];
+        if (!patch) return [r];
+        return "gone" in patch ? [] : [{ ...r, ...patch }];
+      }),
+    [serverRows, patches],
+  );
+  const showNow = (targets: ConversationRowView[], action: Action) => {
+    const keys: string[] = [];
+    for (const r of targets) {
+      const patch = instantPatch(r, action, archiveLeaves);
+      if (!patch) continue;
+      instant.choose(r.mailId, patch);
+      keys.push(r.mailId);
+    }
+    return () => keys.forEach((key) => instant.undo(key));
+  };
 
   const clear = () => {
     setPicked(new Set());
@@ -135,20 +187,19 @@ export function ConversationList({
   const hrefFor = (id: string) => `${base}${base.includes("?") ? "&" : "?"}fil=${id}`;
   const chosen = rows.filter((r) => picked.has(r.mailId));
 
-  const apply = useCallback(
-    (targets: ConversationRowView[], action: Action) => {
-      const mailIds = [...new Set(targets.flatMap((r) => idsFor(r, action)))];
-      if (!mailIds.length) return;
-      void run(() => api("/api/mails/gerer", { body: { mailIds, action } })).then((ok) => ok && setPicked(new Set()));
-    },
-    [run],
-  );
+  const apply = (targets: ConversationRowView[], action: Action) => {
+    const mailIds = [...new Set(targets.flatMap((r) => idsFor(r, action)))];
+    if (!mailIds.length) return;
+    const undo = showNow(targets, action);
+    void run(() => api("/api/mails/gerer", { body: { mailIds, action } })).then((ok) => (ok ? setPicked(new Set()) : undo()));
+  };
 
   /** Le geste de la barre : sur les lignes choisies, ou sur toute la vue relue par le serveur. */
   const applyBar = (action: Action) => {
     if (!everything) return apply(chosen, action);
-    void run(() => api("/api/mails/resultats", { body: { query: results.query, action, expected: results.total } })).then(
-      (ok) => ok && clear(),
+    const undo = showNow(rows, action);
+    void run(() => api("/api/mails/resultats", { body: { query: results.query, action, expected: results.total } })).then((ok) =>
+      ok ? clear() : undo(),
     );
   };
 

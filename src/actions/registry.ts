@@ -279,6 +279,7 @@ const ACTIONS = {
   "crm.network.answer": crm.answerPlacementAction,
   "crm.network.importance": crm.setGroupImportanceAction,
   "crm.network.main_group": crm.setMainGroupAction,
+  "crm.network.organization": crm.showOrganizationAction,
   "crm.person.merge": crm.mergePeopleAction,
   "crm.merge.undo": crm.undoMergeAction,
   "crm.relation_type.create": identities.createRelationTypeAction,

@@ -91,8 +91,9 @@ test("archiver une sélection : fait tout de suite, annulable 20 s, même après
   await page.getByRole("checkbox", { name: "Sélectionner : Premier fictif (e2e-05b)" }).click();
   await page.getByRole("checkbox", { name: "Sélectionner : Deuxième fictif (e2e-05b)" }).click();
   await page.getByRole("region", { name: "Sélection" }).getByRole("button", { name: "Archiver" }).click();
+  // La ligne part au clic, avant l'écriture : on attend la base.
   await expect(row("Premier fictif (e2e-05b)")).toHaveCount(0);
-  expect(await folder("un")).toBe("archive");
+  await expect.poll(() => folder("un")).toBe("archive");
   const undo = page.locator(".undo-bar");
   await expect(undo).toContainText("2 mails archivés");
   await capture("annuler");
@@ -136,12 +137,12 @@ test("corbeille depuis le menu, puis Restaurer depuis la Corbeille", async () =>
   await row("Troisième fictif (e2e-05b)").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Mettre à la corbeille" }).click();
   await expect(row("Troisième fictif (e2e-05b)")).toHaveCount(0);
-  expect(await folder("trois")).toBe("trash");
+  await expect.poll(() => folder("trois")).toBe("trash");
   await page.goto(`${view}&vue=corbeille`);
   await row("Troisième fictif (e2e-05b)").hover();
   await page.getByRole("button", { name: "Restaurer : Troisième fictif (e2e-05b)" }).click();
   await expect(row("Troisième fictif (e2e-05b)")).toHaveCount(0);
-  expect(await folder("trois")).toBe("inbox");
+  await expect.poll(() => folder("trois")).toBe("inbox");
 });
 
 test("mettre en attente : l'instant exact avant de valider, hors de la boîte, dans « En attente »", async () => {

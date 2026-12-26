@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
-import type { Dimension, Importance, NetworkCircle, NetworkEdge, NetworkNode, NetworkZone } from "@/domains/crm/network";
+import type { Dimension, Importance, NetworkCircle, NetworkEdge, NetworkNode, NetworkView, NetworkZone } from "@/domains/crm/network";
 import { boundedPlace, fanOut, ringAt, type Point } from "@/domains/crm/network-layout";
 import { LEVEL_LABEL, UNKNOWN_LABEL, type Level } from "@/domains/crm/network-proximity";
 import { api } from "../use-api";
 import { ArrangeBar, ARROWS, DropCard, MovePad, type Tool } from "./network-arrange";
 import { changeMember, NodeCircles } from "./network-circles";
+import { matchesFilters, NetworkFilters, NO_FILTER, validFilters, type Filters } from "./network-filters";
 import styles from "./network.module.css";
 
 /**
@@ -47,7 +48,7 @@ type ColorBy = "cercle" | "projet" | "relation";
 type SavedView = {
   scale: number;
   focus: { x: number; y: number };
-  filters: { q: string; project: string; group: string; family: string };
+  filters: Partial<Filters>;
   colorBy: ColorBy;
   dimension: Dimension;
 };
@@ -70,6 +71,9 @@ function takeView(): SavedView | null {
 
 export type GraphGroup = { key: string; label: string; importance: Partial<Record<Dimension, Importance>> };
 
+/** Une seule liste vide : une nouvelle à chaque rendu referait tous les calculs. */
+const NOBODY: NetworkView["periphery"] = [];
+
 export function NetworkGraph({
   mode,
   nodes: initialNodes,
@@ -79,6 +83,7 @@ export function NetworkGraph({
   groups: initialGroups,
   projects,
   circles = [],
+  periphery = NOBODY,
   centerId,
   people,
 }: {
@@ -91,6 +96,8 @@ export function NetworkGraph({
   projects: { id: string; label: string; color: string }[];
   /** Les groupes d'Alex (Mon réseau seulement). */
   circles?: NetworkCircle[];
+  /** Personnes non dessinées, que les filtres trouvent aussi. */
+  periphery?: NetworkView["periphery"];
   centerId: string;
   /** Fiches proposées pour rattacher une mention (vue d'une fiche). */
   people?: { id: string; label: string }[];
@@ -111,7 +118,7 @@ export function NetworkGraph({
   const [hovered, setHovered] = useState<string | null>(null);
   const [colorBy, setColorBy] = useState<ColorBy>("cercle");
   const [dimension, setDimension] = useState<Dimension>("personnelle");
-  const [filters, setFilters] = useState({ q: "", project: "", group: "", family: "" });
+  const [filters, setFilters] = useState<Filters>(NO_FILTER);
   const [notice, setNotice] = useState<{ text: string; undo?: () => Promise<void> } | null>(null);
 
   // 16C : les places déplacées ici, avant que le serveur ne les rende ; la bulle tenue ; le dépôt à confirmer.
@@ -131,7 +138,7 @@ export function NetworkGraph({
       if (!saved) return;
       setScale(saved.scale);
       setFocus(saved.focus);
-      setFilters(saved.filters);
+      setFilters({ ...NO_FILTER, ...saved.filters });
       setColorBy(saved.colorBy);
       setDimension(saved.dimension);
     });
@@ -167,7 +174,7 @@ export function NetworkGraph({
   }, [initialGroups, extra.groups]);
   const groupIndex = useMemo(() => new Map(groups.map((g, i) => [g.key, i])), [groups]);
   const projectColor = useMemo(() => new Map(projects.map((p) => [p.id, p.color])), [projects]);
-  const families = useMemo(() => [...new Set(nodes.flatMap((n) => n.families))].sort(), [nodes]);
+  const families = useMemo(() => [...new Set([...nodes, ...periphery].flatMap((n) => n.families))].sort(), [nodes, periphery]);
   const colorOfGroup = (key: string) => {
     const i = groupIndex.get(key);
     return i !== undefined && i < PALETTE.length ? PALETTE[i]! : OTHER;
@@ -181,15 +188,19 @@ export function NetworkGraph({
     }
     return n.groups[0] ? colorOfGroup(n.groups[0]) : OTHER;
   };
+  const organizations = useMemo(() => {
+    const known = new Map([...nodes, ...periphery].flatMap((n) => (n.organizations ?? []).map((o) => [o.id, o.label] as const)));
+    return [...known].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label, "fr"));
+  }, [nodes, periphery]);
   // Un groupe retiré ou supprimé entre-temps ne laisse pas la carte grisée par un filtre qu'on ne voit plus.
-  const groupFilter = groupIndex.has(filters.group) ? filters.group : "";
-  const matches = (n: NetworkNode) =>
-    n.kind === "me" ||
-    ((!filters.q || n.label.toLowerCase().includes(filters.q.toLowerCase())) &&
-      (!filters.project || n.projects.includes(filters.project)) &&
-      (!groupFilter || n.groups.includes(groupFilter)) &&
-      (!filters.family || n.families.includes(filters.family)));
-  const filtering = Boolean(filters.q || filters.project || groupFilter || filters.family);
+  const active = validFilters(filters, {
+    project: new Set(projects.map((p) => p.id)),
+    group: new Set(groupIndex.keys()),
+    family: new Set(families),
+    organization: new Set(organizations.map((o) => o.value)),
+  });
+  const matches = (n: NetworkNode) => n.kind === "me" || matchesFilters(n, active);
+  const filtering = Object.values(active).some(Boolean);
   const edge = edges.find((e) => e.id === activeEdge) ?? null;
   const lit = edge ? new Set([edge.a, edge.b]) : null;
   const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -410,52 +421,16 @@ export function NetworkGraph({
 
   return (
     <div className="stack">
-      <form className={`cluster ${styles.filters}`} role="search" aria-label="Filtres du réseau" onSubmit={(e) => e.preventDefault()}>
-        <label className="field">
-          <span>Personne</span>
-          <input
-            className="input"
-            value={filters.q}
-            onChange={(e) => setFilters({ ...filters, q: e.target.value })}
-            placeholder="Chercher un nom"
-          />
-        </label>
-        <label className="field">
-          <span>Projet</span>
-          <select className="select" value={filters.project} onChange={(e) => setFilters({ ...filters, project: e.target.value })}>
-            <option value="">Tous</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {mode === "me" && (
-          <label className="field">
-            <span>Cercle ou groupe</span>
-            <select className="select" value={groupFilter} onChange={(e) => setFilters({ ...filters, group: e.target.value })}>
-              <option value="">Tous</option>
-              {groups.map((g) => (
-                <option key={g.key} value={g.key}>
-                  {g.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <label className="field">
-          <span>Type de lien</span>
-          <select className="select" value={filters.family} onChange={(e) => setFilters({ ...filters, family: e.target.value })}>
-            <option value="">Tous</option>
-            {families.map((f) => (
-              <option key={f} value={f}>
-                {FAMILY_LABEL[f] ?? f}
-              </option>
-            ))}
-          </select>
-        </label>
-      </form>
+      <NetworkFilters
+        filters={active}
+        onChange={setFilters}
+        projects={projects.map((p) => ({ value: p.id, label: p.label }))}
+        groups={mode === "me" ? groups.map((g) => ({ value: g.key, label: g.label })) : undefined}
+        families={families.map((f) => ({ value: f, label: FAMILY_LABEL[f] ?? f }))}
+        organizations={organizations}
+        onMap={filtering ? nodes.filter((n) => n.kind !== "me" && matches(n)).length : null}
+        outside={filtering ? periphery.filter((p) => matchesFilters(p, active)) : []}
+      />
 
       {mode === "me" && (
         <ArrangeBar
@@ -515,7 +490,7 @@ export function NetworkGraph({
             <Link
               className="btn small"
               href="/contacts/reseau/evolution"
-              onClick={() => keepView({ scale, focus, filters, colorBy, dimension })}
+              onClick={() => keepView({ scale, focus, filters: active, colorBy, dimension })}
             >
               Évolution
             </Link>
@@ -539,7 +514,7 @@ export function NetworkGraph({
             const color = colorOfGroup(z.key);
             const dash = importance ? DASH[importance] : null;
             return (
-              <g key={z.key} opacity={filtering && groupFilter && groupFilter !== z.key ? 0.25 : 1}>
+              <g key={z.key} opacity={active.group && active.group !== z.key ? 0.25 : 1}>
                 <path
                   d={z.path}
                   fill={color}

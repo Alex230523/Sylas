@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { createItem } from "../../src/lib/items/items";
 import { createPool, type Pool } from "../../src/lib/db";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
+import { pageReady } from "../support/page-ready";
 import { expectNoA11yViolations } from "./a11y";
 
 /**
@@ -215,4 +216,81 @@ test("sur téléphone, le fil prend l'écran et « ← Liste » y ramène", asyn
   await expect(page.getByRole("navigation", { name: "Vues des mails" })).toBeVisible();
   await expectNoA11yViolations(page);
   await page.setViewportSize({ width: 1440, height: 1000 });
+});
+
+test("un geste de la liste se voit avant la réponse du serveur ; un refus le défait", async ({ browser }) => {
+  await mail("vite", { subject: "Réponse immédiate (e2e-05a)", minutes: 5 });
+  // Service worker coupé : une fois aux commandes, il ferait passer les requêtes retenues hors de l'interception.
+  const context = await browser.newContext({
+    baseURL: E2E_BASE_URL,
+    locale: "fr-BE",
+    timezoneId: "Europe/Brussels",
+    storageState: E2E_OWNER_STATE,
+    viewport: { width: 1440, height: 1000 },
+    serviceWorkers: "block",
+  });
+  const fast = await context.newPage();
+  await fast.goto("/mails?compte=e2e-05a&vue=boite");
+  await pageReady(fast);
+  const line = fast.locator(".conv-row").filter({ hasText: "Réponse immédiate (e2e-05a)" });
+  await expect(line).toHaveCount(1);
+  let release: () => void = () => undefined;
+  let refuse = false;
+  let asked = 0;
+  const hold = () => new Promise<void>((resolve) => (release = resolve));
+  let held = hold();
+  await fast.route("**/api/mails/gerer", async (route) => {
+    asked += 1;
+    await held;
+    if (refuse) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "CONFLICT" }) });
+    await route.continue();
+  });
+  const settle = async () => {
+    const answered = fast.waitForResponse((response) => response.url().endsWith("/api/mails/gerer"));
+    release();
+    await answered;
+    held = hold();
+  };
+
+  // Lu : le repère « non lu » part au clic, alors que rien n'est encore enregistré.
+  await line.hover();
+  await line.getByRole("button", { name: "Marquer lu : Réponse immédiate (e2e-05a)" }).click();
+  await expect(line.getByRole("button", { name: "Marquer non lu : Réponse immédiate (e2e-05a)" })).toBeVisible();
+  await expect.poll(() => asked).toBe(1);
+  expect((await state("vite")).is_read).toBe(false);
+  await settle();
+  await expect.poll(async () => (await state("vite")).is_read).toBe(true);
+
+  // Important, refusé par le serveur : l'étoile s'allume au clic, puis revient, avec le message.
+  refuse = true;
+  await line.hover();
+  await line.getByRole("button", { name: "Marquer important : Réponse immédiate (e2e-05a)" }).click();
+  await expect(line.getByRole("button", { name: "Retirer d'Important : Réponse immédiate (e2e-05a)" })).toBeVisible();
+  await settle();
+  await expect(line.getByRole("button", { name: "Marquer important : Réponse immédiate (e2e-05a)" })).toBeVisible();
+  await expect(fast.getByRole("alert").filter({ hasText: "impossible dans l'état actuel" })).toBeVisible();
+  expect((await state("vite")).is_starred).toBe(false);
+  refuse = false;
+
+  // Dans le fil ouvert : « Important » s'allume au clic.
+  await line.getByRole("link").first().click();
+  const bar = fast.getByRole("group", { name: "Actions du fil" });
+  await bar.getByRole("button", { name: "☆ Important" }).click();
+  await expect(bar.getByRole("button", { name: "★ Important" })).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => asked).toBe(3);
+  expect((await state("vite")).is_starred).toBe(false);
+  await settle();
+  await expect.poll(async () => (await state("vite")).is_starred).toBe(true);
+
+  // Archiver dans la boîte : la ligne part au clic.
+  await line.hover();
+  await line.getByRole("button", { name: "Archiver : Réponse immédiate (e2e-05a)" }).click();
+  await expect(line).toHaveCount(0);
+  await expect.poll(() => asked).toBe(4);
+  await settle();
+  await fast.unrouteAll({ behavior: "wait" });
+  await fast.reload();
+  await expect(fast.getByRole("navigation", { name: "Vues des mails" })).toBeVisible();
+  await expect(line).toHaveCount(0);
+  await context.close();
 });

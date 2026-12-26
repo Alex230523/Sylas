@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createPool, type Pool } from "../../src/lib/db";
-import { addLink, addPersonRole } from "../../src/domains/crm/identities";
+import { addLink, addPersonRole, declareAffiliation } from "../../src/domains/crm/identities";
 import { createPerson } from "../../src/domains/crm/people";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
@@ -42,6 +42,7 @@ test.afterAll(async () => {
   await pool?.query(`DELETE FROM crm_network_groups WHERE group_key = 'couple'`).catch(() => {});
   await pool?.query(`DELETE FROM crm_lists WHERE name LIKE '%e2e16'`).catch(() => {});
   await pool?.query(`DELETE FROM items WHERE id = ANY($1)`, [Object.values(ids)]).catch(() => {});
+  await pool?.query(`DELETE FROM items WHERE kind = 'organization' AND title = 'Atelier e2e16f'`).catch(() => {});
   await pool?.end();
   await page?.context().close();
 });
@@ -292,9 +293,59 @@ test("tes groupes : créer, remplir, zone et filtre, groupe principal, renommer,
   await expect(panel.getByRole("list", { name: "Tes groupes" })).toContainText("Anciens e2e16");
   await panel.getByRole("button", { name: "Supprimer", exact: true }).click();
   await panel.getByRole("button", { name: "Oui, supprimer" }).click();
-  await expect(panel.getByRole("status")).toContainText("Aucune fiche n'a changé.");
+  await expect(panel.getByRole("status").filter({ hasText: "Aucune fiche n'a changé." })).toBeVisible();
   expect((await pool.query(`SELECT 1 FROM crm_lists WHERE name LIKE '%e2e16'`)).rowCount).toBe(0);
   await expect(carte().getByRole("button", { name: /^Jade Réseau e2e09/ })).toBeVisible();
+});
+
+test("organisation et dernier contact : filtrer, voir qui est hors de la carte, montrer puis retirer une organisation", async () => {
+  await declareAffiliation(pool, { personId: ids.jade!, organization: "Atelier e2e16f" }, "owner");
+  // Sans rôle ni échange, Zoé reste « À préciser », hors de la carte.
+  ids.zoe = (await createPerson(pool, { givenName: "Zoé", familyName: "Réseau e2e16f", inICloud: false }, "owner")).id;
+  await declareAffiliation(pool, { personId: ids.zoe, organization: "Atelier e2e16f" }, "owner");
+  await page.goto("/contacts/reseau");
+  const filters = page.getByRole("search", { name: "Filtres du réseau" });
+  await filters.getByLabel("Organisation").selectOption({ label: "Atelier e2e16f" });
+  const count = page.getByRole("status").filter({ hasText: "sur la carte" });
+  await expect(count).toHaveText("1 personne sur la carte, 1 hors de la carte.");
+  await page.getByText("Voir qui est hors de la carte").click();
+  await expect(page.getByRole("list", { name: "Correspondent hors de la carte" })).toHaveText("Zoé Réseau e2e16f");
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/v7-reseau-filtres.png` });
+  await filters.getByLabel("Dernier contact").selectOption({ label: "Depuis un mois" });
+  await expect(count).toHaveText("0 personne sur la carte.");
+  await filters.getByLabel("Dernier contact").selectOption({ label: "Aucun connu" });
+  await expect(count).toHaveText("1 personne sur la carte, 1 hors de la carte.");
+  await page.getByRole("button", { name: "Effacer les filtres" }).click();
+  await expect(count).toHaveCount(0);
+  await expect(filters.getByLabel("Organisation")).toHaveValue("");
+
+  const block = page.getByRole("region", { name: /^Organisations sur la carte/ });
+  await block.getByLabel("Organisation à montrer").selectOption({ label: "Atelier e2e16f (2 personnes)" });
+  await block.getByRole("button", { name: "Montrer l'organisation" }).click();
+  const shown = block.getByRole("list", { name: "Organisations sur la carte" });
+  await expect(shown).toContainText("Atelier e2e16f · 2 personnes, dont 1 sur la carte");
+  await expect(filters.getByLabel("Cercle ou groupe").getByRole("option", { name: "Atelier e2e16f" })).toHaveCount(1);
+
+  // Téléphone, thème sombre.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expectNoA11yViolations(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  if (process.env.SYLAS_E2E_CAPTURES) {
+    await block.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/v7-reseau-organisations-telephone.png` });
+    await filters.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/v7-reseau-filtres-telephone.png` });
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  await shown.getByRole("button", { name: "Retirer Atelier e2e16f" }).click();
+  await expect(block.getByRole("status")).toContainText("n'est plus sur la carte");
+  await block.getByRole("status").getByRole("button", { name: "Annuler" }).click();
+  await expect(shown).toContainText("Atelier e2e16f");
+  await shown.getByRole("button", { name: "Retirer Atelier e2e16f" }).click();
+  await expect(shown).toHaveCount(0);
 });
 
 test("vue Relationnelle : centrée sur la fiche, toi identifiable, degré suivant sur demande", async () => {

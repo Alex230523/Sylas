@@ -2,6 +2,7 @@ import Link from "next/link";
 import { NetworkGraph } from "@/components/crm/network-graph";
 import { NetworkQuestions } from "@/components/crm/network-questions";
 import { NetworkCircles } from "@/components/crm/network-circles";
+import { NetworkOrganizations } from "@/components/crm/network-organizations";
 import { NetworkGroups } from "@/components/crm/network-groups";
 import { Panel } from "@/components/hud";
 import { myNetwork } from "@/domains/crm/network";
@@ -53,6 +54,7 @@ export default async function NetworkPage() {
         groups={view.groups}
         projects={view.projects}
         circles={view.circles}
+        periphery={view.periphery}
         centerId="moi"
       />
 
@@ -116,8 +118,14 @@ export default async function NetworkPage() {
         </div>
       </Panel>
 
-      <Panel id="tes-groupes" title="Tes groupes" aside={<b>{view.circles.length}</b>} span={12}>
+      <Panel
+        id="tes-groupes"
+        title="Tes groupes"
+        aside={<b>{view.circles.length + view.organizations.filter((o) => o.onNetwork).length}</b>}
+        span={12}
+      >
         <NetworkCircles circles={view.circles} otherLists={view.otherLists} />
+        <NetworkOrganizations organizations={view.organizations} />
       </Panel>
 
       <Panel id="groupes-reseau" title="Importance des groupes pour toi" aside={<b>{view.groups.length}</b>} span={12}>

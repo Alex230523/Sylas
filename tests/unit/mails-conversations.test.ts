@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { initiallyExpanded, maskCodes } from "@/domains/mail/conversations";
-import { conversationTime } from "@/components/mail/conversation-list";
+import { conversationTime, instantPatch, type ConversationRowView } from "@/components/mail/conversation-list";
 import { snoozeChoices, snoozeLabel } from "@/domains/mail/snooze";
 
 /** Communication V7, étape 05A : règles pures de la liste et du fil des Mails. */
@@ -55,5 +55,22 @@ describe("snoozeChoices (mise en attente, heure de Bruxelles)", () => {
     const choices = snoozeChoices(saturdayEvening);
     expect(choices.map((c) => c.id)).toEqual(["demain", "week-end", "semaine"]);
     expect(choices.find((c) => c.id === "week-end")!.at.toISOString()).toBe("2027-01-02T08:00:00.000Z");
+  });
+});
+
+describe("instantPatch : ce qu'un geste montre tout de suite", () => {
+  const row = { mailId: "m3", unread: 2, unreadIds: ["m2", "m3"], starred: false, starredIds: [] } as unknown as ConversationRowView;
+
+  it("lu, non lu, important : la ligne change comme le serveur la rendra", () => {
+    expect(instantPatch(row, "read", true)).toEqual({ unread: 0, unreadIds: [] });
+    expect(instantPatch({ ...row, unread: 0, unreadIds: [] }, "unread", true)).toEqual({ unread: 1, unreadIds: ["m3"] });
+    expect(instantPatch(row, "star", true)).toEqual({ starred: true, starredIds: ["m3"] });
+    expect(instantPatch({ ...row, starred: true, starredIds: ["m1"] }, "unstar", true)).toEqual({ starred: false, starredIds: [] });
+  });
+
+  it("corbeille, spam, restaurer : la ligne quitte la vue ; archiver seulement dans la boîte", () => {
+    for (const action of ["trash", "spam", "restore", "unspam"] as const) expect(instantPatch(row, action, false)).toEqual({ gone: true });
+    expect(instantPatch(row, "archive", true)).toEqual({ gone: true });
+    expect(instantPatch(row, "archive", false)).toBeNull();
   });
 });

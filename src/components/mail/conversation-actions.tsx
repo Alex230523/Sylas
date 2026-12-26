@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useAction, Feedback } from "../use-action";
 import { api } from "../use-api";
+import { useInstant } from "../use-instant";
 import { SnoozeDialog, type SnoozeChoiceView } from "./snooze-dialog";
 
 /**
@@ -32,8 +33,12 @@ export function ConversationActions({
 }) {
   const { busy, error, notice, run } = useAction();
   const [snoozing, setSnoozing] = useState(false);
-  const starred = starredIds.length > 0;
-  const act = (action: string, ids: string[]) => void run(() => api("/api/mails/gerer", { body: { mailIds: ids, action } }));
+  // « Important » et « lu » répondent au clic ; le serveur confirme derrière, un échec remet le bouton.
+  const star = useInstant<boolean>(starredIds);
+  const unreadNow = useInstant<boolean>(unreadIds);
+  const starred = star.value("fil", starredIds.length > 0);
+  const unread = unreadNow.value("fil", unreadIds.length > 0);
+  const act = (action: string, ids: string[]) => run(() => api("/api/mails/gerer", { body: { mailIds: ids, action } }));
   return (
     <div className="cluster" role="group" aria-label="Actions du fil">
       <button
@@ -41,7 +46,10 @@ export function ConversationActions({
         className="btn small"
         aria-pressed={starred}
         disabled={busy}
-        onClick={() => act(starred ? "unstar" : "star", starred ? starredIds : [latestId])}
+        onClick={async () => {
+          star.choose("fil", !starred);
+          if (!(await act(starred ? "unstar" : "star", starred ? starredIds : [latestId]))) star.undo("fil");
+        }}
       >
         {starred ? "★ Important" : "☆ Important"}
       </button>
@@ -49,21 +57,24 @@ export function ConversationActions({
         type="button"
         className="btn small"
         disabled={busy}
-        onClick={() => (unreadIds.length ? act("read", unreadIds) : act("unread", [latestId]))}
+        onClick={async () => {
+          unreadNow.choose("fil", !unread);
+          if (!(await (unread ? act("read", unreadIds) : act("unread", [latestId])))) unreadNow.undo("fil");
+        }}
       >
-        {unreadIds.length ? "Marquer lu" : "Marquer non lu"}
+        {unread ? "Marquer lu" : "Marquer non lu"}
       </button>
       {inboxIds.length > 0 && (
-        <button type="button" className="btn small" disabled={busy} onClick={() => act("archive", inboxIds)}>
+        <button type="button" className="btn small" disabled={busy} onClick={() => void act("archive", inboxIds)}>
           Archiver
         </button>
       )}
       {inTrash ? (
-        <button type="button" className="btn small" disabled={busy} onClick={() => act("restore", mailIds)}>
+        <button type="button" className="btn small" disabled={busy} onClick={() => void act("restore", mailIds)}>
           Restaurer
         </button>
       ) : (
-        <button type="button" className="btn small" disabled={busy} onClick={() => act("trash", mailIds)}>
+        <button type="button" className="btn small" disabled={busy} onClick={() => void act("trash", mailIds)}>
           Corbeille
         </button>
       )}

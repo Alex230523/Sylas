@@ -265,6 +265,42 @@ test("Immich : branché, photos d'un voyage passé et leurs vignettes ; la carte
   await expectNoA11yViolations(page);
 });
 
+test("bilan de l'année : la photo de couverture vient d'un voyage, se choisit, et ne part pas dans le partage", async () => {
+  // Suite du test précédent : Immich est branché au faux serveur et « Lisbonne (e2e) » a sa couverture.
+  const year = addDays(today, -40).slice(0, 4);
+  await page.goto(`/voyages/bilan?annee=${year}`);
+  const cover = page.locator("#couverture");
+  await expect(cover.getByRole("img", { name: "Photo de couverture : Lisbonne (e2e)" })).toHaveJSProperty("naturalWidth", 2);
+  await expect(cover).toContainText("choix automatique");
+  await expectNoA11yViolations(page);
+
+  const settings = page.locator("#reglages");
+  await expect(settings.getByLabel("Photo de couverture").locator("option")).toHaveText([
+    /^Automatique/,
+    "Aucune",
+    "Celle du voyage « Lisbonne (e2e) »",
+  ]);
+  // Le voyage choisi à la main : la mention « automatique » disparaît.
+  await settings.getByLabel("Photo de couverture").selectOption({ label: "Celle du voyage « Lisbonne (e2e) »" });
+  await settings.getByRole("button", { name: "Enregistrer mes choix" }).click();
+  await expect(settings.getByText(/^Bilan réglé/)).toBeVisible();
+  await expect(cover).toBeVisible();
+  await expect(cover).not.toContainText("choix automatique");
+
+  // L'aperçu de partage n'a ni photo ni nom de voyage en couverture.
+  await page.goto(`/voyages/bilan?annee=${year}&partage=1`);
+  await expect(page.locator("#couverture")).toHaveCount(0);
+
+  await page.goto(`/voyages/bilan?annee=${year}`);
+  await settings.getByLabel("Photo de couverture").selectOption("none");
+  await settings.getByRole("button", { name: "Enregistrer mes choix" }).click();
+  await expect(page.locator("#couverture")).toHaveCount(0);
+  // On rend le bilan à son réglage d'origine pour les spécifications suivantes.
+  await settings.getByLabel("Photo de couverture").selectOption("auto");
+  await settings.getByRole("button", { name: "Enregistrer mes choix" }).click();
+  await expect(page.locator("#couverture")).toBeVisible();
+});
+
 test("réservation : un mail de billet lu par Claude, rangé d'un clic", async () => {
   await pool.query(
     `INSERT INTO connectors (id, kind, label, enabled, config) VALUES ('mail-e2e-billets', 'gmail', 'Gmail (e2e)', false, '{"address":"alex@example.test","provider":"google"}')

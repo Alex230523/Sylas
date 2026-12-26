@@ -91,6 +91,10 @@ export function circleOfTag(tag: string): CircleKey | null {
 /** Un groupe d'Alex : une liste manuelle de l'annuaire montrée sur la carte (16E). */
 export const listGroupKey = (listId: string) => `liste:${listId}`;
 export const isListGroup = (key: string) => key.startsWith("liste:");
+/** Une organisation qu'Alex a choisi de montrer sur la carte (16F) ; ses membres viennent des fiches. */
+export const organizationGroupKey = (organizationId: string) => `organisation:${organizationId}`;
+/** Montré parce qu'Alex l'a demandé, et non déduit d'une fiche. */
+const isChosenGroup = (key: string) => isListGroup(key) || key.startsWith("organisation:");
 
 /** Le cercle de SYLAS qui porte déjà ce nom : un groupe d'Alex ne le double pas. */
 export function circleNamed(name: string): string | null {
@@ -98,7 +102,7 @@ export function circleNamed(name: string): string | null {
 }
 
 export function circleLabel(key: string, projects: ReadonlyMap<string, string>, lists?: ReadonlyMap<string, string>): string {
-  if (isListGroup(key)) return lists?.get(key) ?? "Groupe retiré";
+  if (isChosenGroup(key)) return lists?.get(key) ?? "Groupe retiré";
   if (key.startsWith("projet:")) return `Projet : ${projects.get(key.slice(7)) ?? key.slice(7)}`;
   return CIRCLE.get(key)?.label ?? "Sans cercle";
 }
@@ -109,7 +113,7 @@ export function circleLabel(key: string, projects: ReadonlyMap<string, string>, 
  * resterait invisible, tous ses membres étant déjà dans la zone « Amis ».
  */
 export function groupRank(key: string): number {
-  if (isListGroup(key)) return CIRCLES.filter((c) => c.close).length - 0.5;
+  if (isChosenGroup(key)) return CIRCLES.filter((c) => c.close).length - (isListGroup(key) ? 0.5 : 0.4);
   const index = CIRCLES.findIndex((c) => c.key === key);
   if (index >= 0) return index;
   return key.startsWith("projet:") ? 50 : 99;

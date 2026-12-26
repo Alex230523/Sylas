@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EMPTY_NETWORK, groupNetwork, locateText, networkStats, type NetworkLink, type TravelNetwork } from "@/domains/travel/network";
 import type { AtlasFacts, AtlasPlace } from "@/domains/travel/stats";
-import { buildYearReview, type ReviewInput } from "@/domains/travel/year-review";
+import { buildYearReview, pickReviewCover, type CoverCandidate, type ReviewInput } from "@/domains/travel/year-review";
 
 /** Réseau international et bilan annuel de l'atlas : purs, sur des personnes et des lieux fictifs. */
 const place = (id: string, name: string, countryCode: string, extra: Partial<AtlasPlace> = {}): AtlasPlace => ({
@@ -217,6 +217,39 @@ describe("mon année en voyages", () => {
     expect(withSport.items[0]!.detail!.replace(/\s/g, " ")).toContain("sport : 1 séance sur 1 jour · 1 h 30 · 12,4 km · 350 m de dénivelé");
     // Module éteint ou version partageable : rien.
     expect(buildYearReview(input({ sport: null })).sequences.find((s) => s.id === "parcours")!.lines).toEqual(base.lines);
+  });
+
+  it("couverture : le choix d'Alex, sinon le voyage aux favorites les plus nombreuses ; jamais dans la version à partager", () => {
+    const candidate = (tripId: string, extra: Partial<CoverCandidate> = {}): CoverCandidate => ({
+      tripId,
+      title: `Voyage ${tripId}`,
+      assetId: `00000000-0000-4000-8000-00000000000${tripId}`,
+      startsOn: "2025-06-01",
+      days: 5,
+      photos: 10,
+      favorites: 0,
+      ...extra,
+    });
+    const covers = [candidate("1", { photos: 40 }), candidate("2", { favorites: 3 }), candidate("3", { favorites: 3, photos: 20 })];
+    const custom = { order: [], hidden: [], title: null, conclusion: null };
+
+    // Automatique : plus de favorites, puis plus de photos.
+    expect(pickReviewCover(covers, null)).toMatchObject({ tripId: "3", chosen: false });
+    // À égalité partout : le plus long, puis le premier de l'année.
+    expect(pickReviewCover([candidate("1"), candidate("2", { days: 9 })], null)).toMatchObject({ tripId: "2" });
+    expect(pickReviewCover([candidate("1"), candidate("2", { startsOn: "2025-02-01" })], null)).toMatchObject({ tripId: "2" });
+    // Le choix d'Alex l'emporte ; un voyage qui n'est plus candidat rend le choix automatique.
+    expect(pickReviewCover(covers, { ...custom, coverTripId: "1" })).toMatchObject({ tripId: "1", chosen: true });
+    expect(pickReviewCover(covers, { ...custom, coverTripId: "9" })).toMatchObject({ tripId: "3", chosen: false });
+    // « Aucune » et « rien à montrer ».
+    expect(pickReviewCover(covers, { ...custom, coverHidden: true, coverTripId: "1" })).toBeNull();
+    expect(pickReviewCover([], null)).toBeNull();
+
+    expect(buildYearReview(input({ covers })).cover).toMatchObject({ tripId: "3", title: "Voyage 3" });
+    expect(buildYearReview(input()).cover).toBeNull();
+    const shared = buildYearReview(input({ covers }), { shared: true });
+    expect(shared.cover).toBeNull();
+    expect(JSON.stringify(shared)).not.toContain("00000000-0000-4000-8000");
   });
 
   it("garde les choix d'Alex après recalcul, et se passe du carnet et des voyages", () => {

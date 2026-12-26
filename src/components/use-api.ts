@@ -61,6 +61,8 @@ async function parse<T>(response: Response): Promise<T> {
   return data as T;
 }
 
+const KEEPALIVE_MAX = 8_000;
+
 async function send(path: string, init: RequestInit): Promise<Response> {
   try {
     return await fetch(path, { ...init, credentials: "same-origin", cache: "no-store" });
@@ -70,10 +72,16 @@ async function send(path: string, init: RequestInit): Promise<Response> {
 }
 
 export async function api<T = unknown>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const method = init.method ?? (init.body === undefined ? "GET" : "POST");
+  const body = init.body === undefined ? undefined : JSON.stringify(init.body);
   const response = await send(path, {
-    method: init.method ?? (init.body === undefined ? "GET" : "POST"),
-    headers: init.body === undefined ? undefined : { "Content-Type": "application/json" },
-    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body,
+    // Une écriture survit à la fermeture de la page. Depuis que l'écran montre le résultat au clic (audit de
+    // vitesse du 25/12/2026), on peut partir avant la réponse : sans cela, l'écriture était abandonnée en route.
+    // Réservé aux petits corps : le navigateur plafonne ces envois à 64 Ko en tout.
+    keepalive: method !== "GET" && (body?.length ?? 0) <= KEEPALIVE_MAX,
   });
   return parse<T>(response);
 }

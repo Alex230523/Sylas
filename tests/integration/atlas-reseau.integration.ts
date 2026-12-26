@@ -8,7 +8,13 @@ import { loadAtlasFacts } from "@/domains/travel/atlas";
 import { tripCompanions } from "@/domains/travel/companions";
 import { groupNetwork, networkStats, travelNetwork } from "@/domains/travel/network";
 import { buildYearReview } from "@/domains/travel/year-review";
-import { getReviewCustomization, tripPhotoCounts, yearTripMoney } from "@/domains/travel/year-review-store";
+import {
+  getReviewCustomization,
+  saveReviewCustomization,
+  tripPhotoCounts,
+  yearCoverCandidates,
+  yearTripMoney,
+} from "@/domains/travel/year-review-store";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 
 /**
@@ -212,5 +218,97 @@ describe("mon année en voyages", () => {
     expect(shared.sequences.map((s) => s.id)).not.toContain("budget");
     await expect(runAction(db.pool, owner, "travel.year_review.save", { year: 2025, review: { order: ["inconnue"] } })).rejects.toThrow();
     expect((await listEvents(db.pool, { limit: 20 })).find((e) => e.type === "travel.year_review_saved")!.payload).toEqual({ year: 2025 });
+  });
+});
+
+describe("couverture du bilan", () => {
+  const asset = (n: number) => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, "0")}`;
+  const base = { order: [], hidden: [], title: null, conclusion: null };
+  let small = "";
+  let big = "";
+
+  beforeAll(async () => {
+    const make = async (title: string, startsOn: string, endsOn: string, cover: number | null, photos: number, favorites: number) => {
+      const id = (await runAction(db.pool, { kind: "owner" }, "travel.trip.create", { title, startsOn, endsOn })).id;
+      for (let i = 0; i < photos; i++)
+        await db.pool.query(`INSERT INTO trip_photos (trip_id, asset_id, taken_at, local_day, favorite) VALUES ($1, $2, now(), $3, $4)`, [
+          id,
+          asset(Number(cover ?? 90) + i),
+          startsOn,
+          i < favorites,
+        ]);
+      if (cover !== null) await db.pool.query(`UPDATE trips SET cover_asset_id = $2 WHERE item_id = $1`, [id, asset(cover)]);
+      return id;
+    };
+    small = await make("Petit tour fictif", "2023-03-01", "2023-03-03", 10, 2, 0);
+    big = await make("Grand tour fictif", "2023-08-01", "2023-08-12", 20, 5, 3);
+    await make("Sans couverture fictif", "2023-10-01", "2023-10-02", null, 1, 1);
+    await make("Autre année fictive", "2022-05-01", "2022-05-02", 40, 1, 1);
+    await make("À venir fictif", "2099-01-01", "2099-01-03", 50, 0, 0);
+  });
+
+  const cover = async (year = 2023) => {
+    const candidates = await yearCoverCandidates(db.pool, year, TODAY);
+    const custom = await getReviewCustomization(db.pool, year);
+    return buildYearReview(
+      {
+        year,
+        today: TODAY,
+        facts: await loadAtlasFacts(db.pool),
+        network: await travelNetwork(db.pool, TODAY),
+        photos: {},
+        money: null,
+        covers: candidates,
+        custom,
+      },
+      {},
+    ).cover;
+  };
+
+  it("les candidats : les voyages de l'année qui ont une couverture, avec leurs nombres", async () => {
+    const candidates = await yearCoverCandidates(db.pool, 2023, TODAY);
+    expect(candidates.map((c) => [c.title, c.days, c.photos, c.favorites])).toEqual([
+      ["Petit tour fictif", 3, 2, 0],
+      ["Grand tour fictif", 12, 5, 3],
+    ]);
+    expect(candidates[1]!.assetId).toBe(asset(20));
+    // Un voyage à venir n'est pas candidat, même dans son année.
+    expect(await yearCoverCandidates(db.pool, 2099, TODAY)).toEqual([]);
+  });
+
+  it("automatique d'abord, puis le choix d'Alex, puis « aucune »", async () => {
+    expect(await cover()).toMatchObject({ tripId: big, chosen: false });
+    await saveReviewCustomization(db.pool, 2023, { ...base, coverTripId: small }, "owner");
+    expect(await cover()).toMatchObject({ tripId: small, chosen: true, assetId: asset(10) });
+    await saveReviewCustomization(db.pool, 2023, { ...base, coverTripId: null, coverHidden: true }, "owner");
+    expect(await cover()).toBeNull();
+  });
+
+  it("un enregistrement qui ne dit rien de la couverture garde le choix (Immich débranché ce jour-là)", async () => {
+    await saveReviewCustomization(db.pool, 2023, { ...base, coverTripId: small, coverHidden: false }, "owner");
+    await saveReviewCustomization(db.pool, 2023, { ...base, title: "Mon 2023 fictif" }, "owner");
+    expect(await getReviewCustomization(db.pool, 2023)).toMatchObject({ title: "Mon 2023 fictif", coverTripId: small, coverHidden: false });
+  });
+
+  it("un voyage inconnu ou retiré rend le choix automatique", async () => {
+    await saveReviewCustomization(
+      db.pool,
+      2023,
+      { ...base, coverTripId: "00000000-0000-4000-8000-000000000999", coverHidden: false },
+      "owner",
+    );
+    expect(await getReviewCustomization(db.pool, 2023)).toMatchObject({ coverTripId: null });
+    await saveReviewCustomization(db.pool, 2023, { ...base, coverTripId: small, coverHidden: false }, "owner");
+    await runAction(db.pool, { kind: "owner" }, "travel.trip.remove", { id: small });
+    expect(await cover()).toMatchObject({ tripId: big, chosen: false });
+  });
+
+  it("l'événement ne dit que l'année", async () => {
+    const last = (
+      await db.pool.query<{ payload: unknown }>(
+        `SELECT payload FROM events WHERE type = 'travel.year_review_saved' ORDER BY id DESC LIMIT 1`,
+      )
+    ).rows[0]!;
+    expect(last.payload).toEqual({ year: 2023 });
   });
 });

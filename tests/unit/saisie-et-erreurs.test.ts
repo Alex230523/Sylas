@@ -39,6 +39,19 @@ describe("application OAuth", () => {
 });
 
 describe("appels au serveur", () => {
+  it("une petite écriture survit à la fermeture de la page ; une lecture ou un gros corps, non", async () => {
+    const seen: RequestInit[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      seen.push(init);
+      return new Response(JSON.stringify({ data: {} }), { status: 200, headers: { "Content-Type": "application/json" } });
+    });
+    await api("/api/essai", { body: { titre: "court" } });
+    await api("/api/essai");
+    await api("/api/essai", { method: "DELETE" });
+    await api("/api/essai", { body: { texte: "x".repeat(9_000) } });
+    expect(seen.map((init) => init.keepalive)).toEqual([true, false, true, false]);
+  });
+
   afterEach(() => vi.unstubAllGlobals());
 
   const respond = (response: Response | Error) =>

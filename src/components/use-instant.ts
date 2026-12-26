@@ -32,6 +32,8 @@ export function useInstant<V>(basis: unknown) {
   const [state, setState] = useState<InstantState<V>>({ basis, values: {} });
   const values = instantValues(state, basis);
   return {
+    /** Les valeurs choisies, par identifiant (stable tant que rien ne change). */
+    values,
     /** La valeur à afficher : celle qu'on vient de choisir, sinon celle du serveur. */
     value: (id: string, real: V): V => (id in values ? (values[id] as V) : real),
     choose: (id: string, value: V) => setState((s) => instantSet(s, basis, id, value)),
