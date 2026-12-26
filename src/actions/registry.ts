@@ -376,6 +376,7 @@ const ACTIONS = {
   "travel.stop.remove": travel.removeStopAction,
   "travel.checklist.add": travel.addChecklistAction,
   "travel.cover.set": travel.setCoverAction,
+  "travel.place.cover.set": travel.setPlaceCoverAction,
   "travel.photos.reread": travel.rereadPhotosAction,
   "travel.expense.link": travel.linkExpenseAction,
   "travel.expense.unlink": travel.unlinkExpenseAction,
