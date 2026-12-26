@@ -61,6 +61,7 @@ export type RecapCard = {
   excerpts: RecapExcerpt[];
   /** Alex a écrit après le dernier entrant : ce n'est plus « en attente » ; null si l'historique sortant manque. */
   answered: boolean | null;
+  channel: boolean;
   mention: boolean;
   /** La dernière décision encore confirmée de ce lot (étape 12C) ; son historique est dans Infos → Décisions. */
   decision: { entryId: string; text: string } | null;
@@ -171,7 +172,9 @@ export async function buildRecap(
           ? decryptField(keys, r.title_encrypted, `message_threads/${r.thread_id}`)
           : r.thread_kind === "direct"
             ? "Conversation"
-            : "Groupe",
+            : r.thread_kind === "channel"
+              ? "Canal"
+              : "Groupe",
         platform: r.platform,
         group: r.thread_kind !== "direct",
         lastAt: r.received_at,
@@ -180,7 +183,9 @@ export async function buildRecap(
         contextId: r.context_id,
         categories: r.categories,
         excerpts: [],
-        answered: r.answered,
+        // Un canal n'attend pas Alex : seule une mention ou une demande le fait (18A).
+        answered: r.thread_kind === "channel" ? null : r.answered,
+        channel: r.thread_kind === "channel",
         mention: false,
         decision: null,
         changes: [],
@@ -242,6 +247,15 @@ export async function buildRecap(
     if (own) own.answered = false;
     if (s.threadId) continue;
     if (s.receivedAt <= from || s.receivedAt > until) continue;
+    // Rien d'une conversation privée n'entre dans une synthèse, sa mention comprise.
+    if (s.inChannel?.private) continue;
+    // Une mention d'un canal déjà au résumé se dit sur sa carte : un même message n'y est pas deux fois (18A).
+    const channel = s.inChannel ? byThread.get(s.inChannel.threadId) : undefined;
+    if (channel) {
+      channel.mention = true;
+      channel.answered = false;
+      continue;
+    }
     cards.push({
       key: `slack/${s.id}`,
       kind: "slack",
@@ -257,6 +271,7 @@ export async function buildRecap(
       categories: [],
       excerpts: [{ entryId: s.id, author: s.author, at: s.receivedAt, text: s.excerpt, media: 0, voice: null }],
       answered: false,
+      channel: false,
       mention: s.kind === "mention",
       decision: null,
       changes: [],

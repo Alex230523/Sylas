@@ -186,6 +186,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
       excerpts: c.excerpts.map((x) => ({ ...x, at: x.at.toISOString() })),
       answered: c.answered,
       mention: c.mention,
+      channel: c.channel,
       decision: c.decision,
       changes: c.changes.map((x) => ({ entryId: x.entryId, summary: x.summary })),
       demands: c.demands.map((d) => ({

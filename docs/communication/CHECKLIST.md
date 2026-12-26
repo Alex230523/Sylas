@@ -270,6 +270,14 @@ L'état de départ ci-dessus ne bouge pas ; ce tableau dit ce que chaque étape 
 | MSG6       | Le résumé suit ces filtres ; filtré, il n'avance pas son repère                                                                               | `v7-messages-filtres.spec.ts` (contenu)                            |
 | MSG5, MSG7 | Portrait composé d'un groupe : liste, résumé, en-tête, bulles, Infos                                                                          | `messages-portraits.integration.ts`, `v7-messages-filtres.spec.ts` |
 
+### Étape 18A — canaux Slack
+
+| Réf. | Livré                                                                                                                                                                        | Preuve                                            |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| MSG3 | Canaux dont Alex est membre, publics et privés, intégrés d'office ; exclus, plus interrogés ; privés, masqués partout ; droit absent dit dans Réglages, sans couper le reste | `slack-canaux.integration.ts`, `v7-slack.spec.ts` |
+| MSG2 | Une mention ouvre son message dans son canal                                                                                                                                 | idem                                              |
+| MSG8 | Le repère suit ce qui est lu dans Slack, quand Slack le dit ; « Marquer non lu » tient                                                                                       | `slack-canaux.integration.ts`                     |
+
 ### Étape 16A — conversations privées de Slack
 
 | Réf.             | Livré                                                                                                                                                       | Preuve                                                   |
