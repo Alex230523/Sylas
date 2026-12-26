@@ -72,7 +72,7 @@ l'application d'origine (le lien de chaque échange y mène).
 | `message_project_refusals`                         | 15B : projet écarté pour une conversation, et quand (202612251304)                                                                            |
 | `message_saved_entries`, `message_thread_contexts` | 15A : repère vers une bulle enregistrée ; projets secondaires d'une conversation (202612251140)                                               |
 | `message_media_files`                              | 12A : pièce demandée (message, place), état, code d'erreur court, type lu sur les octets, contenu **chiffré** gardé sept jours (202612241209) |
-| `message_transcripts`                              | 17B : texte d'un vocal (message, place), **chiffré**, passages et instants ; état, essais, code d'erreur court (202612261311)                 |
+| `message_transcripts`                              | 17B : texte d'un vocal (message, place), **chiffré**, passages et instants ; état, essais, code d'erreur court (202612261626)                 |
 | `message_quiet_periods`                            | 09E : jours, début et fin, heure de Bruxelles                                                                                                 |
 
 Dépôt du Mac : `POST /api/capture/messages` avec un jeton de portée **Messages** (Réglages › Raccourcis iOS),

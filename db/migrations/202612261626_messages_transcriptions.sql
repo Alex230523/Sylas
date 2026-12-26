@@ -1,4 +1,4 @@
--- 202612261311_messages_transcriptions.sql
+-- 202612261626_messages_transcriptions.sql
 -- Pourquoi cette migration : Communication V7, MSG9 (étape 17B, ADR 0066). Le texte d'un vocal déjà apporté à la demande
 -- d'Alex, écrit par un moteur local (whisper.cpp), sans qu'aucun son ne sorte. Il reste quand le son est effacé après sept
 -- jours, et part avec le message.

@@ -23,7 +23,7 @@ MSG9 et MSG6 ([recette V7](../communication/RECETTE.md)). Décision : [ADR 0066]
 
 ## Technique
 
-- Migration additive `202612261311_messages_transcriptions.sql` : table `message_transcripts`.
+- Migration additive `202612261626_messages_transcriptions.sql` : table `message_transcripts`.
 - `src/connectors/transcription/whisper.ts` (client), `src/domains/messages/transcripts.ts` et `transcript-text.ts`, tâche `messages-transcription` du worker, action `messages.transcript.retry` (interdite à une IA et au jeton du Mac).
 - `deploy/transcription/`, profil « vocaux », réseau « vocaux » sans Internet ; le worker y est relié en plus de son réseau habituel.
 - CI : nouveau contrôle « Transcription locale des vocaux », avec le vrai moteur et le vrai modèle.
