@@ -29,7 +29,48 @@ export const REVIEW_TITLES: Record<ReviewSequenceId, string> = {
   conclusion: "Conclusion",
 };
 
-export type ReviewCustomization = { order: string[]; hidden: string[]; title: string | null; conclusion: string | null };
+export type ReviewCustomization = {
+  order: string[];
+  hidden: string[];
+  title: string | null;
+  conclusion: string | null;
+  /** Couverture : le voyage choisi par Alex (sinon le choix est automatique), ou aucune. */
+  coverTripId?: string | null;
+  coverHidden?: boolean;
+};
+
+/** Un voyage de l'année qui a une photo de couverture (Immich) : candidat à la couverture du bilan. */
+export type CoverCandidate = {
+  tripId: string;
+  title: string;
+  assetId: string;
+  startsOn: string;
+  days: number;
+  photos: number;
+  favorites: number;
+};
+export type ReviewCover = { tripId: string; title: string; assetId: string; chosen: boolean };
+
+/**
+ * La couverture du bilan. Le choix d'Alex l'emporte s'il désigne encore un voyage de l'année qui a une photo ;
+ * sinon le voyage aux photos favorites les plus nombreuses, puis aux photos les plus nombreuses, puis le plus
+ * long, puis le premier de l'année. « Aucune couverture » rend toujours null.
+ */
+export function pickReviewCover(candidates: readonly CoverCandidate[], custom: ReviewCustomization | null): ReviewCover | null {
+  if (custom?.coverHidden || candidates.length === 0) return null;
+  const chosen = custom?.coverTripId ? candidates.find((c) => c.tripId === custom.coverTripId) : undefined;
+  const best =
+    chosen ??
+    [...candidates].sort(
+      (a, b) =>
+        b.favorites - a.favorites ||
+        b.photos - a.photos ||
+        b.days - a.days ||
+        a.startsOn.localeCompare(b.startsOn) ||
+        a.tripId.localeCompare(b.tripId),
+    )[0]!;
+  return { tripId: best.tripId, title: best.title, assetId: best.assetId, chosen: Boolean(chosen) };
+}
 export type ReviewItem = { label: string; detail?: string; href?: string };
 export type ReviewSequence = { id: ReviewSequenceId; number: string; title: string; lines: string[]; items: ReviewItem[] };
 export type YearReview = {
@@ -38,6 +79,8 @@ export type YearReview = {
   shared: boolean;
   /** Vrai tant que l'année n'est pas finie ou que rien n'y est daté. */
   partial: boolean;
+  /** Photo de couverture (version privée seulement) ; null : aucune photo, Immich pas branché, ou « aucune » choisie. */
+  cover: ReviewCover | null;
   sequences: ReviewSequence[];
   /** Séquences disponibles mais masquées par Alex : à proposer dans les réglages. */
   hidden: ReviewSequenceId[];
@@ -66,6 +109,8 @@ export type ReviewInput = {
   money: TripMoney[] | null;
   /** Séances de sport par voyage, rapprochées par les dates. `null` ou absent : module Sport éteint, ou pas lu. */
   sport?: Readonly<Record<string, readonly SportPart[]>> | null;
+  /** Voyages de l'année qui ont une photo de couverture ; vide ou absent : Immich pas branché, ou aucune photo. */
+  covers?: readonly CoverCandidate[];
   custom: ReviewCustomization | null;
 };
 
@@ -299,6 +344,8 @@ export function buildYearReview(input: ReviewInput, options: { shared?: boolean 
   return {
     year,
     title: custom?.title || `Mon année ${year} en voyages`,
+    // Une photo ne part jamais dans la version à partager : ni l'image, ni le nom du voyage.
+    cover: options.shared ? null : pickReviewCover(input.covers ?? [], custom),
     shared,
     partial,
     sequences,

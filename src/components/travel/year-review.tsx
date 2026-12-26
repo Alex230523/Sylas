@@ -130,18 +130,31 @@ export function YearReviewPlayer({ title, sequences }: { title: string; sequence
 }
 
 /** Les choix d'Alex : ordre, séquences montrées, titre, conclusion. Gardés à part du contenu, donc conservés à chaque recalcul. */
+/** "auto" | "none" | identifiant d'un voyage → ce que la route attend. */
+const coverChoice = (value: string) =>
+  value === "none" ? { coverTripId: null, coverHidden: true } : { coverTripId: value === "auto" ? null : value, coverHidden: false };
+
 export function YearReviewSettings({
   year,
   sequences,
   hidden,
   title,
   conclusion,
+  covers,
+  cover,
+  coverNote,
 }: {
   year: number;
   sequences: { id: ReviewSequenceId; title: string }[];
   hidden: ReviewSequenceId[];
   title: string | null;
   conclusion: string | null;
+  /** Voyages de l'année qui ont une photo de couverture. */
+  covers: { tripId: string; title: string }[];
+  /** "auto", "none", ou l'identifiant du voyage choisi. */
+  cover: string;
+  /** Pourquoi il n'y a rien à choisir (Immich pas branché, aucune photo) ; null sinon. */
+  coverNote: string | null;
 }) {
   const { busy, error, notice, run } = useAction();
   const [order, setOrder] = useState(sequences);
@@ -165,6 +178,8 @@ export function YearReviewSettings({
                 hidden: off,
                 title: String(data.get("title") ?? ""),
                 conclusion: String(data.get("conclusion") ?? ""),
+                // Sans liste de choix (Immich pas branché, aucune photo), rien n'est envoyé : le choix gardé ne bouge pas.
+                ...(data.has("cover") ? coverChoice(String(data.get("cover"))) : {}),
               },
             }),
           "Bilan réglé : tes choix sont gardés à chaque recalcul.",
@@ -197,6 +212,24 @@ export function YearReviewSettings({
         <span>Titre du bilan</span>
         <input className="input" name="title" maxLength={200} defaultValue={title ?? ""} placeholder={`Mon année ${year} en voyages`} />
       </label>
+      {coverNote ? (
+        <p className="tiny soft" style={{ margin: 0 }}>
+          Couverture : {coverNote}
+        </p>
+      ) : (
+        <label className="field">
+          <span>Photo de couverture</span>
+          <select className="select" name="cover" defaultValue={cover}>
+            <option value="auto">Automatique (le voyage aux photos favorites les plus nombreuses)</option>
+            <option value="none">Aucune</option>
+            {covers.map((c) => (
+              <option key={c.tripId} value={c.tripId}>
+                Celle du voyage « {c.title} »
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label className="field">
         <span>Ta conclusion (ajoutée à la dernière séquence)</span>
         <textarea className="input" name="conclusion" rows={3} maxLength={2000} defaultValue={conclusion ?? ""} />

@@ -353,6 +353,9 @@ test("réseau et bilan : un accompagnant noté, la personne placée une fois, le
   await expectNoA11yViolations(page);
 
   const settings = page.locator("#reglages");
+  // Immich n'est pas branché dans cette base : pas de couverture, et le réglage dit pourquoi.
+  await expect(page.locator("#couverture")).toHaveCount(0);
+  await expect(settings.getByText(/Couverture : Immich n'est pas branché/)).toBeVisible();
   await settings.getByLabel("Titre du bilan").fill("Le nord du Maroc");
   await settings.getByRole("button", { name: "Descendre Ouverture" }).click();
   await settings.getByRole("button", { name: "Enregistrer mes choix" }).click();
