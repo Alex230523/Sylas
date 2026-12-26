@@ -7,6 +7,7 @@ import type { Keyring } from "@/lib/crypto/field-encryption";
 import { webPushSender, type PushSender } from "@/lib/notifications/push";
 import { createIRailClient } from "@/connectors/irail";
 import type { TrainSource } from "@/domains/travel/trains";
+import { timePool } from "./slow-requests";
 
 /**
  * Instances partagées du serveur web (pool PostgreSQL, Better Auth, trousseau,
@@ -28,7 +29,8 @@ type Runtime = {
 const runtime = ((globalThis as { __sylas?: Runtime }).__sylas ??= {});
 
 export function getPool(): Pool {
-  return (runtime.pool ??= createPool({ connectionString: databaseUrl(), applicationName: "sylas-web", max: 20 }));
+  // Chronométré pour le journal des pages lentes (Réglages › Système) : requêtes et attente d'une connexion.
+  return (runtime.pool ??= timePool(createPool({ connectionString: databaseUrl(), applicationName: "sylas-web", max: 20 })));
 }
 
 export function getAuth(): Auth {
