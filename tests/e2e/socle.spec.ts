@@ -145,6 +145,10 @@ test("ajoute une passkey, ce qui ouvre la page Aujourd'hui", async () => {
   for (const panel of ["Système", "Événements", "Contextes", "Sécurité", "Feuille de route", "Connecteurs"]) {
     await expect(page.getByRole("heading", { name: new RegExp(`^${panel}`), level: 2 })).toBeVisible();
   }
+  // Journal des pages lentes : le chronomètre tourne dans le serveur construit (des réponses sont comptées), sans contenu.
+  const slow = page.locator("#lenteurs");
+  await expect(slow.getByRole("heading", { name: /^Pages lentes/, level: 2 })).toBeVisible();
+  await expect(slow.getByText(/^[1-9]\d* réponses? mesurées? depuis le démarrage du serveur/)).toBeVisible();
   await expectNoA11yViolations(page);
 });
 
