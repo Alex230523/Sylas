@@ -17,6 +17,8 @@
  │  caddy :8020 ──► actual (profil « finances », lot 4) ◄── worker (http://actual:5006) │
  │  caddy :8030 ──► immich (profil « photos », lot 6) ◄── worker, web (vignettes)       │
  │  embeddings (profil « notes », lot 7, sans port) ◄── worker, web (recherche par le sens) │
+ │  transcription (profil « vocaux », V7, sans port ni Internet) ◄── worker seul (vocaux) │
+ │  traduction (profil « traduction », V7, sans port ni Internet) ◄── web seul (messages) │
  └──────────────────────────────────────────────────────────────────────────────────────┘
         ▲ Le worker va chercher les données (iCloud, Outlook, Gmail, applications du méga hub,
           GitHub, banques, Strava, Immich…) et appelle Claude et Open-Meteo : rien n'entre de

@@ -207,6 +207,7 @@ export const EVENT_SCHEMAS = {
       "favorite",
       "pinned",
       "archived",
+      "translate",
       "categories",
       "saved",
       "projects",
@@ -218,6 +219,8 @@ export const EVENT_SCHEMAS = {
   "messages.read_reported": z.object({ marks: count }),
   // Étape 12A : une pièce demandée, reçue ou manquée ; jamais son nom ni sa conversation.
   "messages.media_changed": z.object({ status: z.enum(["pending", "ready", "failed"]), files: count }),
+  // Étape 17B : un vocal transcrit ou non ; jamais son texte, sa langue ni sa conversation.
+  "messages.transcript_changed": z.object({ status: z.enum(["asked", "ready", "empty", "failed"]) }),
   "messages.recap_seen": z.object({}),
   // Étape 12C : la réponse d'Alex à une promesse, un changement ou une décision ; jamais le texte, la personne ni la date.
   "engagements.changed": z.object({
@@ -227,7 +230,7 @@ export const EVENT_SCHEMAS = {
   // Communication V7, étape 09E : ce qui a été réglé, jamais la cible ni l'heure.
   "messages.alerts_changed": z.object({ part: z.enum(["content", "rule", "quiet", "gestures"]) }),
   // Communication V7, MSG9 : brouillon d'une réponse, état d'un envoi. Jamais un texte, un nom ni une conversation.
-  "messages.draft_changed": z.object({ action: z.enum(["created", "deleted"]) }),
+  "messages.draft_changed": z.object({ action: z.enum(["created", "deleted", "attached", "detached"]) }),
   "messages.send_changed": z.object({ status: z.enum(["pending", "sent", "failed", "cancelled", "reported"]) }),
   // Communication V7, étape 02 : identités et liens du carnet, participation, catégories. Jamais un nom ni une valeur.
   // Communication V7, étape 04 : favori, réglage de l'annuaire, liste de contacts ; export du carnet (nombre et format).
@@ -705,6 +708,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "messages.read_changed": "Messages : lu ou non lu",
   "messages.read_reported": "Messages : lectures reportées par le Mac",
   "messages.media_changed": "Messages : pièce demandée ou reçue",
+  "messages.transcript_changed": "Messages : vocal transcrit",
   "messages.recap_seen": "Messages : résumé consulté",
   "engagements.changed": "Engagements : promesse, changement ou décision traité",
   "messages.alerts_changed": "Messages : alertes ou gestes réglés",

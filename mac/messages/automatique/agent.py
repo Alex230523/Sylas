@@ -39,7 +39,7 @@ CHROME = HOME / "Library/Application Support/Google/Chrome/NativeMessagingHosts/
 PYTHON = "/usr/bin/python3"
 KEY = b"SYLAS - Releve Beeper"
 ACCOUNT = b"messages-v1"
-VERSION = "2.2"
+VERSION = "2.3"
 # Versions de releve.py relues et validées avec cet agent (empreinte → version). On n'en ajoute une
 # qu'après relecture, dans une pull request : test_agent.py échoue si la version du dépôt n'y est pas.
 TRUSTED = {"609c21f40c5243e689a1b5a38eab788c65e63335a4cb34658eb1bd4dc60a1793": "1.0",
@@ -48,9 +48,11 @@ TRUSTED = {"609c21f40c5243e689a1b5a38eab788c65e63335a4cb34658eb1bd4dc60a1793": "
            # 2.1 (24/12/2026, MSG8 et MSG9) : non-lus, lectures et envois ; écriture inactive sans « agent.py ecriture ».
            "41085a206144d6066622cd8ae5cb5dbba2eadb90a920cc4c2c8c39f4a2cabf85": "2.1",
            # 2.2 (24/12/2026, étape 12A) : un fichier demandé par Alex dans SYLAS, un à la fois ; lecture seule dans Beeper.
-           "eefc2639d7de74de577ef13ed90acd0cda991c0129969a695210b316cea30c84": "2.2"}
+           "eefc2639d7de74de577ef13ed90acd0cda991c0129969a695210b316cea30c84": "2.2",
+           # 2.3 (26/12/2026, étape 18B) : une photo ou un fichier envoyé par Alex depuis SYLAS, un par message.
+           "a4c49d4426f5e8e82a4089c8547df9ee6a89014ec1c1a716ebc90e2f6d00da76": "2.3"}
 REQUIRED = ("Failure", "request", "domain", "configure", "load_state", "cycle", "summary", "stamp",
-            "push_reads", "push_sends", "push_media", "deliver", "literal")
+            "push_reads", "push_sends", "push_media", "prepare_file", "deliver", "literal")
 # Un passage dure moins que l'intervalle du service (120 s) : le reste du temps, il guette les envois et les lectures.
 WATCH_UNTIL = 100
 WATCH_EVERY = 10
@@ -173,12 +175,16 @@ def may_send(config, platform):
 def send_report(module, config, rows):
     status = dict(version=VERSION, accounts=[dict(dict(platform=row["name"], state=account_state(row.get("status", "")),
                                                        checked=row["checked"], added=int(row.get("added", 0))),
-                                                  **({"send": True} if may_send(config, row["name"]) else {})) for row in rows])
+                                                  **({"send": True, "files": True} if may_send(config, row["name"]) else {})) for row in rows])
     try:
         module.request(config["host"], "/api/capture/messages", config["sylas"], {"status": status})
-    except module.Failure:
-        # Un SYLAS plus ancien ne connaît pas le bilan : la relève, elle, a déjà eu lieu.
-        pass
+    except module.Failure as err:
+        # Un SYLAS plus ancien ne connaît pas « files », ou pas le bilan : la relève, elle, a déjà eu lieu.
+        if err.status == 400 and any(account.pop("files", None) for account in status["accounts"]):
+            try:
+                module.request(config["host"], "/api/capture/messages", config["sylas"], {"status": status})
+            except module.Failure:
+                pass
 
 
 def synchronize(module, config):

@@ -1,13 +1,18 @@
 import { spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync, crc32 } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
+import { createWhisperTranscriber } from "../../src/connectors/transcription/whisper";
+import { purgeMedia } from "../../src/domains/messages/medias";
+import { transcribePending } from "../../src/domains/messages/transcripts";
+import { parseKeyring } from "../../src/lib/crypto/field-encryption";
 import { createCaptureToken, revokeCaptureToken } from "../../src/domains/tasks/capture";
 import { createPool, type Pool } from "../../src/lib/db";
-import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
+import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
 
 /**
@@ -86,6 +91,7 @@ const messages = Array.from({ length: 60 }, (_, i) => ({
 }));
 messages[1]!.attachments = [{ type: "unknown", id: "mxc://e2e/plan", fileName: "plan.pdf", fileSize: 20, mimeType: "application/pdf" }];
 messages[57]!.attachments = [{ type: "img", id: "mxc://e2e/photo", fileName: "terrain.png", fileSize: 900, mimeType: "image/png" }];
+messages[58]!.text = "";
 messages[58]!.attachments = [{ type: "audio", id: "mxc://e2e/vocal", duration: 20, isVoiceNote: true }];
 messages[59]!.attachments = [{ type: "img", id: "mxc://e2e/perdue", fileName: "perdue.png", mimeType: "image/png" }];
 
@@ -205,9 +211,100 @@ test("un vocal s'écoute jusqu'à 2×, sans perdre sa place en changeant de vite
   await speeds.getByRole("button", { name: "2×" }).click();
   await expect(speeds.getByRole("button", { name: "2×" })).toHaveAttribute("aria-pressed", "true");
   expect(await audio.evaluate((n: HTMLAudioElement) => [n.playbackRate, Math.round(n.currentTime)])).toEqual([2, 8]);
-  await expect(log()).toContainText("vocal non transcrit");
+  await expect(log().getByRole("status").filter({ hasText: "Transcription en cours" })).toBeVisible();
   await speeds.scrollIntoViewIfNeeded();
   await capture("vocal");
+});
+
+test("le vocal demandé devient un texte, avec ses passages incertains et ses instants", async () => {
+  // Le worker, contre un faux moteur whisper.cpp : le son reçu est bien celui du vocal.
+  let heard = 0;
+  const engine = createServer((request, response) => {
+    request.on("data", (d: Buffer) => (heard += d.length));
+    request.on("end", () => {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(
+        JSON.stringify({
+          language: "french",
+          segments: [
+            { text: " Tu peux m'attendre devant la gare fictive ?", start: 0, avg_logprob: -0.2, no_speech_prob: 0.01 },
+            { text: " Vers onze heures, je crois.", start: 12.4, avg_logprob: -0.9, no_speech_prob: 0.01 },
+          ],
+        }),
+      );
+    });
+  });
+  await new Promise<void>((resolve) => engine.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${(engine.address() as AddressInfo).port}`;
+  const done = await transcribePending(
+    pool,
+    parseKeyring(E2E_ENCRYPTION_KEYS),
+    createWhisperTranscriber({ url, model: "essai" }),
+    "system",
+  );
+  await new Promise((resolve) => engine.close(resolve));
+  expect(done).toBe(1);
+  expect(heard).toBeGreaterThan(160_044);
+
+  const text = log().getByRole("group", { name: /^Transcription du vocal de Lou Fictive/ });
+  await expect(text).toContainText("Tu peux m'attendre devant la gare fictive ?", { timeout: 15_000 });
+  await expect(text).toContainText("Vers onze heures, je crois. (passage incertain)");
+  await expect(text).toContainText("elle peut se tromper");
+  await text.getByRole("button", { name: /^Voir les instants/ }).click();
+  await text.getByRole("button", { name: "Écouter à 0:12" }).click();
+  await expect
+    .poll(() =>
+      log()
+        .locator("audio")
+        .evaluate((n: HTMLAudioElement) => n.currentTime),
+    )
+    .toBeGreaterThanOrEqual(12);
+  await text.scrollIntoViewIfNeeded();
+  await capture("transcription");
+  await expectNoA11yViolations(page);
+
+  // « Rattraper » lit le vocal comme un message, et dit d'où cela vient.
+  await page.getByRole("button", { name: /^Rattraper/ }).click();
+  const report = page.getByRole("dialog", { name: "Rattraper la conversation" });
+  await report.getByRole("combobox", { name: "Période" }).selectOption({ label: "Depuis ma dernière réponse" });
+  const demand = report.getByRole("listitem").filter({ hasText: "Tu peux m'attendre devant la gare fictive ?" });
+  await expect(demand).toContainText("d'après un vocal de 0:20, à 0:00");
+  await expect(report).toContainText("La transcription d'un vocal peut se tromper");
+  await demand.scrollIntoViewIfNeeded();
+  await capture("rattraper-vocal");
+  await expectNoA11yViolations(page);
+  await page.keyboard.press("Escape");
+
+  // Le son s'efface après sept jours ; le texte reste, dans la conversation et dans la galerie, qui sait y chercher.
+  await pool.query("UPDATE message_media_files SET received_at = now() - interval '8 days' WHERE mime = 'audio/wav'");
+  const kept = await pool.query("SELECT * FROM message_media_files WHERE mime = 'audio/wav'");
+  await purgeMedia(pool);
+  await page.goto(`/messages?fil=${threadId}`);
+  await expect(text).toContainText("Tu peux m'attendre devant la gare fictive ?");
+  await expect(log().getByRole("button", { name: /^Écouter : Vocal · 0:20/ })).toBeVisible();
+  await page.getByRole("button", { name: "Galerie" }).click();
+  const box = page.getByRole("dialog", { name: "Galerie" });
+  await box.getByRole("tab", { name: "Vocaux" }).click();
+  await box.getByLabel("Chercher").fill("gare fictive");
+  await expect(box.getByRole("listitem").filter({ hasText: "devant la gare" })).toHaveCount(1);
+  await box.getByLabel("Chercher").fill("aéroport");
+  await expect(box.getByText(/^Aucun vocal avec ces filtres/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  // Les tests suivants relisent ce son.
+  const f = kept.rows[0]!;
+  await pool.query(
+    "INSERT INTO message_media_files (id, entry_id, media_index, status, mime, size, content, received_at) VALUES ($1, $2, $3, 'ready', $4, $5, $6, now())",
+    [f.id, f.entry_id, f.media_index, f.mime, f.size, f.content],
+  );
+});
+
+test("les réglages disent où en est la transcription, en nombres seulement", async () => {
+  await page.goto("/reglages/messages#vocaux");
+  const panel = page.locator("#vocaux");
+  await expect(panel).toContainText("Vocaux transcrits");
+  await expect(panel).not.toContainText("gare fictive");
+  await expectNoA11yViolations(page);
+  await page.goto(`/messages?fil=${threadId}`);
 });
 
 test("un fichier que la messagerie n'a plus se dit, et se redemande", async () => {

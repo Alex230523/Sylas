@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { api } from "../use-api";
 import type { MediaFile } from "@/domains/messages/medias";
+import type { VoiceState } from "@/domains/messages/transcripts";
 import { tabOf } from "@/domains/messages/media-format";
 import { MediaFiling } from "./media-filing";
+import { VoiceText } from "./voice-text";
 import styles from "./media.module.css";
 
 /**
@@ -56,6 +58,7 @@ export function MediaPiece({
   index,
   media,
   file: known,
+  voice: knownVoice = null,
   platform,
   about,
   available,
@@ -64,6 +67,8 @@ export function MediaPiece({
   index: number;
   media: Media;
   file: MediaFile | null;
+  /** Le texte du vocal, quand la page l'a déjà ; sinon la pièce le demande une fois le son arrivé. */
+  voice?: VoiceState | null;
   platform: string;
   /** « de Camille, 24 déc. 10:12 » : ce qui distingue deux boutons pareils pour un lecteur d'écran. */
   about: string;
@@ -71,17 +76,35 @@ export function MediaPiece({
   available: boolean;
 }) {
   const [own, setOwn] = useState<MediaFile | null>(null);
+  const [ownVoice, setOwnVoice] = useState<VoiceState | null>(null);
+  const [round, setRound] = useState(0);
+  const audio = useRef<HTMLAudioElement>(null);
   const [relay, setRelay] = useState<Relay>("ok");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [late, setLate] = useState(false);
   // La page relue peut en savoir plus que ce composant (demandé dans la galerie), et l'inverse.
   const file = own && (!known || own.id !== known.id || known.status === "pending") ? own : (known ?? own);
-  const pendingId = file?.status === "pending" ? file.id : null;
+  // La page relue l'emporte dès qu'elle a le texte ; avant, ce que la pièce a vu elle-même est plus frais.
+  const voice = knownVoice?.state === "pret" ? knownVoice : (ownVoice ?? knownVoice);
+  const pending = file?.status === "pending";
+  const listening = file?.status === "ready" && file.kind === "audio" && (!voice || voice.state === "attente");
+  const watchedId = pending || listening ? file.id : null;
 
   useEffect(() => {
-    if (!pendingId) return;
+    if (!watchedId) return;
     const started = Date.now();
+    let live = true;
+    const look = () =>
+      api<{ file: MediaFile; voice: VoiceState | null }>(`/api/messages/medias/${watchedId}/etat`).then(
+        (r) => {
+          if (!live) return;
+          if (r.file.status !== "pending") setOwn(r.file);
+          if (r.voice) setOwnVoice(r.voice);
+        },
+        () => undefined,
+      );
+    if (listening) void look();
     const timer = window.setInterval(() => {
       if (document.visibilityState !== "visible") return;
       if (Date.now() - started > GIVE_UP_MS) {
@@ -89,13 +112,13 @@ export function MediaPiece({
         setLate(true);
         return;
       }
-      api<{ file: MediaFile }>(`/api/messages/medias/${pendingId}/etat`).then(
-        (r) => r.file.status !== "pending" && setOwn(r.file),
-        () => undefined,
-      );
+      void look();
     }, EVERY_MS);
-    return () => window.clearInterval(timer);
-  }, [pendingId]);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+    };
+  }, [watchedId, listening, round]);
 
   const ask = async () => {
     setBusy(true);
@@ -117,12 +140,33 @@ export function MediaPiece({
     .join(" · ");
   return (
     <div className={styles.piece}>
-      {file?.status === "ready" && <Ready file={file} media={media} about={about} />}
+      {file?.status === "ready" && <Ready file={file} media={media} about={about} audio={audio} />}
       <p className={styles.facts}>
         {facts}
         {!available && <span className="tiny"> — à ouvrir dans {platform}</span>}
-        {media.voice && file?.status === "ready" && <span className="tiny"> — vocal non transcrit</span>}
       </p>
+      {voice && (
+        <VoiceText
+          voice={voice}
+          entryId={entryId}
+          about={about}
+          late={late}
+          onSeek={
+            file?.status === "ready"
+              ? (seconds) => {
+                  if (!audio.current) return;
+                  audio.current.currentTime = seconds;
+                  void audio.current.play().catch(() => undefined);
+                }
+              : null
+          }
+          onRetry={() => {
+            setLate(false);
+            setOwnVoice({ ...voice, state: "attente", error: null });
+            setRound((r) => r + 1);
+          }}
+        />
+      )}
       {available && file?.status !== "ready" && (
         <>
           {file?.status === "pending" ? (
@@ -155,7 +199,7 @@ export function MediaPiece({
   );
 }
 
-function Ready({ file, media, about }: { file: MediaFile; media: Media; about: string }) {
+function Ready({ file, media, about, audio }: { file: MediaFile; media: Media; about: string; audio: RefObject<HTMLAudioElement | null> }) {
   const src = `/api/messages/medias/${file.id}`;
   const [broken, setBroken] = useState(false);
   const label = `${mediaLabel(media)} ${about}`;
@@ -179,7 +223,7 @@ function Ready({ file, media, about }: { file: MediaFile; media: Media; about: s
           onError={() => setBroken(true)}
         />
       )}
-      {!broken && file.kind === "audio" && <Player src={src} label={label} onError={() => setBroken(true)} />}
+      {!broken && file.kind === "audio" && <Player ref={audio} src={src} label={label} onError={() => setBroken(true)} />}
       {broken && (
         <p className="tiny" role="status">
           Ce navigateur ne sait pas ouvrir ce format. Télécharge-le.
@@ -198,8 +242,17 @@ function Ready({ file, media, about }: { file: MediaFile; media: Media; about: s
 const SPEEDS = [1, 1.25, 1.5, 2] as const;
 
 /** Un vocal : lecture, progression et durée du navigateur ; quatre vitesses, 2× au plus, sans perdre sa place. */
-function Player({ src, label, onError }: { src: string; label: string; onError: () => void }) {
-  const ref = useRef<HTMLAudioElement>(null);
+function Player({
+  ref,
+  src,
+  label,
+  onError,
+}: {
+  ref: RefObject<HTMLAudioElement | null>;
+  src: string;
+  label: string;
+  onError: () => void;
+}) {
   const [speed, setSpeed] = useState<number>(1);
   return (
     <div className={styles.player}>

@@ -28,6 +28,8 @@ export type AtlasPoint = {
   status: AtlasStatus;
   detail: string;
   href: string;
+  /** Favori d'Alex : un anneau autour du repère, en plus de son statut. */
+  favorite?: boolean;
 };
 export type AtlasRoute = { id: string; title: string; coordinates: [number, number][] };
 
@@ -54,6 +56,8 @@ const STATUS_TOKENS: Record<AtlasStatus, string> = {
 };
 
 const HOLLOW: readonly AtlasStatus[] = ["planned", "to_confirm", "wishlist"];
+/** L'anneau d'un favori : un second cercle, donc une forme ; sa couleur ne porte pas le sens à elle seule. */
+const FAVORITE_TOKEN = "--warn";
 
 type Feature = { type: "Feature"; geometry: { type: "Point"; coordinates: [number, number] }; properties: Record<string, string> };
 const toFeatures = (points: readonly AtlasPoint[]) => ({
@@ -61,7 +65,7 @@ const toFeatures = (points: readonly AtlasPoint[]) => ({
   features: points.map((p): Feature => ({
     type: "Feature",
     geometry: { type: "Point", coordinates: [p.longitude, p.latitude] },
-    properties: { id: p.id, name: p.name, status: p.status, detail: p.detail, href: p.href },
+    properties: { id: p.id, name: p.name, status: p.status, detail: p.detail, href: p.href, favorite: p.favorite ? "1" : "" },
   })),
 });
 const toLines = (routes: readonly AtlasRoute[]) => ({
@@ -76,7 +80,8 @@ const toLines = (routes: readonly AtlasRoute[]) => ({
 });
 
 /** Texte seulement (textContent) : un nom de lieu importé ne peut pas injecter de HTML. */
-function popupContent(items: { name: string; status: string; detail: string; href: string }[], more: number): HTMLElement {
+type PopupItem = { name: string; status: string; detail: string; href: string; favorite?: string };
+function popupContent(items: PopupItem[], more: number): HTMLElement {
   const box = document.createElement("div");
   for (const item of items) {
     const row = document.createElement("p");
@@ -86,7 +91,7 @@ function popupContent(items: { name: string; status: string; detail: string; hre
     link.textContent = item.name;
     const detail = document.createElement("span");
     detail.className = "tiny soft";
-    detail.textContent = ` · ${ATLAS_STATUS_LABELS[item.status as AtlasStatus] ?? item.status}${item.detail ? ` · ${item.detail}` : ""}`;
+    detail.textContent = ` · ${ATLAS_STATUS_LABELS[item.status as AtlasStatus] ?? item.status}${item.detail ? ` · ${item.detail}` : ""}${item.favorite ? " · favori" : ""}`;
     row.append(link, detail);
     box.append(row);
   }
@@ -227,6 +232,19 @@ export function AtlasMap({
           },
           paint: { "text-color": token("--text") },
         });
+        // Sous les points : l'anneau des favoris, plus large que le repère qu'il entoure.
+        map.addLayer({
+          id: "favorites",
+          type: "circle",
+          source: "pins",
+          filter: ["all", ["!", ["has", "point_count"]], ["==", ["get", "favorite"], "1"]],
+          paint: {
+            "circle-radius": 11,
+            "circle-opacity": 0,
+            "circle-stroke-width": 2,
+            "circle-stroke-color": token(FAVORITE_TOKEN),
+          },
+        });
         map.addLayer({
           id: "points",
           type: "circle",
@@ -244,6 +262,7 @@ export function AtlasMap({
         });
         // Pour les tests : la couleur réellement donnée à chaque statut.
         element.dataset.statusColors = statuses.map((status) => `${status}:${statusColor(status)}`).join(" ");
+        element.dataset.favoriteColor = token(FAVORITE_TOKEN);
         fit(latest.current.points);
 
         const source = () => map.getSource("pins") as import("maplibre-gl").GeoJSONSource;
@@ -262,7 +281,7 @@ export function AtlasMap({
                 .setLngLat(at)
                 .setDOMContent(
                   popupContent(
-                    leaves.map((l) => l.properties as { name: string; status: string; detail: string; href: string }),
+                    leaves.map((l) => l.properties as PopupItem),
                     count - leaves.length,
                   ),
                 )
@@ -277,9 +296,7 @@ export function AtlasMap({
           const features = event.features ?? [];
           if (!features.length || features[0]!.geometry.type !== "Point") return;
           const seen = new Set<string>();
-          const items = features
-            .map((f) => f.properties as { id: string; name: string; status: string; detail: string; href: string })
-            .filter((p) => !seen.has(p.id) && seen.add(p.id));
+          const items = features.map((f) => f.properties as PopupItem & { id: string }).filter((p) => !seen.has(p.id) && seen.add(p.id));
           new maplibre.Popup({ offset: 12 })
             .setLngLat(features[0]!.geometry.coordinates as [number, number])
             .setDOMContent(popupContent(items.slice(0, 12), Math.max(0, items.length - 12)))
@@ -303,6 +320,9 @@ export function AtlasMap({
           } else delete element.dataset.cluster;
           element.dataset.shown = String(
             new Set(map.queryRenderedFeatures({ layers: ["points"] }).map((f) => String(f.properties.id))).size,
+          );
+          element.dataset.favorites = String(
+            new Set(map.queryRenderedFeatures({ layers: ["favorites"] }).map((f) => String(f.properties.id))).size,
           );
           element.dataset.routes = String(map.queryRenderedFeatures({ layers: ["routes"] }).length);
           element.dataset.zoom = map.getZoom().toFixed(1);
@@ -367,6 +387,11 @@ export function AtlasMap({
             <span className="atlas-key" data-status={status} aria-hidden="true" /> {ATLAS_STATUS_LABELS[status]}
           </li>
         ))}
+        {points.some((p) => p.favorite) && (
+          <li>
+            <span className="atlas-key" data-status="favorite" aria-hidden="true" /> favori (anneau autour du repère)
+          </li>
+        )}
         <li>
           <span className="atlas-key" data-status="cluster" aria-hidden="true" /> groupe de lieux (son nombre) : clique pour l&apos;ouvrir
         </li>

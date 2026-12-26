@@ -107,7 +107,7 @@ Quatre règles du plan directeur : **rien n'est exposé, tout est chiffré, chaq
   - Open Library ne reçoit **que l'ISBN**, depuis le serveur ; sa réponse est bornée (1 Mo, 10 s) et validée ; la couverture ne suit que 3 redirections vers Open Library ou archive.org en https, et n'est gardée que si ses octets sont ceux d'une image JPEG, PNG ou WebP de 500 Ko au plus ; `SYLAS_OPENLIBRARY_URL=off` coupe tout appel ;
   - lot 20 : la clé de l'API personnelle de Garmin est essayée avant d'être gardée, chiffrée avec son jeton de 24 h ; Body Battery et VFC arrivent chiffrées comme les autres mesures de santé (une valeur par jour et par mesure, la source notée en clair) ; rien ne part chez une IA ;
   - lot 20 : de l'export LinkedIn, seuls le nom, le lien et l'adresse servent au rapprochement, et seul le lien d'un contact existant est gardé ; le fichier n'est pas conservé ; l'événement ne porte que des comptes ;
-  - lot 20 : Slack se lit avec le jeton utilisateur d'une application **interne** (portées de lecture seulement, aucune d'écriture), essayé avant d'être gardé, chiffré ; seuls un extrait du dernier message (280 caractères) et son lien sont gardés ; rien de Slack ne part chez une IA ; événements et audit sans nom, canal ni message ;
+  - lot 20 : Slack se lit avec le jeton utilisateur d'une application **interne** (portées de lecture seulement, aucune d'écriture), essayé avant d'être gardé, chiffré ; ce qui attend garde un extrait (280 caractères) et son lien, les conversations et canaux dont Alex est membre sont gardés chiffrés (V7) ; un canal exclu n'est plus interrogé, aucun n'est rejoint ; rien de Slack ne part chez une IA ; événements et audit sans nom, canal ni message ;
   - lot 20 : iRail (trains de la SNCB) ne reçoit, depuis le serveur, que les **identifiants de deux gares** ; réponse bornée (2 Mo, 10 s, sans redirection) et validée, gardée en mémoire une minute ; `SYLAS_IRAIL_URL=off` coupe tout appel ; événements et audit sans nom de gare ;
   - couvertures et photos sont **rangées en base** et servies par SYLAS avec `nosniff` et une CSP qui interdit tout : le navigateur ne contacte jamais un site extérieur pour afficher la bibliothèque ; le type d'une image vient de ses octets, jamais de ce que le navigateur annonce ;
   - l'adresse d'une envie n'accepte que http(s) et s'ouvre avec `noreferrer noopener` ;
@@ -161,15 +161,33 @@ Quatre règles du plan directeur : **rien n'est exposé, tout est chiffré, chaq
 - **Logo d'une signature, étape 17C (26/12/2026)** : le type est lu sur les octets, PNG ou JPEG seulement (ni SVG, ni HTML), 300 Ko au plus ; chiffré (`encryptBytes`, contexte `mail-logo:<id>`), servi à Alex seul avec `nosniff` et `sandbox` ; il part dans le mail par Content-ID, donc sans pixel de suivi ni adresse publique ; son lien suit la règle des liens (https seulement). Une IA n'en ajoute pas.
 - **Relève 2.1, écriture dans Beeper (24/12/2026)** ([mode d'emploi](../mac/messages/automatique/README.md)) :
   - lecture seule par défaut, même après la mise à jour ; l'écriture demande une commande au clavier, un jeton Beeper saisi en frappe invisible, et un essai confirmé par Alex pour chaque compte ; `agent.py lecture-seule` referme tout ;
-  - deux écritures possibles, aucune autre : marquer lu jusqu'à un message précis, envoyer un texte ; toujours vers `127.0.0.1`, jamais vers un hôte reçu de SYLAS ;
+  - deux écritures possibles, aucune autre : marquer lu jusqu'à un message précis, envoyer un message (texte, et un fichier depuis la 2.3) ; toujours vers `127.0.0.1`, jamais vers un hôte reçu de SYLAS ;
   - avant chaque écriture, la relève relit la conversation dans Beeper et refuse un compte qu'Alex n'a pas choisi (ou pas essayé, pour un envoi) ;
   - conséquence à connaître : qui tient une session d'Alex dans SYLAS peut désormais envoyer un message en son nom. Une IA ne le peut pas : `messages.send`, `messages.send.retry` et la file d'envoi lui sont interdits ;
   - `etat.json` et `progression.json` ne gardent ni texte, ni jeton, ni identifiant en clair (empreintes tronquées, heures et nombres).
+- **Envoi d'une photo ou d'un fichier, relève 2.3 (étape 18B, 26/12/2026)** :
+  - même droit d'écriture que les textes, rien de plus : sans `agent.py ecriture`, aucun fichier ne part ; joindre et trancher un envoi incertain sont interdits à une IA ;
+  - nom et contenu chiffrés (`encryptBytes`, contexte `message-out-file:<id>`), 20 Mo au plus, effacés dès l'envoi confirmé ou après sept jours ; une sauvegarde faite entre-temps les contient, chiffrés ;
+  - le jeton « Messages » ne lit que le fichier d'un envoi qu'il vient de prendre ; la relève le garde en mémoire et le confie au Beeper du Mac (`127.0.0.1`), qui en fait une copie temporaire à lui ;
+  - « Photo » redessine l'image dans le navigateur : ni position, ni données de l'appareil. « Fichier » les laisse, et l'écran le dit ;
+  - les journaux ne portent ni le nom, ni le type du fichier : seulement qu'il y en avait un.
 - **Pièces des conversations, relève 2.2 (24/12/2026)** :
   - rien n'est copié d'avance : Alex demande une pièce, SYLAS dit à la relève où elle est (conversation, clé d'ordre, place), jamais une adresse à ouvrir ; la relève prend l'adresse dans le message de Beeper et n'accepte que `mxc://` et `localmxc://` ;
   - 20 Mo au plus, bornés pendant la lecture des deux côtés ; le contenu est chiffré (`encryptBytes`, contexte `message-media:<id>`), effacé après sept jours, avec le message s'il est supprimé, et une demande sans réponse après deux jours. Une sauvegarde faite entre-temps le contient, chiffré ;
   - le type est lu sur les octets : seuls une image, un son ou une vidéo connus s'affichent (avec `nosniff` et une politique `sandbox`) ; le reste, SVG, HTML et PDF compris, se télécharge ;
   - aucune IA ni aucun jeton ne peut demander un fichier ; les événements ne portent qu'un état et un nombre.
+- **Transcription des vocaux, étape 17B (26/12/2026, [ADR 0066](decisions/0066-transcription-locale-des-vocaux.md))** :
+  - le conteneur qui écoute n'a pas Internet (réseau Docker « internal »), aucun port publié, aucun droit, un disque en lecture seule ; les sons passent par la mémoire. Celui qui télécharge le modèle a Internet et ne voit jamais un vocal ; l'empreinte du modèle est vérifiée à chaque démarrage ;
+  - `SYLAS_TRANSCRIPTION_URL` refuse toute adresse hors de la machine : un réglage ne peut pas envoyer un vocal à un service distant ;
+  - seuls les vocaux demandés par Alex sont écoutés, jamais ceux d'une conversation privée ou exclue ; rien n'est écrit si elle le devient pendant l'écoute ;
+  - le texte est chiffré (`encryptField`, contexte `message_transcripts/<message>/<place>`), gardé quand le son s'efface, supprimé avec le message ; ni les événements, ni les journaux ne le portent (la sortie du moteur est coupée) ;
+  - une transcription est un contenu externe comme un message : lue par des règles, jamais par une IA. Un passage incertain ne fonde ni demande, ni décision, ni échéance.
+- **Traduction des messages, étape 17D (26/12/2026, [ADR 0067](decisions/0067-traduction-locale-des-messages.md))** :
+  - le conteneur qui traduit n'a pas Internet, aucun port publié, aucun droit, un disque en lecture seule, et n'écrit aucun texte dans ses journaux. Celui qui télécharge les modèles a Internet et ne voit jamais un message ; leurs empreintes sont vérifiées à chaque démarrage ;
+  - `SYLAS_TRANSLATION_URL` refuse toute adresse hors de la machine ;
+  - aucune traduction n'est enregistrée : elle vit dans l'écran ouvert, et ne passe ni dans la liste, ni dans une alerte, ni dans la recherche. Une conversation exclue n'est pas traduite ;
+  - le texte traduit est un contenu externe comme l'original : jamais lu par une IA, et seuls les liens présents dans l'original sont cliquables ;
+  - les routes demandent la session d'Alex et l'origine de SYLAS ; elles n'écrivent rien.
 - **Annuaire et exports (Communication V7, étape 04)** :
   - un export du carnet (CSV, Excel, vCard, PDF) demande une connexion de moins de 30 minutes, se prévisualise avant d'être produit, n'est envoyé à personne et ne contient jamais les notes privées, idées de cadeaux, champs libres ni coordonnées bancaires ; une cellule qui commencerait par `=`, `+`, `-` ou `@` est neutralisée ; le journal d'audit note le format, la portée et le nombre de fiches, jamais un nom ;
   - l'état de l'annuaire passe dans l'adresse (critères et identifiants internes seulement, jamais un nom ni une adresse) ; le mail collectif se prépare en copie cachée et s'ouvre dans l'application de mail : SYLAS n'envoie rien ;

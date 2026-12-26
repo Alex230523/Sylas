@@ -9,6 +9,7 @@ import { pointsOf, type Demand, type Shift } from "../engagements/points";
 import type { SlackWaiting } from "../mail/slack";
 import { readForPoints } from "./catch-up";
 import { setThreadRead } from "./reading";
+import { heardVoices } from "./transcripts";
 
 /**
  * Le résumé « Derniers messages reçus » (Communication V7, MSG6). Ce qui est arrivé dans SYLAS depuis la dernière
@@ -33,7 +34,15 @@ export type RecapFilter = (typeof RECAP_FILTERS)[number];
 /** Au-delà de cet écart entre l'envoi et l'arrivée, c'est un import d'historique, pas une nouveauté. */
 const HISTORY_GAP_DAYS = 30;
 
-export type RecapExcerpt = { entryId: string; author: string | null; at: Date; text: string; media: number };
+export type RecapExcerpt = {
+  entryId: string;
+  author: string | null;
+  at: Date;
+  text: string;
+  media: number;
+  /** Un vocal sans texte écrit : « lu » par sa transcription (passages sûrs), ou « non-lu ». */
+  voice: "lu" | "non-lu" | null;
+};
 export type RecapCard = {
   key: string;
   /** Une conversation durable (s'ouvre par `?fil=`) ou un message Slack en attente (s'ouvre dans la liste). */
@@ -52,6 +61,7 @@ export type RecapCard = {
   excerpts: RecapExcerpt[];
   /** Alex a écrit après le dernier entrant : ce n'est plus « en attente » ; null si l'historique sortant manque. */
   answered: boolean | null;
+  channel: boolean;
   mention: boolean;
   /** La dernière décision encore confirmée de ce lot (étape 12C) ; son historique est dans Infos → Décisions. */
   decision: { entryId: string; text: string } | null;
@@ -139,12 +149,17 @@ export async function buildRecap(
     )
   ).rows;
 
+  const heard = await heardVoices(
+    db,
+    keys,
+    rows.filter((r) => r.kind === "media").map((r) => r.id),
+  );
   const byThread = new Map<string, RecapCard>();
   for (const r of rows) {
     const content = JSON.parse(decryptField(keys, r.content_encrypted, `message_entries/${r.id}`)) as {
       author: string | null;
       text: string;
-      media: unknown[];
+      media: { type?: string }[];
     };
     const card =
       byThread.get(r.thread_id) ??
@@ -157,7 +172,9 @@ export async function buildRecap(
           ? decryptField(keys, r.title_encrypted, `message_threads/${r.thread_id}`)
           : r.thread_kind === "direct"
             ? "Conversation"
-            : "Groupe",
+            : r.thread_kind === "channel"
+              ? "Canal"
+              : "Groupe",
         platform: r.platform,
         group: r.thread_kind !== "direct",
         lastAt: r.received_at,
@@ -166,7 +183,9 @@ export async function buildRecap(
         contextId: r.context_id,
         categories: r.categories,
         excerpts: [],
-        answered: r.answered,
+        // Un canal n'attend pas Alex : seule une mention ou une demande le fait (18A).
+        answered: r.thread_kind === "channel" ? null : r.answered,
+        channel: r.thread_kind === "channel",
         mention: false,
         decision: null,
         changes: [],
@@ -177,7 +196,16 @@ export async function buildRecap(
     card.entryIds.push(r.id);
     if (r.received_at > card.lastAt) card.lastAt = r.received_at;
     if (content.author && !card.authors.includes(content.author)) card.authors.push(content.author);
-    card.excerpts.push({ entryId: r.id, author: content.author, at: r.sent_at, text: content.text, media: content.media?.length ?? 0 });
+    const voice = !content.text.trim() && content.media?.some((m) => m.type === "audio");
+    const said = voice ? (heard.get(r.id)?.text ?? "") : "";
+    card.excerpts.push({
+      entryId: r.id,
+      author: content.author,
+      at: r.sent_at,
+      text: said || content.text,
+      media: content.media?.length ?? 0,
+      voice: said ? "lu" : voice ? "non-lu" : null,
+    });
     byThread.set(r.thread_id, card);
   }
   const cards = [...byThread.values()];
@@ -219,6 +247,15 @@ export async function buildRecap(
     if (own) own.answered = false;
     if (s.threadId) continue;
     if (s.receivedAt <= from || s.receivedAt > until) continue;
+    // Rien d'une conversation privée n'entre dans une synthèse, sa mention comprise.
+    if (s.inChannel?.private) continue;
+    // Une mention d'un canal déjà au résumé se dit sur sa carte : un même message n'y est pas deux fois (18A).
+    const channel = s.inChannel ? byThread.get(s.inChannel.threadId) : undefined;
+    if (channel) {
+      channel.mention = true;
+      channel.answered = false;
+      continue;
+    }
     cards.push({
       key: `slack/${s.id}`,
       kind: "slack",
@@ -232,8 +269,9 @@ export async function buildRecap(
       authors: [s.author],
       contextId: s.contextId ?? null,
       categories: [],
-      excerpts: [{ entryId: s.id, author: s.author, at: s.receivedAt, text: s.excerpt, media: 0 }],
+      excerpts: [{ entryId: s.id, author: s.author, at: s.receivedAt, text: s.excerpt, media: 0, voice: null }],
       answered: false,
+      channel: false,
       mention: s.kind === "mention",
       decision: null,
       changes: [],

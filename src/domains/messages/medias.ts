@@ -7,6 +7,7 @@ import { emitEvent } from "../../lib/events/events";
 import { linksOf, sniffMedia, tabOf, type GalleryTab, type MediaKind } from "./media-format";
 import { relayOverview } from "./relay";
 import type { EntryMedia } from "./threads";
+import { voiceStates } from "./transcripts";
 
 /**
  * Ouvrir une photo, un vocal ou un fichier d'une conversation (V7 MSG2 et MSG9, étape 12A) : à la demande seulement. Alex
@@ -212,7 +213,7 @@ export async function purgeMedia(db: Queryable): Promise<number> {
 
 export const galleryQuery = z.object({
   tab: z.enum(["photos", "videos", "documents", "liens", "vocaux"]).default("photos"),
-  /** Dans le nom du fichier, le texte qui l'accompagne ou l'adresse du lien. */
+  /** Dans le nom du fichier, le texte qui l'accompagne, l'adresse du lien ou la transcription d'un vocal. */
   q: z.string().trim().max(100).default(""),
   author: z.string().max(200).optional(),
   from: z.iso.date().optional(),
@@ -263,8 +264,23 @@ export async function threadGallery(db: Queryable, keys: Keyring, threadId: stri
       )
     ).rows;
     more = rows.length === SCAN;
+    const heard =
+      needle && q.tab === "vocaux"
+        ? await voiceStates(
+            db,
+            keys,
+            rows.map((r) => r.id),
+            false,
+          )
+        : null;
     for (const row of rows) {
       const content = contentOf(keys, row.id, row.content);
+      const said = (index: number) =>
+        heard
+          ?.get(row.id)
+          ?.find((v) => v.index === index)
+          ?.passages.map((p) => p.text)
+          .join(" ") ?? "";
       if (content.author && row.direction === "in") authors.add(content.author);
       cursor = { sortKey: row.sort_key, id: row.id };
       scannedTo = row.sent_at;
@@ -277,7 +293,7 @@ export async function threadGallery(db: Queryable, keys: Keyring, threadId: stri
         });
       else
         content.media.forEach((media, index) => {
-          if (tabOf(media) === (q.tab as GalleryTab) && matches(media.name ?? ""))
+          if (tabOf(media) === (q.tab as GalleryTab) && matches(`${media.name ?? ""} ${said(index)}`))
             items.push({ ...base, key: `${row.id}-${index}`, index, media, url: null });
         });
       // Un message entier à la fois : la page suivante reprend juste après, sans trou ni doublon.

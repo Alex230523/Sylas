@@ -1,0 +1,8 @@
+{
+  "name": "sylas-traduction",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@browsermt/bergamot-translator": "0.4.9"
+  }
+}

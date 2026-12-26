@@ -24,6 +24,8 @@ type Report = {
   mine: number;
   authors: string[];
   voices: number;
+  unsureVoices: number;
+  spoken: Record<string, { duration: number | null; at: number | null }>;
   files: number;
   partial: boolean;
   unread: string[];
@@ -44,6 +46,7 @@ const SINCE: Record<Since, string> = {
   mois: "Ce mois",
   dates: "Entre deux dates",
 };
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;
 
 export function CatchUp({
@@ -110,11 +113,16 @@ export function CatchUp({
       </span>
     </button>
   );
-  const line = (s: Source) => (
-    <p className="tiny soft">
-      {s.author ?? title} · {formatDateTime(s.at)}
-    </p>
-  );
+  const line = (s: Source) => {
+    const voice = data?.spoken[`${s.entryId}/${s.text}`];
+    return (
+      <p className="tiny soft">
+        {s.author ?? title} · {formatDateTime(s.at)}
+        {voice &&
+          ` · d'après un vocal${voice.duration ? ` de ${clock(voice.duration)}` : ""}${voice.at === null ? "" : `, à ${clock(voice.at)}`}`}
+      </p>
+    );
+  };
   const due = (d: { date: string | null; vague: string | null }) => (d.date ? formatDayYear(d.date) : d.vague ? `« ${d.vague} »` : null);
 
   return (
@@ -260,17 +268,21 @@ export function CatchUp({
                 </ul>
               </section>
             )}
-            {data.voices + data.files > 0 && (
+            {data.voices + data.unsureVoices + data.files > 0 && (
               <p className="tiny">
                 Non lus par SYLAS :{" "}
                 {[
                   data.voices > 0 && count(data.voices, "vocal non transcrit", "vocaux non transcrits"),
+                  data.unsureVoices > 0 && count(data.unsureVoices, "vocal trop incertain", "vocaux trop incertains"),
                   data.files > 0 && count(data.files, "pièce sans texte", "pièces sans texte"),
                 ]
                   .filter(Boolean)
                   .join(", ")}
                 .
               </p>
+            )}
+            {Object.keys(data.spoken).length > 0 && (
+              <p className="tiny">La transcription d&apos;un vocal peut se tromper : réécoute-le avant de t&apos;y fier.</p>
             )}
             <p className="tiny soft">Repéré par des règles, sans IA : une phrase peut leur échapper. L&apos;original est à un clic.</p>
             {data.unread.length > 0 && (

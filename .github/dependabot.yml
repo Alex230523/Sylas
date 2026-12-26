@@ -28,6 +28,12 @@ updates:
       - dependency-name: eslint
         update-types: ["version-update:semver-major"]
 
+  # Le moteur du traducteur local (V7, étape 17D).
+  - package-ecosystem: npm
+    directory: /deploy/traduction
+    schedule:
+      interval: monthly
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -38,6 +44,8 @@ updates:
     directories:
       - /
       - /deploy/backup
+      - /deploy/traduction
+      - /deploy/transcription
     schedule:
       interval: monthly
     ignore:
