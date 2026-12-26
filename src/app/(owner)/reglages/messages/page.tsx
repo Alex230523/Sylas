@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Panel, StatusDot } from "@/components/hud";
-import { SlackConnectForm } from "@/components/settings/slack-settings";
+import { SlackChannels, SlackConnectForm } from "@/components/settings/slack-settings";
 import { formatAgo } from "@/components/format";
+import { slackConfigSchema } from "@/connectors/slack";
 import { SLACK_CONNECTOR_ID } from "@/connectors/slack-accounts";
 import { getConnector } from "@/connectors/store";
 import { RelayDetails } from "@/components/messages/relay";
@@ -154,6 +155,7 @@ export default async function MessageSettings() {
             {slack.last_error && ` · ${slack.last_error}`}
           </p>
         )}
+        {slack && <SlackChannels channels={slackConfigSchema.shape.channels.safeParse(slack.config.channels).data} />}
         <SlackConnectForm connected={Boolean(slack)} />
       </Panel>
       <Panel id="mac" title="Partager un message à la main" span={12}>

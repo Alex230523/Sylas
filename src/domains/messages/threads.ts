@@ -51,6 +51,8 @@ export type IncomingThread = {
   id: string;
   kind: ThreadKind;
   title?: string;
+  /** Le dernier message lu dans la source, par sa clé d'ordre (Slack, 18A) : n'agit que s'il a avancé depuis le passage précédent. */
+  readUpTo?: string;
   /** Non-lus d'après la source (MSG8, facultatif) : un fil lu sur le téléphone l'est aussi dans SYLAS. */
   unread?: number;
 };
@@ -218,7 +220,7 @@ export async function ingestThreads(db: Queryable, keys: Keyring, batch: ThreadB
           [threadId, key],
         );
     }
-    // Slack ne dit pas ce qui est lu : quand Alex y a répondu, il avait lu ce qui précède (16A).
+    // Slack ne le dit pas pour toutes les conversations : quand Alex y a répondu, il avait lu ce qui précède (16A).
     if (batch.source === "slack" && !batch.backfill) {
       const answered = new Map<string, string>();
       for (const entry of batch.entries.filter((e) => e.outgoing)) {
@@ -235,6 +237,16 @@ export async function ingestThreads(db: Queryable, keys: Keyring, batch: ThreadB
     for (const chat of batch.chats) {
       const thread = threads.get(chat.id);
       if (thread && chat.unread !== undefined && !thread.excluded) await syncUnreadFromSource(client, thread.id, chat.unread);
+    }
+    for (const chat of batch.chats) {
+      const thread = threads.get(chat.id);
+      if (!thread || thread.excluded || !chat.readUpTo) continue;
+      const key = entrySortKey({ sortKey: chat.readUpTo, timestamp: "", id: chat.readUpTo });
+      await client.query(
+        `UPDATE message_threads SET source_read_key = $2, read_sort_key = greatest(coalesce(read_sort_key, $2), $2), read_at = now()
+          WHERE id = $1 AND (source_read_key IS NULL OR source_read_key < $2)`,
+        [thread.id, key],
+      );
     }
     for (const chat of batch.completeChats ?? []) {
       const thread = threads.get(chat) ?? (await ensureThread(client, keys, accountId, declared.get(chat) ?? { id: chat }));
@@ -462,14 +474,21 @@ async function attachLegacy(db: Queryable, threadId: string, entry: IncomingEntr
  * Où en est l'historique de fils connus par leur identifiant natif : le plus ancien message gardé et si
  * le début a été atteint. Sert au rattrapage des archives, fil par fil, sans relire ce qui est déjà là.
  */
+export type ThreadHistory = {
+  oldest: Date | null;
+  /** Le plus récent message gardé hors des fils de réponses, par sa clé d'ordre : d'où reprendre. */
+  newest: string | null;
+  complete: boolean;
+  excluded: boolean;
+};
 export async function threadHistory(
   db: Queryable,
   keys: Keyring,
   source: ThreadSource,
   account: string,
   chats: readonly string[],
-): Promise<Map<string, { oldest: Date | null; complete: boolean; excluded: boolean }>> {
-  const result = new Map<string, { oldest: Date | null; complete: boolean; excluded: boolean }>();
+): Promise<Map<string, ThreadHistory>> {
+  const result = new Map<string, ThreadHistory>();
   const accountRow = (
     await db.query<{ id: string }>("SELECT id FROM message_accounts WHERE source = $1 AND account_key = ANY($2)", [
       source,
@@ -479,8 +498,9 @@ export async function threadHistory(
   if (!accountRow) return result;
   for (const chat of chats) {
     const row = (
-      await db.query<{ oldest: Date | null; complete: boolean; excluded: boolean }>(
+      await db.query<ThreadHistory>(
         `SELECT (SELECT min(sent_at) FROM message_entries e WHERE e.thread_id = t.id) AS oldest,
+                (SELECT max(sort_key) FROM message_entries e WHERE e.thread_id = t.id AND e.thread_root_key IS NULL) AS newest,
                 t.history_complete_at IS NOT NULL AS complete, t.excluded_at IS NOT NULL AS excluded
            FROM message_threads t WHERE t.account_id = $1 AND t.native_key = ANY($2)`,
         [accountRow.id, keyedDigests(keys, chat, THREAD_CONTEXT)],

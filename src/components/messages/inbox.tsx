@@ -435,6 +435,15 @@ export function MessageInbox({
                     · {stamp.format(active.received)}
                   </span>
                   <p>{active.excerpt || "Ouvre la conversation pour consulter ce contenu."}</p>
+                  {active.inChannel && (
+                    // Une vraie navigation : la conversation s'ouvre à ce message, même si une autre était affichée.
+                    <a
+                      className="btn"
+                      href={`/messages?fil=${active.inChannel.threadId}${active.inChannel.entryId ? `#bulle-${active.inChannel.entryId}` : ""}`}
+                    >
+                      Voir dans {active.place}
+                    </a>
+                  )}
                 </div>
               )}
               {/* MSG9 : la réponse se rédige juste sous le fil, avant les liens et les actions de la conversation. */}

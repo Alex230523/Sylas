@@ -16,6 +16,16 @@ export const SLACK_API = "https://slack.com/api";
 const AUTH_ERRORS = new Set(["invalid_auth", "not_authed", "token_revoked", "token_expired", "account_inactive", "missing_scope"]);
 const TIMEOUT_MS = 15_000;
 
+/** Une portée manque au jeton. Pour ce qui est facultatif (les canaux), la relève continue sans elle. */
+export class SlackScopeError extends ConnectorAuthError {
+  constructor() {
+    super("le jeton Slack n'a pas toutes les autorisations : refais l'étape 2 du runbook « brancher Slack »");
+    this.name = "SlackScopeError";
+  }
+}
+/** Slack ne répond pas, ou demande d'attendre : passager. */
+export class SlackUnavailableError extends Error {}
+
 export class SlackApiError extends Error {
   constructor(readonly code: string) {
     super(`Slack a refusé la demande (${code})`);
@@ -30,17 +40,35 @@ export type SlackMessage = { ts: string; user: string | null; text: string; thre
   editedTs?: string | null;
   /** Fichiers décrits par Slack ; SYLAS n'en télécharge aucun. */
   files?: { name: string | null; mime: string | null; size: number | null }[];
+  /** Un événement du canal (« a rejoint le canal », sujet changé…), pas un message. */
+  system?: boolean;
 };
+
+export type SlackChannel = { id: string; name: string };
+export type SlackChannelType = "public_channel" | "private_channel";
+/** Au plus par type : un espace plus grand se règle par exclusion dans Slack même (quitter le canal). */
+const CHANNELS_MAX = 400;
+const SYSTEM = new Set(
+  ["join", "leave", "topic", "purpose", "name", "archive", "unarchive", "convert_to_private", "posting_permissions"]
+    .flatMap((s) => [`channel_${s}`, `group_${s}`])
+    .concat("bot_add", "bot_remove", "pinned_item", "tombstone"),
+);
 
 export type SlackApi = {
   authTest(): Promise<{ userId: string; team: string; url: string }>;
   directConversations(limit: number): Promise<{ id: string; user: string | null; mpim: boolean; name: string | null }[]>;
   history(channel: string, options: { oldest?: string; limit: number }): Promise<SlackMessage[]>;
-  /** Une page d'historique plus ancienne que `latest` (rattrapage des archives). */
-  historyBefore(channel: string, options: { latest: string; limit: number }): Promise<{ messages: SlackMessage[]; hasMore: boolean }>;
+  /** Une page d'historique, la plus récente ou celle d'avant `latest` (rattrapage des archives). */
+  historyBefore(channel: string, options: { latest?: string; limit: number }): Promise<{ messages: SlackMessage[]; hasMore: boolean }>;
   replies(channel: string, threadTs: string, limit: number, oldest?: string | null): Promise<SlackMessage[]>;
   searchMentions(userId: string, count: number): Promise<(SlackMessage & { channel: string; channelName: string; permalink: string })[]>;
   userName(userId: string): Promise<string>;
+  /** Les canaux dont Alex est membre, par type ; `null` si le jeton n'a pas la portée. SYLAS n'en rejoint aucun. */
+  memberChannels(type: SlackChannelType): Promise<SlackChannel[] | null>;
+  /** Le dernier message qu'Alex a lu dans Slack (son heure), quand Slack le dit. */
+  lastRead(channel: string): Promise<string | null>;
+  /** Les noms des membres en une fois : sinon un canal animé en demanderait un par un. */
+  loadNames(): Promise<void>;
 };
 
 const messageSchema = z.object({
@@ -60,6 +88,13 @@ const messageSchema = z.object({
     .catch(undefined),
 });
 
+const userSchema = z.object({
+  name: z.string(),
+  real_name: z.string().optional(),
+  profile: z.object({ display_name: z.string().optional(), real_name: z.string().optional() }).optional(),
+});
+const nameOf = (u: z.infer<typeof userSchema>) => (u.profile?.display_name || u.real_name || u.profile?.real_name || u.name).slice(0, 200);
+
 function toMessage(m: z.infer<typeof messageSchema>): SlackMessage {
   return {
     ts: m.ts,
@@ -70,6 +105,7 @@ function toMessage(m: z.infer<typeof messageSchema>): SlackMessage {
     replies: m.reply_count ?? 0,
     latestReply: m.latest_reply ?? null,
     editedTs: m.edited?.ts ?? null,
+    system: SYSTEM.has(m.subtype ?? ""),
     files: (m.files ?? []).map((f) => ({ name: f.name ?? null, mime: f.mimetype ?? null, size: f.size ?? null })),
   };
 }
@@ -98,23 +134,19 @@ export function createSlackApi(options: {
           redirect: "error",
         });
       } catch {
-        throw new Error("Slack ne répond pas (réseau)");
+        throw new SlackUnavailableError("Slack ne répond pas (réseau)");
       }
       if (response.status === 429 && attempt === 0) {
         await sleep(Math.min(Number(response.headers.get("retry-after") ?? 5), 30) * 1000);
         continue;
       }
-      if (!response.ok) throw new Error(`Slack a répondu HTTP ${response.status}`);
+      if (!response.ok) throw new SlackUnavailableError(`Slack a répondu HTTP ${response.status}`);
       const body = (await response.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
       if (!body?.ok) {
         const code = typeof body?.error === "string" ? body.error : "réponse illisible";
-        if (AUTH_ERRORS.has(code)) {
-          throw new ConnectorAuthError(
-            code === "missing_scope"
-              ? "le jeton Slack n'a pas toutes les autorisations : refais l'étape 2 du runbook « brancher Slack »"
-              : `jeton Slack refusé (${code}) : colle un nouveau jeton dans Réglages › Messages`,
-          );
-        }
+        if (code === "missing_scope") throw new SlackScopeError();
+        if (AUTH_ERRORS.has(code))
+          throw new ConnectorAuthError(`jeton Slack refusé (${code}) : colle un nouveau jeton dans Réglages › Messages`);
         throw new SlackApiError(code);
       }
       return schema.parse(body);
@@ -163,7 +195,7 @@ export function createSlackApi(options: {
     async historyBefore(channel, { latest, limit }) {
       const data = await call(
         "conversations.history",
-        { channel, limit: String(limit), latest, inclusive: "false" },
+        { channel, limit: String(limit), ...(latest ? { latest, inclusive: "false" } : {}) },
         z.object({ messages: z.array(messageSchema).default([]), has_more: z.boolean().default(false) }),
       );
       return { messages: data.messages.map(toMessage), hasMore: data.has_more };
@@ -202,28 +234,62 @@ export function createSlackApi(options: {
         permalink: m.permalink,
       }));
     },
+    async memberChannels(type) {
+      const found: SlackChannel[] = [];
+      let cursor = "";
+      try {
+        do {
+          const data = await call(
+            "users.conversations",
+            { types: type, exclude_archived: "true", limit: "200", ...(cursor ? { cursor } : {}) },
+            z.object({
+              channels: z.array(z.object({ id: z.string(), name: z.string().default("") })).default([]),
+              response_metadata: z.object({ next_cursor: z.string().default("") }).optional(),
+            }),
+          );
+          found.push(...data.channels.map((c) => ({ id: c.id, name: c.name || "sans nom" })));
+          cursor = data.response_metadata?.next_cursor ?? "";
+        } while (cursor && found.length < CHANNELS_MAX);
+      } catch (error) {
+        // Slack répond l'un ou l'autre quand le jeton n'a pas la portée de ce type de canal.
+        if (error instanceof SlackScopeError || (error instanceof SlackApiError && error.code === "invalid_types")) return null;
+        throw error;
+      }
+      return found.slice(0, CHANNELS_MAX);
+    },
+    async lastRead(channel) {
+      const data = await call("conversations.info", { channel }, z.object({ channel: z.object({ last_read: z.string().optional() }) }));
+      const ts = data.channel.last_read;
+      return ts && Number(ts) > 0 ? ts : null;
+    },
+    async loadNames() {
+      let cursor = "";
+      for (let page = 0; page < 5; page++) {
+        const data = await call(
+          "users.list",
+          { limit: "200", ...(cursor ? { cursor } : {}) },
+          z.object({
+            members: z.array(userSchema.extend({ id: z.string() })).default([]),
+            response_metadata: z.object({ next_cursor: z.string().default("") }).optional(),
+          }),
+        );
+        for (const u of data.members) names.set(u.id, nameOf(u));
+        cursor = data.response_metadata?.next_cursor ?? "";
+        if (!cursor) return;
+      }
+    },
     async userName(userId) {
       const known = names.get(userId);
       if (known) return known;
       let name = userId;
       try {
-        const data = await call(
-          "users.info",
-          { user: userId },
-          z.object({
-            user: z.object({
-              name: z.string(),
-              real_name: z.string().optional(),
-              profile: z.object({ display_name: z.string().optional(), real_name: z.string().optional() }).optional(),
-            }),
-          }),
-        );
-        name = data.user.profile?.display_name || data.user.real_name || data.user.profile?.real_name || data.user.name;
+        const data = await call("users.info", { user: userId }, z.object({ user: userSchema }));
+        name = nameOf(data.user);
       } catch (error) {
         if (error instanceof ConnectorAuthError) throw error;
       }
-      names.set(userId, name.slice(0, 200));
-      return name.slice(0, 200);
+      names.set(userId, name);
+      return name;
     },
   };
 }

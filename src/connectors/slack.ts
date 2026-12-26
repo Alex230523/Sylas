@@ -12,18 +12,35 @@ import {
   type WaitingFound,
 } from "../domains/mail/slack";
 import { mapLimit } from "./http-json";
-import { createSlackApi, SLACK_API, SlackApiError, type SlackApi, type SlackMessage } from "./slack/api";
+import {
+  createSlackApi,
+  SLACK_API,
+  SlackApiError,
+  SlackScopeError,
+  SlackUnavailableError,
+  type SlackApi,
+  type SlackChannelType,
+  type SlackMessage,
+} from "./slack/api";
 import type { ConnectorDefinition, SyncContext } from "./types";
-import { slackText } from "../domains/messages/slack";
-import { linkSlackThreads, staleSlackThreads } from "../domains/messages/slack-threads";
-import { ingestThreads, threadHistory, type IncomingEntry, type EntryMedia, type IngestResult } from "../domains/messages/threads";
+import { channelTurn, mentionedUsers, slackText } from "../domains/messages/slack";
+import { linkSlackMentions, linkSlackThreads, slackTs, staleSlackThreads } from "../domains/messages/slack-threads";
+import {
+  ingestThreads,
+  threadHistory,
+  type IncomingEntry,
+  type IncomingThread,
+  type EntryMedia,
+  type IngestResult,
+} from "../domains/messages/threads";
 import type { Keyring } from "../lib/crypto/field-encryption";
 
 /**
  * Connecteur « Slack » (lot 20), en lecture seule, toutes les 10 minutes :
  * relève les messages privés restés sans réponse (les 30 conversations les
  * plus actives) et les mentions des 14 derniers jours auxquelles Alex n'a pas
- * répondu, pour « À traiter ». Rien n'est envoyé à une IA.
+ * répondu, pour « À traiter ». Rien n'est envoyé à une IA. Depuis la V7 (18A), garde aussi les canaux
+ * dont Alex est membre, dix par passage.
  *
  * Coût en requêtes par passage : une liste, une lecture par conversation,
  * une recherche, une lecture par mention — sous les limites d'une application
@@ -34,6 +51,8 @@ export const slackConfigSchema = z.object({
   teamUrl: z.url().refine((u) => u.startsWith("https://"), "adresse de l'espace Slack en https"),
   team: z.string().min(1).max(200),
   userId: z.string().regex(/^[UW][A-Z0-9]+$/),
+  /** Écrit par la relève (18A) : combien de canaux, et les types que le jeton ne permet pas de lister. */
+  channels: z.object({ count: z.number().int(), missing: z.array(z.enum(["public_channel", "private_channel"])) }).optional(),
 });
 export const slackSecretsSchema = z.object({ token: z.string().regex(/^xoxp-[A-Za-z0-9-]+$/, "jeton utilisateur Slack (xoxp-…)") });
 
@@ -141,6 +160,12 @@ const mediaOf = (f: NonNullable<SlackMessage["files"]>[number]): EntryMedia => (
 /** Un message Slack devenu message durable : sens d'après l'utilisateur, ordre d'après `ts`. */
 async function toEntry(api: SlackApi, me: string, chat: string, m: SlackMessage): Promise<IncomingEntry> {
   const root = m.threadTs && m.threadTs !== m.ts ? m.threadTs : undefined;
+  const names = new Map<string, string>();
+  for (const id of mentionedUsers(m.text)) {
+    const name = await api.userName(id);
+    // Un nom introuvable revient en identifiant : « quelqu'un » se lit mieux.
+    if (name !== id) names.set(id, name);
+  }
   const media = (m.files ?? []).slice(0, 20).map(mediaOf);
   return {
     chat,
@@ -149,7 +174,7 @@ async function toEntry(api: SlackApi, me: string, chat: string, m: SlackMessage)
     sender: m.user ? await api.userName(m.user) : m.bot ? "Robot" : undefined,
     timestamp: new Date(Number(m.ts) * 1000).toISOString(),
     sortKey: m.ts,
-    text: slackText(m.text),
+    text: slackText(m.text, names),
     kind: media.length ? "media" : "text",
     media,
     edited: m.editedTs ? new Date(Number(m.editedTs) * 1000).toISOString() : undefined,
@@ -158,26 +183,40 @@ async function toEntry(api: SlackApi, me: string, chat: string, m: SlackMessage)
   };
 }
 
-/**
- * Garde durablement les conversations privées lues pendant le passage (les deux sens), puis remonte
- * l'historique de deux conversations d'une page. Rien n'est notifié : ce qui attend une réponse
- * l'est déjà par `slack_waiting`.
- */
-export async function keepSlackConversations(
-  ctx: { client: SyncContext<Config, Secrets>["client"]; keyring: Keyring; connectorId: string },
-  api: SlackApi,
-  config: Config,
-  read: readonly SlackConversationRead[],
-): Promise<IngestResult> {
+type KeepContext = { client: SyncContext<Config, Secrets>["client"]; keyring: Keyring; connectorId: string };
+
+/** Ce que les conversations privées et les canaux ont en commun : ranger, relire les fils de réponses, remonter les archives. */
+function keeper(ctx: KeepContext, api: SlackApi, config: Config) {
   const me = config.userId;
   const account = `${config.teamUrl}|${me}`;
-  const base = { source: "slack" as const, platform: "Slack" as const, account, archiveComplete: false };
   const actor = `connector:${ctx.connectorId}` as const;
-  const chats = read.map((c) => ({ id: c.id, kind: c.kind, title: c.title ?? undefined }));
-  const entries: IncomingEntry[] = [];
-  for (const c of read) for (const m of c.messages) entries.push(await toEntry(api, me, c.id, m));
-  const total = await ingestThreads(ctx.client, ctx.keyring, { ...base, backfill: false, chats, entries }, actor);
-
+  const total: IngestResult = { created: 0, updated: 0, attached: 0, skipped: 0, freshIncoming: 0, freshThreads: new Map() };
+  const keep = async (
+    chats: IncomingThread[],
+    messages: readonly { chat: string; message: SlackMessage }[],
+    options: { backfill?: boolean; complete?: string[] } = {},
+  ) => {
+    const entries: IncomingEntry[] = [];
+    for (const m of messages) if (!m.message.system) entries.push(await toEntry(api, me, m.chat, m.message));
+    const result = await ingestThreads(
+      ctx.client,
+      ctx.keyring,
+      {
+        source: "slack",
+        platform: "Slack",
+        account,
+        archiveComplete: false,
+        backfill: options.backfill ?? false,
+        chats,
+        entries,
+        completeChats: options.complete ?? [],
+      },
+      actor,
+    );
+    total.created += result.created;
+    total.updated += result.updated;
+  };
+  const history = (ids: string[]) => threadHistory(ctx.client, ctx.keyring, "slack", account, ids);
   // Les réponses d'un fil ne sont pas dans l'historique d'une conversation : on relit les fils qui ont du nouveau (16A).
   const keepReplies = async (from: { chat: string; messages: readonly SlackMessage[] }[], limit: number) => {
     const roots = from.flatMap(({ chat, messages }) =>
@@ -192,46 +231,122 @@ export async function keepSlackConversations(
         if (error instanceof SlackApiError) continue;
         throw error;
       }
-      const replies: IncomingEntry[] = [];
-      for (const m of found) if (m.ts !== t.root) replies.push(await toEntry(api, me, t.chat, m));
-      const result = await ingestThreads(ctx.client, ctx.keyring, { ...base, backfill: false, chats: [], entries: replies }, actor);
-      total.created += result.created;
-      total.updated += result.updated;
+      await keep(
+        [],
+        found.filter((m) => m.ts !== t.root).map((message) => ({ chat: t.chat, message })),
+      );
     }
   };
-  await keepReplies(
+  /** Une page plus ancienne pour les premières conversations encore incomplètes. */
+  const keepArchives = async (chats: IncomingThread[], limit: number) => {
+    const states = await history(chats.map((c) => c.id));
+    const targets = chats.filter((c) => {
+      const state = states.get(c.id);
+      return state && !state.complete && !state.excluded && state.oldest;
+    });
+    for (const chat of targets.slice(0, limit)) {
+      const latest = (states.get(chat.id)!.oldest!.getTime() / 1000).toFixed(6);
+      const page = await api.historyBefore(chat.id, { latest, limit: ARCHIVE_PAGE });
+      await keep(
+        [chat],
+        page.messages.map((message) => ({ chat: chat.id, message })),
+        { backfill: true, complete: page.hasMore ? [] : [chat.id] },
+      );
+      await keepReplies([{ chat: chat.id, messages: page.messages }], THREADS_ARCHIVE);
+    }
+  };
+  return { total, keep, history, keepReplies, keepArchives };
+}
+
+/**
+ * Garde durablement les conversations privées lues pendant le passage (les deux sens), puis remonte
+ * l'historique de deux conversations d'une page. Rien n'est notifié : ce qui attend une réponse
+ * l'est déjà par `slack_waiting`.
+ */
+export async function keepSlackConversations(
+  ctx: KeepContext,
+  api: SlackApi,
+  config: Config,
+  read: readonly SlackConversationRead[],
+): Promise<IngestResult> {
+  const k = keeper(ctx, api, config);
+  const chats = read.map((c) => ({ id: c.id, kind: c.kind, title: c.title ?? undefined }));
+  await k.keep(
+    chats,
+    read.flatMap((c) => c.messages.map((message) => ({ chat: c.id, message }))),
+  );
+  await k.keepReplies(
     read.map((c) => ({ chat: c.id, messages: c.messages })),
     THREADS_RECENT,
   );
+  await k.keepArchives(chats, ARCHIVE_CONVERSATIONS);
+  return k.total;
+}
 
-  const history = await threadHistory(
-    ctx.client,
-    ctx.keyring,
-    "slack",
-    account,
-    read.map((c) => c.id),
-  );
-  const targets = read.filter((c) => {
-    const state = history.get(c.id);
-    return state && !state.complete && !state.excluded && state.oldest;
-  });
-  for (const c of targets.slice(0, ARCHIVE_CONVERSATIONS)) {
-    const oldest = history.get(c.id)!.oldest!;
-    const latest = (oldest.getTime() / 1000).toFixed(6);
-    const page = await api.historyBefore(c.id, { latest, limit: ARCHIVE_PAGE });
-    const older: IncomingEntry[] = [];
-    for (const m of page.messages) older.push(await toEntry(api, me, c.id, m));
-    const result = await ingestThreads(
-      ctx.client,
-      ctx.keyring,
-      { ...base, backfill: true, chats: [chats.find((x) => x.id === c.id)!], entries: older, completeChats: page.hasMore ? [] : [c.id] },
-      actor,
-    );
-    total.created += result.created;
-    total.updated += result.updated;
-    await keepReplies([{ chat: c.id, messages: page.messages }], THREADS_ARCHIVE);
+/** Canaux lus par passage, chacun son tour ; pages relues au plus pour rejoindre le dernier message gardé. */
+const CHANNELS_PER_PASS = 10;
+const CHANNEL_PAGE = 100;
+const CHANNEL_CATCH_UP_PAGES = 10;
+const EVERY_MINUTES = 10;
+
+/**
+ * Les canaux dont Alex est membre (V7 MSG3, étape 18A) : tous, sans en rejoindre aucun. Un canal exclu dans SYLAS n'est plus
+ * lu du tout. Au premier passage, ce qui précède est de l'histoire, donc lu ; ensuite, le repère suit ce que Slack dit
+ * qu'Alex a lu. Aucune alerte : une mention en a déjà une.
+ */
+export async function keepSlackChannels(
+  ctx: KeepContext,
+  api: SlackApi,
+  config: Config,
+  now: Date,
+): Promise<{ count: number; missing: SlackChannelType[]; result: IngestResult }> {
+  const k = keeper(ctx, api, config);
+  const missing: SlackChannelType[] = [];
+  const channels = [];
+  for (const type of ["public_channel", "private_channel"] as const) {
+    const found = await api.memberChannels(type);
+    if (found) channels.push(...found);
+    else missing.push(type);
   }
-  return total;
+  const states = await k.history(channels.map((c) => c.id));
+  const turn = channelTurn(
+    channels.filter((c) => !states.get(c.id)?.excluded),
+    now,
+    CHANNELS_PER_PASS,
+    EVERY_MINUTES,
+  );
+  if (turn.length) await api.loadNames();
+  const read: { chat: string; messages: SlackMessage[] }[] = [];
+  const chats: IncomingThread[] = [];
+  for (const c of turn) {
+    const state = states.get(c.id);
+    const newest = state?.newest ? Number(slackTs(state.newest)) : null;
+    try {
+      let page = await api.historyBefore(c.id, { limit: CHANNEL_PAGE });
+      const messages = [...page.messages];
+      // Un canal animé, ou une longue absence : on remonte jusqu'au dernier message gardé, pour ne laisser aucun trou.
+      for (let i = 1; newest !== null && page.hasMore && Number(messages.at(-1)?.ts ?? 0) > newest && i < CHANNEL_CATCH_UP_PAGES; i++) {
+        page = await api.historyBefore(c.id, { latest: messages.at(-1)!.ts, limit: CHANNEL_PAGE });
+        messages.push(...page.messages);
+      }
+      if (!state && !messages.some((m) => !m.system)) continue;
+      const chat: IncomingThread = { id: c.id, kind: "channel", title: `#${c.name}`, readUpTo: (await api.lastRead(c.id)) ?? undefined };
+      await k.keep(
+        [chat],
+        messages.map((message) => ({ chat: c.id, message })),
+        { backfill: !state, complete: !state && !page.hasMore ? [c.id] : [] },
+      );
+      chats.push({ id: chat.id, kind: chat.kind, title: chat.title });
+      read.push({ chat: c.id, messages });
+    } catch (error) {
+      // Un canal quitté ou refusé entre-temps n'arrête pas les autres.
+      if (error instanceof SlackApiError || error instanceof SlackScopeError) continue;
+      throw error;
+    }
+  }
+  await k.keepReplies(read, THREADS_RECENT);
+  await k.keepArchives(chats, ARCHIVE_CONVERSATIONS);
+  return { count: channels.length, missing, result: k.total };
 }
 
 export function slackConnector(deps: SlackDeps = {}): ConnectorDefinition<Config, Secrets> {
@@ -240,7 +355,7 @@ export function slackConnector(deps: SlackDeps = {}): ConnectorDefinition<Config
     // Slack appartient au module Messages (19/12/2026) : couper Messages arrête aussi sa relève.
     module: "messages",
     label: "Slack",
-    description: "Messages privés et mentions qui attendent une réponse d'Alex, en lecture seule.",
+    description: "Conversations privées, canaux et mentions, en lecture seule.",
     configSchema: slackConfigSchema,
     secretsSchema: slackSecretsSchema,
     defaultIntervalMinutes: 10,
@@ -258,6 +373,22 @@ export function slackConnector(deps: SlackDeps = {}): ConnectorDefinition<Config
       await keepSlackConversations(ctx, api, ctx.config, read);
       const counts = await applySlackWaiting(ctx.client, ctx.connectorId, found, `connector:${ctx.connectorId}`);
       await linkSlackThreads(ctx.client, ctx.keyring, ctx.connectorId);
+      // Après ce qui attend Alex, et sans pouvoir l'empêcher : Slack qui sature ou une portée absente coupe les canaux seuls.
+      try {
+        const { count, missing } = await keepSlackChannels(ctx, api, ctx.config, now);
+        await ctx.client.query(`UPDATE connectors SET config = config || $2::jsonb WHERE id = $1`, [
+          ctx.connectorId,
+          JSON.stringify({ channels: { count, missing } }),
+        ]);
+      } catch (error) {
+        if (
+          ctx.signal.aborted ||
+          !(error instanceof SlackUnavailableError || error instanceof SlackApiError || error instanceof SlackScopeError)
+        )
+          throw error;
+        ctx.logger.warn("canaux Slack non relus", { error: error.message });
+      }
+      await linkSlackMentions(ctx.client, ctx.keyring, ctx.connectorId);
       const digest = slackDigest(
         ctx.cursor,
         found.map((f) => f.messageTs),

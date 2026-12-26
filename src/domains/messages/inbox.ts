@@ -55,6 +55,8 @@ export type Conversation = {
   categories?: string[];
   /** Le dernier message vient d'Alex : rien n'attend sa réponse. */
   lastFromMe?: boolean;
+  /** Pour une mention : son message dans son canal (18A). */
+  inChannel?: { threadId: string; entryId: string | null } | null;
   /** Un échange Slack relevé comme sans réponse, sur la ligne de sa conversation (16A). */
   waiting?: boolean;
   privateMode?: boolean;
@@ -79,6 +81,7 @@ export function fromSlack(row: SlackWaiting): Conversation {
     due: row.due ?? null,
     showIdentity: row.showIdentity ?? false,
     revision: row.revision ?? 0,
+    inChannel: row.inChannel ?? null,
   };
 }
 
@@ -100,8 +103,9 @@ export function fromThread(thread: ThreadSummary): Conversation {
     sourceId: "thread:" + thread.id,
     channel: thread.platform,
     kind: thread.kind === "direct" ? "dm" : "group",
-    sender: thread.title ?? (thread.kind === "direct" ? "Conversation" : "Groupe"),
-    place: thread.kind === "direct" ? (thread.source === "beeper" ? "Beeper" : thread.platform) : "Groupe",
+    sender: thread.title ?? { direct: "Conversation", group: "Groupe", channel: "Canal" }[thread.kind],
+    place:
+      thread.kind === "direct" ? (thread.source === "beeper" ? "Beeper" : thread.platform) : thread.kind === "channel" ? "Canal" : "Groupe",
     excerpt: excerpt.replace(/\s+/g, " ").slice(0, 280),
     messages: thread.entries,
     received: (thread.lastMessageAt ?? new Date(0)).getTime(),
