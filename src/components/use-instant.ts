@@ -41,3 +41,13 @@ export function useInstant<V>(basis: unknown) {
     undo: (id: string) => setState((s) => instantDrop(s, id)),
   };
 }
+
+/**
+ * La même chose pour une valeur seule (une étoile, un statut) : la valeur choisie s'affiche tant que l'action est
+ * en cours (`busy` de useAction : écriture ET page relue). Dès qu'elle est finie, c'est la valeur du serveur qui
+ * s'affiche — la nouvelle si tout s'est bien passé, l'ancienne après un échec. Rien à défaire à la main.
+ */
+export function useInstantValue<V>(real: V, busy: boolean): [V, (value: V) => void] {
+  const [chosen, setChosen] = useState<{ value: V } | null>(null);
+  return [busy && chosen ? chosen.value : real, (value: V) => setChosen({ value })];
+}

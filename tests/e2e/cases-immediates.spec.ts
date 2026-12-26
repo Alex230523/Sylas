@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { createPerson } from "../../src/domains/crm/people";
+import { createPool } from "../../src/lib/db";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { pageReady } from "../support/page-ready";
 
@@ -242,4 +244,50 @@ test("la saisie rapide d'une tâche se vide au clic, et revient si le serveur re
   hold.release();
   await expect(quick).toHaveValue(`${text} bis`);
   await page.unrouteAll({ behavior: "wait" });
+});
+
+test("l'étoile d'un contact et celle d'un projet s'allument au clic ; un refus les remet", async () => {
+  const pool = createPool({ connectionString: process.env.SYLAS_E2E_DATABASE_URL!, applicationName: "sylas-e2e" });
+  const person = await createPerson(pool, { givenName: "Zoé", familyName: `Immédiate ${Date.now()}`, inICloud: false }, "owner");
+  await pool.end();
+
+  // Contact : l'écriture est retenue, l'étoile est déjà allumée.
+  await page.goto(`/contacts/${person.id}`);
+  await pageReady(page);
+  let hold = await holdWrite("**/api/contacts/favoris", "POST");
+  await page.getByRole("button", { name: "☆ Ajouter aux favoris" }).click();
+  await expect(page.getByRole("button", { name: "★ Favori" })).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => hold.asked()).toBe(1);
+  let answered = page.waitForResponse((response) => response.url().endsWith("/api/contacts/favoris"));
+  hold.release();
+  await answered;
+  await page.unrouteAll({ behavior: "wait" });
+  await expect(page.getByRole("status").filter({ hasText: "Ajoutée aux favoris." })).toBeVisible();
+  await expect(page.getByRole("button", { name: "★ Favori" })).toBeEnabled();
+  // Refus : l'étoile s'éteint au clic, puis revient allumée avec le message.
+  hold = await holdWrite("**/api/contacts/favoris", "POST", true);
+  await page.getByRole("button", { name: "★ Favori" }).click();
+  await expect(page.getByRole("button", { name: "☆ Ajouter aux favoris" })).toBeVisible();
+  hold.release();
+  await expect(page.getByRole("alert").filter({ hasText: "impossible dans l'état actuel" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "★ Favori" })).toHaveAttribute("aria-pressed", "true");
+  await page.unrouteAll({ behavior: "wait" });
+
+  // Projet (page entière) : même geste, quel que soit l'état de départ ; on le remet ensuite.
+  await page.goto("/projets/volte");
+  await pageReady(page);
+  const star = page.locator(".pw-settings").getByRole("button").first();
+  const before = await star.getAttribute("aria-pressed");
+  hold = await holdWrite("**/api/projets/volte", "PATCH");
+  await star.click();
+  await expect(star).toHaveAttribute("aria-pressed", before === "true" ? "false" : "true");
+  await expect.poll(() => hold.asked()).toBe(1);
+  answered = page.waitForResponse((response) => response.url().endsWith("/api/projets/volte"));
+  hold.release();
+  await answered;
+  await page.unrouteAll({ behavior: "wait" });
+  await expect(star).toBeEnabled();
+  await star.click();
+  await expect(star).toHaveAttribute("aria-pressed", before ?? "false");
+  await expect(star).toBeEnabled();
 });
