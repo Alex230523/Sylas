@@ -15,6 +15,18 @@ Rien ne change à l'écran, sauf que la ligne répond au clic.
 - Un refus du serveur défait le geste et affiche le message ; la liste relue fait toujours foi dès qu'elle arrive
   (`useInstant`).
 
+## Une écriture ne se perd plus en quittant la page
+
+Depuis que l'écran montre le résultat au clic, on peut fermer l'onglet ou recharger avant la réponse du serveur :
+l'écriture était alors abandonnée en route. `api()` envoie maintenant les petites écritures (corps de 8 Ko au plus)
+avec `keepalive` : le navigateur les mène au bout même si la page se ferme. Vaut pour tous les boutons, pas
+seulement les mails.
+
+## À savoir pour les tests
+
+Une ligne qui part ne prouve plus que la base est écrite : après un geste à réponse immédiate, lire la base avec
+`expect.poll` (trois vérifications des parcours `v7-mails-gestion` et `v7-mails-regles` corrigées ainsi).
+
 ## Pas changé
 
 Archiver et Corbeille depuis le fil ouvert, la mise en attente, les outils d'expéditeur, les suivis : leur résultat
@@ -23,6 +35,7 @@ résultat, comme tous les boutons depuis le 25/12.
 
 ## Tests
 
+- Unitaire (`saisie-et-erreurs`) : `keepalive` sur une petite écriture, pas sur une lecture ni un gros corps.
 - Unitaires (`mails-conversations`) : `instantPatch` pour chaque geste, archiver selon la vue.
 - Bout en bout (`v7-mails`) : l'écriture est retenue ; lu se voit alors que la base dit encore non lu ; important
   refusé (409) s'allume puis revient avec le message ; « Important » du fil ouvert ; archiver fait partir la ligne.

@@ -122,8 +122,9 @@ test("les Indésirables : « Ce n'est pas du spam » remet le mail, et rien n'y 
   await row("Soldes fictives (11a)").click({ button: "right" });
   await expect(page.getByRole("menuitem", { name: "Se désabonner…" })).toHaveCount(0);
   await page.getByRole("menuitem", { name: "Ce n'est pas du spam" }).click();
+  // La ligne part au clic, avant l'écriture : on attend la base.
   await expect(row("Soldes fictives (11a)")).toHaveCount(0);
-  expect(await folder("pub")).toBe("inbox");
+  await expect.poll(() => folder("pub")).toBe("inbox");
 });
 
 test("se désabonner : le domaine se voit, la page s'ouvre au clic, le mail se prépare sans partir", async () => {
