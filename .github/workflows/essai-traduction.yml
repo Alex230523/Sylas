@@ -14,12 +14,10 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: |
-          mkdir m && cd m && npm pack @browsermt/bergamot-translator@0.4.9 --silent && tar xzf *.tgz && cd ..
-          B=https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models
-          while read -r p chemin hm hl hv; do
-            d=models/base-memory/$p; mkdir -p $d
-            for x in "model.$p.intgemm.alphas.bin $hm" "lex.50.50.$p.s2t.bin $hl" "vocab.$p.spm $hv"; do set -- $x
-              curl -fsSL "$B/$chemin/exported/$1.gz" | gunzip > "$d/$1"; echo "$2  $d/$1" | sha256sum -c; done
-          done < essai/modeles.txt
-          for x in fr-en en-nl fr-nl nl-fr; do node essai/mesure.mjs m/package/worker . $x 2>&1 | cut -c1-300 || true; done
-          ls -l models/base-memory/*
+          curl -sS -o db.json https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/db/models.json
+          curl -sS -o rs.json https://firefox.settings.services.mozilla.com/v1/buckets/main/collections/translations-models/records
+          python3 -c "
+          import json
+          for m in json.load(open('db.json'))['models']['en-de']: print(m['architecture'], m['releaseStatus'], m['files'])
+          for r in json.load(open('rs.json'))['data']:
+            if (r['fromLang'],r['toLang'])==('en','de'): print(r['version'], r['name'], r['attachment']['hash'], r['attachment']['size'])"
