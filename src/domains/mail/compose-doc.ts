@@ -429,7 +429,33 @@ function groupBlocks(blocks: ComposeBlock[]): (ComposeBlock | ListItemBlock[])[]
 // ── Signature mise en forme (étape 13A) ─────────────────────────────────────────────────────────
 
 /** Une signature : son texte, et ses passages quand Alex lui a donné des styles (gras, couleur, lien…). */
-export type SignatureText = { body: string; runs: Run[] | null };
+export type SignatureText = { body: string; runs: Run[] | null; logo?: SignatureLogo | null };
+
+/** Le logo d'une signature (étape 17C), sous son texte : une image gardée par SYLAS, sa description, sa largeur, son lien. */
+export const LOGO_WIDTH = { min: 40, max: 300, usual: 140 } as const;
+export const signatureLogoSchema = z.strictObject({
+  id: z.uuid(),
+  alt: z.string().trim().min(1, "Décris le logo en quelques mots.").max(120),
+  width: z.number().int().min(LOGO_WIDTH.min).max(LOGO_WIDTH.max),
+  href: z
+    .string()
+    .trim()
+    .max(2000)
+    .superRefine((href, ctx) => {
+      const check = checkHref(href);
+      if (!check.ok) ctx.addIssue({ code: "custom", message: `Lien du logo : ${check.reason}` });
+    })
+    .optional(),
+});
+export type SignatureLogo = z.infer<typeof signatureLogoSchema>;
+/** Distinct d'une image du texte : le même identifiant ne peut pas désigner les deux. */
+export const logoCid = (id: string) => `logo-${id}@sylas`;
+function logoHtml(logo: SignatureLogo, images: Record<string, string>): string {
+  const src = images[logo.id] ?? `cid:${logoCid(logo.id)}`;
+  const img = `<img src="${escapeHtml(src)}" alt="${escapeHtml(logo.alt)}" width="${logo.width}" style="display:block;width:${logo.width}px;max-width:100%;height:auto;border:0">`;
+  // Un bloc à part, sans texte : une messagerie qui bloque les images n'affiche que la description.
+  return `<div style="margin:10px 0 0">${logo.href ? `<a href="${escapeHtml(logo.href)}" style="display:inline-block;text-decoration:none">${img}</a>` : img}</div>`;
+}
 export const SIGNATURE_MAX = 2000;
 export const signatureRunsSchema = z
   .array(runSchema)
@@ -477,7 +503,10 @@ export function renderHtml(doc: ComposeDoc, extra: RenderExtra = {}): string {
     : "";
   // La signature suit le texte, avant la citation : le séparateur « -- » la fait reconnaître des logiciels de mail.
   const signed = signatureRuns(extra.signature);
-  const signature = signed.length ? `\n<div style="margin:16px 0 0;color:#374151">-- <br>${runsHtml(signed)}</div>` : "";
+  const logo = typeof extra.signature === "object" ? extra.signature?.logo : null;
+  const signature = signed.length
+    ? `\n<div style="margin:16px 0 0;color:#374151">-- <br>${runsHtml(signed)}${logo ? logoHtml(logo, extra.images ?? {}) : ""}</div>`
+    : "";
   return `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#111111">\n${body}${signature}${quote}\n</div>`;
 }
 

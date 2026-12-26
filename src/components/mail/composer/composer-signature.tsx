@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { SignatureChoice } from "@/domains/mail/signatures";
-import { signatureRuns, type Run } from "@/domains/mail/compose-doc";
+import { signatureRuns, type Run, type SignatureLogo } from "@/domains/mail/compose-doc";
 import { api } from "../../use-api";
 import { SignatureEditor } from "./signature-editor";
+import { logoUrl, SignatureLogoImage } from "./signature-logo";
 
 /**
  * La signature d'un mail dans la fenêtre de rédaction (Communication V7, 11.3) : SYLAS la propose selon le compte, le
@@ -18,16 +19,25 @@ export type SignatureState = {
   body: string | null;
   /** Ses styles, s'il y en a (étape 13A). */
   runs: Run[] | null;
+  /** Le logo sous le texte (étape 17C). */
+  logo: SignatureLogo | null;
   edited: boolean;
   reason: string | null;
 };
-export type SignatureOption = { id: string; contextId: string | null; kind: "full" | "short"; body: string; runs: Run[] | null };
+export type SignatureOption = {
+  id: string;
+  contextId: string | null;
+  kind: "full" | "short";
+  body: string;
+  runs: Run[] | null;
+  logo: SignatureLogo | null;
+};
 export type Suggestion = { choice: SignatureChoice; options: SignatureOption[] };
 
 /** Une signature encore automatique et non retouchée suit la proposition ; sinon rien ne change. */
 export function applySuggestion(state: SignatureState, s: Suggestion): SignatureState {
   if (state.choice !== "auto" || state.edited) return state;
-  const sameStyles = JSON.stringify(state.runs) === JSON.stringify(s.choice.runs);
+  const sameStyles = JSON.stringify([state.runs, state.logo]) === JSON.stringify([s.choice.runs, s.choice.logo]);
   if (state.signatureId === s.choice.signatureId && state.body === s.choice.body && sameStyles && state.reason === s.choice.reason)
     return state;
   return {
@@ -35,6 +45,7 @@ export function applySuggestion(state: SignatureState, s: Suggestion): Signature
     signatureId: s.choice.signatureId,
     body: s.choice.body,
     runs: s.choice.runs,
+    logo: s.choice.logo,
     edited: false,
     reason: s.choice.reason,
   };
@@ -142,14 +153,24 @@ export function SignatureSelect({
                 signatureId: suggestion?.choice.signatureId ?? null,
                 body: suggestion?.choice.body ?? null,
                 runs: suggestion?.choice.runs ?? null,
+                logo: suggestion?.choice.logo ?? null,
                 edited: false,
                 reason: suggestion?.choice.reason ?? null,
               });
             else if (v === "none")
-              pick({ choice: "none", signatureId: null, body: null, runs: null, edited: false, reason: "Choisie par toi." });
+              pick({ choice: "none", signatureId: null, body: null, runs: null, logo: null, edited: false, reason: "Choisie par toi." });
             else {
               const o = options.find((x) => x.id === v);
-              if (o) pick({ choice: o.kind, signatureId: o.id, body: o.body, runs: o.runs, edited: false, reason: "Choisie par toi." });
+              if (o)
+                pick({
+                  choice: o.kind,
+                  signatureId: o.id,
+                  body: o.body,
+                  runs: o.runs,
+                  logo: o.logo,
+                  edited: false,
+                  reason: "Choisie par toi.",
+                });
             }
           }}
         >
@@ -192,10 +213,13 @@ export function SignatureSelect({
 export function SignatureBlock({
   state,
   ambiguous,
+  textOnly,
   onChange,
 }: {
   state: SignatureState;
   ambiguous: boolean;
+  /** Le compte n'envoie que du texte : le logo ne part pas. */
+  textOnly: boolean;
   onChange: (next: SignatureState) => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -221,10 +245,21 @@ export function SignatureBlock({
           <StyledRuns runs={signatureRuns({ body: state.body, runs: state.runs })} />
         </div>
       )}
+      {state.logo &&
+        (textOnly ? (
+          <p className="tiny muted">Ce compte n&apos;envoie que du texte : le logo ne partira pas.</p>
+        ) : (
+          <SignatureLogoImage src={logoUrl(state.logo.id)} logo={state.logo} />
+        ))}
       <div className="cluster">
         <button type="button" className="btn small" onClick={() => setEditing((v) => !v)}>
           {editing ? "Terminer" : "Modifier pour ce mail"}
         </button>
+        {editing && state.logo && (
+          <button type="button" className="btn small" onClick={() => onChange({ ...state, logo: null, edited: true })}>
+            Retirer le logo de ce mail
+          </button>
+        )}
         {state.edited && <span className="tiny muted">Retouchée pour ce mail</span>}
       </div>
       {state.reason && (

@@ -64,6 +64,7 @@ test.afterAll(async () => {
   await pool.query("DELETE FROM mail_drafts WHERE connector_id = $1", [account]);
   await pool.query("UPDATE items SET archived_at = now() WHERE id = ANY($1)", [mailIds]);
   await pool.query("DELETE FROM connectors WHERE id = $1", [account]);
+  await pool.query("DELETE FROM mail_logos");
   await pool.end();
   await page?.context().close();
 });
@@ -98,6 +99,44 @@ test("signature : gras, lien et retour à la ligne, enregistrés puis relus", as
     body: "Alex Essai\nClub fictif",
     runs: [{ text: "Alex Essai", b: true }, { text: "\n" }, { text: "Club fictif", href: "https://club.example.test" }],
   });
+});
+
+test("logo : un dessin devient une image, réglée, enregistrée avec la signature et reprise ailleurs", async () => {
+  const form = (kind: string) => page.locator("form").filter({ has: page.getByRole("textbox", { name: `${kind} (${label})` }) });
+  const full = form("Complète");
+  // Un SVG large, au bord transparent : SYLAS n'en garde qu'une image.
+  await full.getByLabel("Ajouter un logo (facultatif)").setInputFiles({
+    name: "club.svg",
+    mimeType: "image/svg+xml",
+    buffer: Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100"><rect x="5" y="5" width="290" height="90" rx="20" fill="#1d4ed8"/><circle cx="60" cy="50" r="25" fill="#fff"/></svg>`,
+    ),
+  });
+  const image = full.getByRole("group", { name: /^Logo/ }).locator("img").first();
+  await expect.poll(() => image.evaluate((n: HTMLImageElement) => [n.naturalWidth, n.naturalHeight, n.width])).toEqual([600, 200, 140]);
+  await full.getByLabel("Description du logo").fill("Logo du club fictif");
+  await full.getByLabel(/^Largeur/).fill("180");
+  await full.getByLabel("Lien au clic (facultatif)").fill("https://club.example.test");
+  await image.scrollIntoViewIfNeeded();
+  await capture("logo-reglage");
+  await expectNoA11yViolations(page);
+  await full.getByRole("button", { name: `Enregistrer : Complète (${label})` }).click();
+  await expect(full.getByText("Signature enregistrée.")).toBeVisible();
+  const row = (
+    await pool.query(
+      "SELECT s.logo, l.mime, l.size_bytes FROM mail_signatures s JOIN mail_logos l ON l.id::text = s.logo->>'id' WHERE s.connector_id = $1",
+      [account],
+    )
+  ).rows[0];
+  expect(row).toMatchObject({ mime: "image/png", logo: { alt: "Logo du club fictif", width: 180, href: "https://club.example.test" } });
+  await page.reload();
+  await expect.poll(() => image.evaluate((n: HTMLImageElement) => n.naturalWidth)).toBe(600);
+  // La signature courte le reprend sans nouveau dépôt.
+  const short = form("Courte");
+  await short.getByRole("button", { name: "Reprendre le logo « Logo du club fictif »" }).click();
+  await expect(short.getByLabel("Description du logo")).toHaveValue("Logo du club fictif");
+  await short.getByRole("button", { name: /^Retirer le logo/ }).click();
+  await expect(short.getByLabel("Ajouter un logo (facultatif)")).toBeVisible();
 });
 
 test("style : relevé seulement après accord, expliqué, corrigé, suspendu puis repris", async () => {
@@ -136,8 +175,27 @@ test("rédaction : la signature garde ses styles, « Mon style » suit le projet
   await composer().getByRole("button", { name: "Aperçu" }).click();
   const frame = page.getByRole("dialog", { name: "Aperçu du mail" }).frameLocator("iframe");
   await expect(frame.locator("strong")).toHaveText("Alex Essai");
-  await expect(frame.locator("a")).toHaveAttribute("href", "https://club.example.test");
+  await expect(frame.getByRole("link", { name: "Club fictif", exact: true })).toHaveAttribute("href", "https://club.example.test");
+  // Le logo de l'aperçu est l'image elle-même : le cadre isolé ne lit aucune adresse.
+  const logo = frame.getByRole("img", { name: "Logo du club fictif" });
+  await expect(logo).toHaveAttribute("src", /^data:image\/png/);
+  await expect.poll(() => logo.evaluate((n: HTMLImageElement) => [n.naturalWidth, n.width])).toEqual([600, 180]);
+  await logo.scrollIntoViewIfNeeded();
+  await capture("logo-apercu");
   await page.getByRole("dialog", { name: "Aperçu du mail" }).getByRole("button", { name: "Fermer" }).click();
+  // Retiré pour ce mail seulement, puis remis en reprenant la signature.
+  const inMail = composer().getByRole("img", { name: "Logo du club fictif" });
+  await inMail.scrollIntoViewIfNeeded();
+  await capture("logo-redaction");
+  await composer().getByRole("button", { name: "Modifier pour ce mail" }).click();
+  await composer().getByRole("button", { name: "Retirer le logo de ce mail" }).click();
+  await expect(inMail).toHaveCount(0);
+  await composer().getByRole("button", { name: "Terminer" }).click();
+  await composer()
+    .getByLabel(/^Signature \(/)
+    .selectOption({ label: "Complète — compte" });
+  await composer().getByRole("button", { name: "Remplacer ma retouche" }).click();
+  await expect(inMail).toBeVisible();
 
   const text = composer().getByRole("textbox", { name: "Paragraphe 1", exact: true });
   const open = async () => {

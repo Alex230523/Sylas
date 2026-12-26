@@ -24,3 +24,34 @@
 .editor .text a {
   color: var(--paper-link);
 }
+/* Le logo sous le texte (17C). */
+.logo {
+  justify-self: start;
+  max-width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--paper-ink);
+}
+.logo img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.known {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--paper);
+  cursor: pointer;
+}
+.known img {
+  display: block;
+  max-width: 96px;
+  max-height: 32px;
+}

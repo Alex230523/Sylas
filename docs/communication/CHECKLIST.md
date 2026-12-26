@@ -399,6 +399,12 @@ Repris du cahier des charges, à construire avec l'étape qui en a besoin, sur d
 8. Contacts : deux directs anciens, huit groupes récents, sept fils mail ; événement accepté puis manqué ; deux
    mentions de même prénom ; parenté orientée (étapes 05, 06, 09).
 
+### Étape 17C — logo dans une signature
+
+| Réf.       | Livré                                                                                                                                                                                                        | Preuve                                                                              |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| M11 (11.3) | Logo sous le texte d'une signature (description, largeur, lien), repris d'une signature à l'autre, retirable pour un mail ; joint à l'intérieur du mail chez Gmail et Outlook, absent d'un compte texte seul | `writing-style.test.ts`, `mails-redaction.integration.ts`, `v7-mails-style.spec.ts` |
+
 ### Étape 13A — style personnel, grosses pièces Outlook, signatures mises en forme
 
 | Réf.       | Livré                                                                                                                                                                                                                                                                                | Preuve                                                                              |

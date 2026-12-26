@@ -4,7 +4,16 @@ import { withTransaction, type Queryable } from "../../lib/db";
 import { emitEvent } from "../../lib/events/events";
 import type { Actor } from "../../lib/audit/audit";
 import { isProjectContext } from "../../lib/contexts/projects";
-import { plainText, signatureRunsSchema, SIGNATURE_MAX, styledRuns, type Run } from "./compose-doc";
+import {
+  plainText,
+  signatureLogoSchema,
+  signatureRunsSchema,
+  SIGNATURE_MAX,
+  styledRuns,
+  type Run,
+  type SignatureLogo,
+} from "./compose-doc";
+import { requireLogo } from "./logos";
 
 /**
  * Les signatures d'Alex (Communication V7, 11.3) : par compte, une complète et une courte communes au compte, et au
@@ -25,18 +34,35 @@ export type Signature = {
   kind: SignatureKind;
   body: string;
   runs: Run[] | null;
+  logo: SignatureLogo | null;
 };
 
 export const SIGNATURE_KIND_LABEL: Record<SignatureKind, string> = { full: "Complète", short: "Courte" };
 
 export async function listSignatures(db: Queryable, connectorId?: string): Promise<Signature[]> {
   return (
-    await db.query<{ id: string; connector_id: string; context_id: string | null; kind: SignatureKind; body: string; runs: Run[] | null }>(
-      `SELECT id, connector_id, context_id, kind, body, runs FROM mail_signatures
+    await db.query<{
+      id: string;
+      connector_id: string;
+      context_id: string | null;
+      kind: SignatureKind;
+      body: string;
+      runs: Run[] | null;
+      logo: SignatureLogo | null;
+    }>(
+      `SELECT id, connector_id, context_id, kind, body, runs, logo FROM mail_signatures
         WHERE $1::text IS NULL OR connector_id = $1 ORDER BY connector_id, context_id NULLS FIRST, kind`,
       [connectorId ?? null],
     )
-  ).rows.map((r) => ({ id: r.id, connectorId: r.connector_id, contextId: r.context_id, kind: r.kind, body: r.body, runs: r.runs }));
+  ).rows.map((r) => ({
+    id: r.id,
+    connectorId: r.connector_id,
+    contextId: r.context_id,
+    kind: r.kind,
+    body: r.body,
+    runs: r.runs,
+    logo: r.logo,
+  }));
 }
 
 export const signatureSaveInput = z.strictObject({
@@ -46,6 +72,8 @@ export const signatureSaveInput = z.strictObject({
   body: z.string().trim().min(1, "La signature est vide.").max(SIGNATURE_MAX),
   /** Le même texte, avec ses styles (étape 13A) ; absent : un simple texte. */
   runs: signatureRunsSchema.nullish(),
+  /** Le logo sous le texte (étape 17C) ; absent ou nul : pas de logo. */
+  logo: signatureLogoSchema.nullish(),
 });
 
 export async function saveSignature(db: Queryable, input: z.input<typeof signatureSaveInput>, actor: Actor): Promise<Signature> {
@@ -66,22 +94,41 @@ export async function saveSignature(db: Queryable, input: z.input<typeof signatu
       ).rows[0];
       if (!row || !isProjectContext(row)) throw new AppError("INVALID_INPUT", "Une signature de projet suit un projet existant.");
     }
+    const logo = data.logo ?? null;
+    if (logo) await requireLogo(client, logo.id);
+    // Le logo quitté reste trente jours : un mail ouvert ailleurs peut encore le citer.
+    await client.query(
+      `UPDATE mail_logos SET used_at = now() WHERE id::text = (SELECT logo->>'id' FROM mail_signatures
+         WHERE connector_id = $1 AND coalesce(context_id, '') = coalesce($2, '') AND kind = $3)`,
+      [data.connectorId, data.contextId ?? null, data.kind],
+    );
     const row = (
       await client.query<{ id: string }>(
-        `INSERT INTO mail_signatures (connector_id, context_id, kind, body, runs) VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (connector_id, coalesce(context_id, ''), kind) DO UPDATE SET body = EXCLUDED.body, runs = EXCLUDED.runs, updated_at = now()
+        `INSERT INTO mail_signatures (connector_id, context_id, kind, body, runs, logo) VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (connector_id, coalesce(context_id, ''), kind)
+         DO UPDATE SET body = EXCLUDED.body, runs = EXCLUDED.runs, logo = EXCLUDED.logo, updated_at = now()
          RETURNING id`,
-        [data.connectorId, data.contextId ?? null, data.kind, data.body, runs ? JSON.stringify(runs) : null],
+        [
+          data.connectorId,
+          data.contextId ?? null,
+          data.kind,
+          data.body,
+          runs ? JSON.stringify(runs) : null,
+          logo ? JSON.stringify(logo) : null,
+        ],
       )
     ).rows[0]!;
     await emitEvent(client, { type: "mail.signature_saved", actor, payload: { kind: data.kind, project: Boolean(data.contextId) } });
-    return { id: row.id, connectorId: data.connectorId, contextId: data.contextId ?? null, kind: data.kind, body: data.body, runs };
+    return { id: row.id, connectorId: data.connectorId, contextId: data.contextId ?? null, kind: data.kind, body: data.body, runs, logo };
   });
 }
 
 export async function deleteSignature(db: Queryable, input: { id: string }, actor: Actor): Promise<void> {
   const id = z.uuid().parse(input.id);
   await withTransaction(db, async (client) => {
+    await client.query(`UPDATE mail_logos SET used_at = now() WHERE id::text = (SELECT logo->>'id' FROM mail_signatures WHERE id = $1)`, [
+      id,
+    ]);
     const result = await client.query(`DELETE FROM mail_signatures WHERE id = $1`, [id]);
     if (!result.rowCount) throw new AppError("NOT_FOUND", "Cette signature n'existe plus.");
     await emitEvent(client, { type: "mail.signature_deleted", actor, payload: {} });
@@ -95,6 +142,7 @@ export type SignatureChoice = {
   signatureId: string | null;
   body: string | null;
   runs: Run[] | null;
+  logo: SignatureLogo | null;
   reason: string;
   /** Destinataires mêlés : la signature commune est proposée, Alex vérifie. */
   ambiguous: boolean;
@@ -127,12 +175,21 @@ export function chooseSignature(input: {
       pickSignature(input.signatures, input.contextId, kind, commonOnly) ??
       pickSignature(input.signatures, input.contextId, kind === "full" ? "short" : "full", commonOnly);
     return signature
-      ? { kind: signature.kind, signatureId: signature.id, body: signature.body, runs: signature.runs, reason, ambiguous }
+      ? {
+          kind: signature.kind,
+          signatureId: signature.id,
+          body: signature.body,
+          runs: signature.runs,
+          logo: signature.logo,
+          reason,
+          ambiguous,
+        }
       : {
           kind: "none",
           signatureId: null,
           body: null,
           runs: null,
+          logo: null,
           reason: "Aucune signature enregistrée pour ce compte (Réglages › Mails).",
           ambiguous: false,
         };

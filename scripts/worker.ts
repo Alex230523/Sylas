@@ -59,6 +59,7 @@ import { embedPendingNotes } from "../src/domains/notes/semantic";
 import { extendOccurrenceWindows } from "../src/domains/calendar/events";
 import { triagePending } from "../src/domains/mail/triage";
 import { classifyPending } from "../src/domains/finances/classify";
+import { purgeLogos } from "../src/domains/mail/logos";
 import { purgeMedia } from "../src/domains/messages/medias";
 import { purgeStravaCache } from "../src/domains/sport/strava";
 import { expireOldProposals } from "../src/domains/assistant/proposals";
@@ -257,6 +258,7 @@ const jobs: Job[] = [
       await pool.query(`DELETE FROM oauth_states WHERE expires_at < now() - interval '1 day'`);
       await expireOldProposals(pool);
       await purgeMedia(pool);
+      await purgeLogos(pool);
       await pool.query(`DELETE FROM verification WHERE "expiresAt" < now() - interval '1 day'`);
       await pool.query(`DELETE FROM session WHERE "expiresAt" < now() - interval '7 days'`);
     },

@@ -204,10 +204,10 @@ test("joindre un fichier et insérer une image : texte alternatif, largeur, aper
 test("signatures : réglées par compte, proposées selon les destinataires, retouchées pour un mail sans être écrasées", async () => {
   await page.goto("/reglages/mails");
   const panel = page.getByRole("region", { name: "Gmail e2e-07c — alex.e2e07c@example.test" });
-  await panel.getByLabel("Complète (Gmail e2e-07c)").fill("Alex Essai\nClub fictif");
+  await panel.getByRole("textbox", { name: "Complète (Gmail e2e-07c)", exact: true }).fill("Alex Essai\nClub fictif");
   await panel.getByRole("button", { name: "Enregistrer : Complète (Gmail e2e-07c)" }).click();
   await expect(panel.getByText("Signature enregistrée.").first()).toBeVisible();
-  await panel.getByLabel("Courte (Gmail e2e-07c)").fill("Alex");
+  await panel.getByRole("textbox", { name: "Courte (Gmail e2e-07c)", exact: true }).fill("Alex");
   await panel.getByRole("button", { name: "Enregistrer : Courte (Gmail e2e-07c)" }).click();
   await expect
     .poll(async () => (await pool.query(`SELECT count(*)::int AS n FROM mail_signatures WHERE connector_id = 'e2e-07c'`)).rows[0].n)

@@ -11,6 +11,7 @@ import { WritingScope } from "@/components/writing/style-scope";
 import { BlockEditor } from "./block-editor";
 import { ComposePreview } from "./compose-preview";
 import { AccountField, AttachmentList, OriginalQuote, TextOnlyNotice, useAccountChoice, useImageSources } from "./composer-extras";
+import { logoUrl } from "./signature-logo";
 import { applySuggestion, SignatureBlock, SignatureSelect, useSignatureSuggestion, type SignatureState } from "./composer-signature";
 import { VersionsPanel } from "./versions-panel";
 
@@ -260,7 +261,10 @@ export function ComposerWindow({
   };
   const pieceSrc = (attachmentId: string) => (draftId ? `/api/mails/redaction/${draftId}/pieces/${attachmentId}` : "");
   const imageIds = form.document.blocks.flatMap((b) => (b.type === "image" ? [b.attachmentId] : []));
-  const imageSources = useImageSources(preview ? imageIds : [], pieceSrc);
+  const logoId = form.signature.choice === "none" ? null : (form.signature.logo?.id ?? null);
+  const imageSources = useImageSources(preview ? [...imageIds, ...(logoId ? [logoId] : [])] : [], (id) =>
+    id === logoId ? logoUrl(id) : pieceSrc(id),
+  );
   const files = attachments.filter((a) => !a.inline);
 
   const keepMine = async () => {
@@ -451,6 +455,7 @@ export function ComposerWindow({
         <SignatureBlock
           state={form.signature}
           ambiguous={Boolean(signatureSuggestion?.choice.ambiguous) && form.signature.choice === "auto"}
+          textOnly={textOnly}
           onChange={(signature) => set({ signature })}
         />
         <AttachmentList
@@ -601,7 +606,9 @@ export function ComposerWindow({
         startOnText={previewText}
         quote={form.original?.quote ?? null}
         signature={
-          form.signature.choice === "none" || !form.signature.body ? null : { body: form.signature.body, runs: form.signature.runs }
+          form.signature.choice === "none" || !form.signature.body
+            ? null
+            : { body: form.signature.body, runs: form.signature.runs, logo: form.signature.logo }
         }
         images={imageSources}
         attachments={files}

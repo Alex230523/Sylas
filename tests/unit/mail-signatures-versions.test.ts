@@ -10,6 +10,7 @@ const sig = (id: string, kind: "full" | "short", contextId: string | null = null
   contextId,
   kind,
   runs: null,
+  logo: null,
   body: `${kind === "full" ? "Alex Exemple\nPrésident — Club fictif" : "Alex"}${contextId ? ` (${contextId})` : ""}`,
 });
 const all = [sig("c-full", "full"), sig("c-short", "short"), sig("t-full", "full", "tigerstorm"), sig("t-short", "short", "tigerstorm")];

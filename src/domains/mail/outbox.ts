@@ -7,9 +7,9 @@ import { notify } from "../../lib/notifications/notifications";
 import { forwardQuote, quoteOriginal, type MimeAttachment } from "./mime";
 import { sendFormatOf } from "./send-format";
 import { outgoingAttachments, type OutgoingAttachment } from "./draft-attachments";
-import { inlineCid } from "./compose-doc";
+import { readLogo } from "./logos";
 import type { Keyring } from "../../lib/crypto/field-encryption";
-import { composeDocSchema, renderHtml, renderText, type Run } from "./compose-doc";
+import { composeDocSchema, inlineCid, logoCid, renderHtml, renderText, type Run, type SignatureLogo } from "./compose-doc";
 import type { MailAddress } from "./message";
 
 /**
@@ -192,7 +192,7 @@ async function sendOne(
 }
 
 /** La réponse telle que la base la décrit, avec les images que son document cite. */
-type LoadedReply = ReplyToSend & { imageIds: string[] };
+type LoadedReply = ReplyToSend & { imageIds: string[]; logoId: string | null };
 
 async function loadReply(db: Queryable, draftId: string): Promise<LoadedReply> {
   const row = (
@@ -220,6 +220,7 @@ async function loadReply(db: Queryable, draftId: string): Promise<LoadedReply> {
       signature_choice: string;
       signature_body: string | null;
       signature_runs: Run[] | null;
+      signature_logo: SignatureLogo | null;
       f_from_address: string | null;
       f_from_name: string | null;
       f_to: MailAddress[] | null;
@@ -232,7 +233,7 @@ async function loadReply(db: Queryable, draftId: string): Promise<LoadedReply> {
               c.config->>'address' AS account_address,
               m.provider_id, m.thread_id, m.message_id_header AS original_message_id, m.references_header,
               m.from_address, m.from_name, m.sent_at, m.received_at, m.body_text, c.kind AS connector_kind, c.config AS connector_config,
-              d.signature_choice, d.signature_body, d.signature_runs,
+              d.signature_choice, d.signature_body, d.signature_runs, d.signature_logo,
               f.from_address AS f_from_address, f.from_name AS f_from_name, f.to_addresses AS f_to, f.cc_addresses AS f_cc,
               f.subject AS f_subject, coalesce(f.sent_at, f.received_at) AS f_sent_at, coalesce(f.body_text, f.snippet) AS f_body_text
          FROM mail_drafts d
@@ -264,7 +265,10 @@ async function loadReply(db: Queryable, draftId: string): Promise<LoadedReply> {
   // Un compte « texte seul » ne reçoit que la version texte (Alex l'a accepté avant l'envoi).
   const textOnly = sendFormatOf(row.connector_kind, row.connector_config) === "text";
   // Une seule signature, avant la citation ; « Aucune » n'en met pas.
-  const signature = row.signature_choice !== "none" && row.signature_body ? { body: row.signature_body, runs: row.signature_runs } : null;
+  const signature =
+    row.signature_choice !== "none" && row.signature_body?.trim()
+      ? { body: row.signature_body, runs: row.signature_runs, logo: row.signature_logo }
+      : null;
   // Un document structuré donne les deux rendus de la même révision ; un texte d'avant reste un texte.
   const document = row.document ? composeDocSchema.parse(row.document) : null;
   return {
@@ -288,6 +292,8 @@ async function loadReply(db: Queryable, draftId: string): Promise<LoadedReply> {
     providerDraftId: row.provider_draft_id,
     attachments: [],
     imageIds: document ? document.blocks.flatMap((b) => (b.type === "image" ? [b.attachmentId] : [])) : [],
+    // Sans version HTML, rien ne cite le logo : il ne part pas en pièce jointe perdue.
+    logoId: document && !textOnly ? (signature?.logo?.id ?? null) : null,
   };
 }
 
@@ -302,7 +308,7 @@ async function resolveAttachments(pool: Pool, remote: MailRemote, reply: LoadedR
   const count = (
     await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM mail_draft_attachments WHERE draft_id = $1`, [reply.draftId])
   ).rows[0]!.n;
-  if (!count) return [];
+  if (!count && !reply.logoId) return [];
   if (!keyring) throw new Error("trousseau absent : les pièces jointes ne peuvent pas être lues");
   const list: OutgoingAttachment[] = await outgoingAttachments(pool, keyring, reply.draftId);
   const out: MimeAttachment[] = [];
@@ -314,6 +320,12 @@ async function resolveAttachments(pool: Pool, remote: MailRemote, reply: LoadedR
       if (!content) throw new Error(`La pièce « ${a.filename} » du mail transféré n'est plus disponible chez le fournisseur.`);
     }
     out.push({ filename: a.filename, mimeType: a.mimeType, content: content!, contentId: a.inline && hasHtml ? inlineCid(a.id) : null });
+  }
+  if (reply.logoId) {
+    const logo = await readLogo(pool, keyring, reply.logoId);
+    if (!logo) throw new Error("Le logo de la signature n'est plus dans SYLAS : choisis à nouveau la signature, puis renvoie.");
+    const extension = logo.mimeType === "image/png" ? "png" : "jpg";
+    out.push({ filename: `logo.${extension}`, mimeType: logo.mimeType, content: logo.bytes, contentId: logoCid(reply.logoId) });
   }
   return out;
 }
