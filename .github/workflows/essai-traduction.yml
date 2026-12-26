@@ -1,0 +1,21 @@
+name: Essai traduction
+on:
+  push:
+    branches: [claude/essai-traduction]
+permissions:
+  contents: read
+jobs:
+  mesure:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: |
+          mkdir m && cd m && npm pack @browsermt/bergamot-translator@0.4.9 --silent && tar xzf *.tgz && cd ..
+          B=https://media.githubusercontent.com/media/mozilla/firefox-translations-models/e7957fc407441a5e3e35bbcbf9d60d9b35764618
+          for g in base-memory tiny; do for p in nlen enfr deen fren ennl; do d=models/$g/$p; mkdir -p $d; for f in model.$p.intgemm.alphas.bin.gz lex.50.50.$p.s2t.bin.gz vocab.$p.spm.gz; do curl -fsSL -o $d/$f $B/$d/$f; done; done; done
+          sha256sum models/base-memory/nlen/*
+          node essai/mesure.mjs m/package/worker .
