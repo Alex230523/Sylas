@@ -274,6 +274,16 @@ test("bilan de l'année : la photo de couverture vient d'un voyage, se choisit, 
   await expect(cover).toContainText("choix automatique");
   await expectNoA11yViolations(page);
 
+  // La vidéo ouvre sur la photo : une diapositive de plus que sans elle, et l'enregistrement le confirme.
+  const record = page.getByRole("button", { name: /^Enregistrer la vidéo \((\d+) s\)$/ });
+  const withPhoto = Number((await record.textContent())!.match(/\((\d+) s\)/)![1]);
+  const download = page.waitForEvent("download", { timeout: 120_000 });
+  await record.click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(new RegExp(`^sylas-bilan-${year}\\.(webm|mp4)$`));
+  await file.saveAs("test-results/bilan-avec-photo.video");
+  await expect(page.locator('[data-video-opened="photo"]')).toHaveCount(1);
+
   const settings = page.locator("#reglages");
   await expect(settings.getByLabel("Photo de couverture").locator("option")).toHaveText([
     /^Automatique/,
@@ -295,6 +305,8 @@ test("bilan de l'année : la photo de couverture vient d'un voyage, se choisit, 
   await settings.getByLabel("Photo de couverture").selectOption("none");
   await settings.getByRole("button", { name: "Enregistrer mes choix" }).click();
   await expect(page.locator("#couverture")).toHaveCount(0);
+  // Sans couverture, la vidéo perd sa diapositive de photo (trois secondes et demie).
+  await expect(record).toHaveText(new RegExp(`\\((${withPhoto - 3}|${withPhoto - 4}) s\\)`));
   // On rend le bilan à son réglage d'origine pour les spécifications suivantes.
   await settings.getByLabel("Photo de couverture").selectOption("auto");
   await settings.getByRole("button", { name: "Enregistrer mes choix" }).click();

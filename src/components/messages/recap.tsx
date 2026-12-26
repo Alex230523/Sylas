@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { Avatar, Tag } from "../hud";
 import { useAction, Feedback } from "../use-action";
 import { api } from "../use-api";
+import { formatDayYear } from "../format";
+import styles from "./catch-up.module.css";
 
 /**
  * « Derniers messages reçus » (Communication V7, MSG6), dans la grande surface de droite quand aucune conversation
@@ -21,6 +23,8 @@ export type RecapView = {
   conversations: number;
   incoming: number;
   awaitingReply: number;
+  demands: number;
+  changes: number;
   cards: {
     key: string;
     kind: "thread" | "slack";
@@ -39,6 +43,17 @@ export type RecapView = {
     answered: boolean | null;
     mention: boolean;
     decision: { entryId: string; text: string } | null;
+    /** 17A : ce qui a changé et ce qui est demandé, chacun avec son message. */
+    changes: { entryId: string; summary: string }[];
+    demands: {
+      entryId: string;
+      author: string | null;
+      text: string;
+      to: "toi" | "groupe";
+      date: string | null;
+      vague: string | null;
+      state: "attend" | "repondu" | "a-verifier";
+    }[];
     entryIds: string[];
   }[];
 };
@@ -80,7 +95,7 @@ export function MessageRecap({
   onReply?: (key: string) => boolean;
 }) {
   const lot = recap;
-  const [filter, setFilter] = useState<"toutes" | "a-repondre" | "mentions">("toutes");
+  const [filter, setFilter] = useState<"toutes" | "a-repondre" | "mentions" | "demandes" | "changements">("toutes");
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   const { busy, error, notice, run } = useAction();
   const sent = useRef(false);
@@ -125,7 +140,15 @@ export function MessageRecap({
   }, [lot, filtered]);
 
   const cards =
-    filter === "a-repondre" ? scoped.filter((c) => c.answered === false) : filter === "mentions" ? scoped.filter((c) => c.mention) : scoped;
+    filter === "a-repondre"
+      ? scoped.filter((c) => c.answered === false)
+      : filter === "mentions"
+        ? scoped.filter((c) => c.mention)
+        : filter === "demandes"
+          ? scoped.filter((c) => c.demands.length > 0)
+          : filter === "changements"
+            ? scoped.filter((c) => c.changes.length > 0)
+            : scoped;
   // Avec un filtre, « marquer lus » et les nombres ne portent que sur ce qui est montré.
   const entryIds = scoped.flatMap((c) => c.entryIds);
   const totals = keep
@@ -133,6 +156,8 @@ export function MessageRecap({
         conversations: scoped.length,
         incoming: scoped.reduce((n, c) => n + c.incoming, 0),
         awaitingReply: scoped.filter((c) => c.answered === false).length,
+        demands: scoped.reduce((n, c) => n + c.demands.length, 0),
+        changes: scoped.reduce((n, c) => n + c.changes.length, 0),
       }
     : lot;
   const periodLabel = lot.firstVisit
@@ -185,9 +210,25 @@ export function MessageRecap({
         <button type="button" className="link-button" onClick={() => setFilter("a-repondre")}>
           {totals.awaitingReply} attend{totals.awaitingReply > 1 ? "ent" : ""} ta réponse
         </button>
+        {totals.demands > 0 && (
+          <>
+            {" · "}
+            <button type="button" className="link-button" aria-pressed={filter === "demandes"} onClick={() => setFilter("demandes")}>
+              {totals.demands} demande{totals.demands > 1 ? "s" : ""}
+            </button>
+          </>
+        )}
+        {totals.changes > 0 && (
+          <>
+            {" · "}
+            <button type="button" className="link-button" aria-pressed={filter === "changements"} onClick={() => setFilter("changements")}>
+              {totals.changes} changement{totals.changes > 1 ? "s" : ""}
+            </button>
+          </>
+        )}
       </p>
       <p className="tiny muted">
-        Résumé fait d&apos;extraits : aucune IA n&apos;a lu ces messages. Les compteurs portent sur toute la période affichée
+        Résumé fait d&apos;extraits et de règles : aucune IA n&apos;a lu ces messages. Les compteurs portent sur toute la période affichée
         {keep ? ", avec les filtres de la liste" : ""}.
       </p>
 
@@ -268,6 +309,36 @@ export function MessageRecap({
                     <Tag kind="status">Réponse à vérifier</Tag>
                   )}
                 </p>
+                {c.changes.length + c.demands.length > 0 && (
+                  <ul className={styles.points} aria-label={`À retenir de ${c.title}`}>
+                    {c.changes.slice(-2).map((x) => (
+                      <li key={`${x.entryId}/${x.summary}`}>
+                        <Link href={`/messages?fil=${c.threadId}#bulle-${x.entryId}`}>{x.summary}</Link>
+                      </li>
+                    ))}
+                    {c.demands.slice(-3).map((d) => (
+                      <li key={`${d.entryId}/${d.text}`}>
+                        <Link href={`/messages?fil=${c.threadId}#bulle-${d.entryId}`}>
+                          <span>
+                            <strong>
+                              {d.to === "toi" ? "On te demande" : "Demandé au groupe"}
+                              {d.state === "a-verifier" ? " (tu as écrit ensuite)" : ""} :
+                            </strong>{" "}
+                            {d.text}
+                            {c.group && d.author ? ` — ${d.author}` : ""}
+                            {d.date ? ` (${formatDayYear(d.date)})` : ""}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                    {c.demands.length > 3 && (
+                      <li className="tiny">
+                        et {c.demands.length - 3} autre{c.demands.length > 4 ? "s" : ""} : « Rattraper » dans la conversation les montre
+                        toutes.
+                      </li>
+                    )}
+                  </ul>
+                )}
                 {c.decision && (
                   <p>
                     <strong>Décidé :</strong> {c.decision.text}

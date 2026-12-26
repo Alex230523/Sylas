@@ -14,6 +14,8 @@ import type { MediaFile } from "@/domains/messages/medias";
 import type { VoiceState } from "@/domains/messages/transcripts";
 import type { Quoted } from "@/domains/messages/quotes";
 import { SubThread } from "./sub-thread";
+import { CatchUp } from "./catch-up";
+import styles from "./catch-up.module.css";
 import { ThreadFilter } from "./thread-filter";
 import { ThreadProjects } from "./thread-projects";
 import { MediaGallery } from "./media-gallery";
@@ -64,6 +66,8 @@ const day = new Intl.DateTimeFormat("fr-BE", {
 const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Brussels" });
 const time = new Intl.DateTimeFormat("fr-BE", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Brussels" });
 const SEEN_DELAY_MS = 700;
+/** À partir de dix non-lus, SYLAS propose de les résumer (V7, choix 31). */
+const MANY_UNREAD = 10;
 
 /** Les liens d'un message deviennent cliquables (http et https seulement) ; le reste est du texte. */
 function withLinks(text: string): ReactNode[] {
@@ -141,6 +145,9 @@ export function ThreadConversation({
   const [infos, setInfos] = useState(false);
   const [gallery, setGallery] = useState(false);
   const [filtering, setFiltering] = useState(false);
+  const [catching, setCatching] = useState(false);
+  /** Les non-lus à l'ouverture : lire la conversation les fait tomber à zéro, la proposition reste. */
+  const [waiting] = useState(unread);
   /** Le fil de réponses ouvert (Slack) : sa racine ou l'une de ses réponses. */
   const [openThread, setOpenThread] = useState<string | null>(null);
   /** La réponse d'où l'on est parti voir le message cité : un bouton y ramène. */
@@ -251,6 +258,7 @@ export function ThreadConversation({
   const reveal = (id: string, from: string | null = null) => {
     setGallery(false);
     setFiltering(false);
+    setCatching(false);
     setOpenThread(null);
     setCameFrom(from);
     document.querySelectorAll('[data-target="true"]').forEach((n) => n.removeAttribute("data-target"));
@@ -279,7 +287,8 @@ export function ThreadConversation({
   const last = entries.at(-1);
   useEffect(() => {
     const node = last ? document.getElementById(`bulle-${last.id}`) : null;
-    if (!voluntary || !node || !last || typeof IntersectionObserver === "undefined") return;
+    // Derrière « Rattraper », un message qui arrive n'a pas été vu.
+    if (!voluntary || catching || !node || !last || typeof IntersectionObserver === "undefined") return;
     let visible = false;
     let timer: number | undefined;
     const arm = () => {
@@ -300,7 +309,7 @@ export function ThreadConversation({
       observer.disconnect();
       document.removeEventListener("visibilitychange", arm);
     };
-  }, [voluntary, last, markRead]);
+  }, [voluntary, catching, last, markRead]);
 
   const matches = useMemo(() => {
     const words = query.trim().toLocaleLowerCase("fr");
@@ -428,6 +437,9 @@ export function ThreadConversation({
           >
             {archived ? "Sortir des archives" : "Archiver"}
           </button>
+          <button type="button" className="btn small" onClick={() => setCatching(true)} aria-haspopup="dialog">
+            Rattraper
+          </button>
           {group && (
             <button type="button" className="btn small" onClick={() => setFiltering(true)} aria-haspopup="dialog">
               Filtrer
@@ -496,6 +508,13 @@ export function ThreadConversation({
                 <p className="thread-new-marker" role="note">
                   Nouveaux messages
                 </p>
+              )}
+              {e.id === firstNew && waiting >= MANY_UNREAD && !privateMode && (
+                <div className={styles.marker}>
+                  <button type="button" className="btn small" onClick={() => setCatching(true)} aria-haspopup="dialog">
+                    Résumer les {waiting} messages non lus
+                  </button>
+                </div>
               )}
               <div
                 id={`bulle-${e.id}`}
@@ -603,6 +622,16 @@ export function ThreadConversation({
           title={title}
           onReveal={(id) => reveal(id)}
           onClose={() => setOpenThread(null)}
+        />
+      )}
+      {catching && (
+        <CatchUp
+          threadId={threadId}
+          title={title}
+          marker={marker}
+          latest={entries.at(-1)?.id ?? null}
+          onReveal={(id) => reveal(id)}
+          onClose={() => setCatching(false)}
         />
       )}
       {filtering && (

@@ -15,16 +15,27 @@ export const MAX_LINES = 4;
 export const MAX_ITEMS = 6;
 const MAX_CHARS = 150;
 
-export type VideoSlide = { kind: "cover" | "sequence"; number: string; title: string; lines: string[]; items: string[]; more: number };
+export type VideoSlide = {
+  kind: "photo" | "cover" | "sequence";
+  number: string;
+  title: string;
+  lines: string[];
+  items: string[];
+  more: number;
+};
 
 const clip = (text: string) => {
   const clean = text.replace(/\s+/g, " ").trim();
   return clean.length > MAX_CHARS ? `${clean.slice(0, MAX_CHARS - 1).trimEnd()}…` : clean;
 };
 
-/** Une diapositive de couverture (la carte de l'année), puis une par séquence du bilan. */
-export function reviewSlides(title: string, sequences: readonly ReviewSequence[]): VideoSlide[] {
+/**
+ * La photo de couverture du bilan si elle existe (version privée seulement), puis la carte de l'année, puis une
+ * diapositive par séquence du bilan. `photo.caption` : le nom du voyage dont vient la photo.
+ */
+export function reviewSlides(title: string, sequences: readonly ReviewSequence[], photo?: { caption: string } | null): VideoSlide[] {
   return [
+    ...(photo ? [{ kind: "photo" as const, number: "", title: clip(title), lines: [clip(photo.caption)], items: [], more: 0 }] : []),
     { kind: "cover", number: "", title: clip(title), lines: [], items: [], more: 0 },
     ...sequences.map((sequence) => ({
       kind: "sequence" as const,

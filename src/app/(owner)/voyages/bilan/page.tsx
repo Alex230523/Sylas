@@ -111,7 +111,8 @@ export default async function YearReviewPage({
           (wantBudget ? <Link href={query({})}>Retirer le budget</Link> : <Link href={query({ budget: "1" })}>Ajouter le budget</Link>)}
         <PrintButton label="Imprimer ou enregistrer en PDF" />
         <ReviewVideoButton
-          key={`video-${year}-${shared}-${wantBudget}`}
+          key={`video-${year}-${shared}-${wantBudget}-${review.cover?.assetId ?? ""}`}
+          photo={review.cover ? { src: `/api/voyages/photos/${review.cover.assetId}?taille=apercu`, caption: review.cover.title } : null}
           title={review.title}
           year={year}
           sequences={review.sequences}

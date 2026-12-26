@@ -149,6 +149,8 @@ test("répondue dans Slack, elle reste dans Messages sans plus rien attendre ; t
   await expect(page.getByRole("link", { name: "Ouvrir Slack", exact: true })).toHaveAttribute("href", /\/archives\/D0ZOE$/);
   await log().scrollIntoViewIfNeeded();
   await capture("telephone");
+  // Mesuré depuis le haut : arrêté au hasard du défilement, un bouton à moitié passé sous la barre compte pour trop petit.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await expectNoA11yViolations(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
   await page.goto("/messages?vue=a-repondre");

@@ -186,6 +186,16 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
       answered: c.answered,
       mention: c.mention,
       decision: c.decision,
+      changes: c.changes.map((x) => ({ entryId: x.entryId, summary: x.summary })),
+      demands: c.demands.map((d) => ({
+        entryId: d.entryId,
+        author: d.author,
+        text: d.text,
+        to: d.to,
+        date: d.date,
+        vague: d.vague,
+        state: d.state,
+      })),
       entryIds: c.entryIds,
     })),
   };
