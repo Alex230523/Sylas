@@ -66,7 +66,7 @@ Ensuite, à chaque passage et toutes les dix secondes entre deux passages :
 
 Pour tout refermer : `agent.py lecture-seule` (même chemin que ci-dessus).
 
-Limites : texte seul, sans citation ni pièce jointe ; Beeper transforme le Markdown, donc les caractères spéciaux sont protégés
+Limites : sans citation ; un fichier demande la version 2.3 (plus bas) ; Beeper transforme le Markdown, donc les caractères spéciaux sont protégés
 quand l'essai montre que Beeper le comprend ; seules les 50 conversations les plus récentes de chaque compte disent leurs
 non-lus. `update`, `token`, `ecriture` et `lecture-seule` attendent la fin du passage en cours, jusqu'à deux minutes.
 
@@ -81,6 +81,17 @@ nécessaire.
 - Elle n'accepte que les adresses internes de Beeper (`mxc://`, `localmxc://`), prises dans le message lui-même. SYLAS ne peut
   pas lui faire lire un fichier du Mac ni une adresse du Web, et un compte non choisi est refusé.
 - Beeper fermé : la demande attend, deux jours au plus.
+
+## Relève 2.3 : envoyer une photo ou un fichier (26/12/2026)
+
+`agent.py update` installe la version 2.3. Si `ecriture` est déjà fait, rien d'autre ; sinon, il est nécessaire comme pour les
+textes. Mets SYLAS à jour d'abord, l'agent ensuite.
+
+- Un fichier par message, 20 Mo au plus. La relève le prend dans SYLAS, le confie au Beeper de ce Mac, puis envoie le message,
+  une seule fois.
+- Si le fichier n'arrive pas jusqu'à Beeper, rien ne part, pas même le texte ; SYLAS dit pourquoi.
+- Quand Beeper annonce les limites d'une messagerie (taille, type, texte avec un fichier), elles sont vérifiées avant l'envoi.
+- L'essai de `ecriture` porte sur un texte. Fais ton premier envoi de photo vers toi-même ou un proche prévenu.
 
 ## Passer de la version 1 à la version 2
 

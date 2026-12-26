@@ -8,7 +8,7 @@ Deux outils, indépendants l'un de l'autre :
 | **Partager avec SYLAS** | Menu Services de macOS : copie un texte sélectionné et ouvre « Ajouter un message » dans SYLAS. Rien n'est envoyé seul. | `main.swift`, `installer.sh` |
 
 Par défaut, la relève ne marque rien comme lu et n'envoie rien ; depuis la version 2.1, Alex peut l'y autoriser
-([écriture](automatique/README.md#relève-21--non-lus-lectures-et-envois-24122026)). Depuis la version 2.2, elle apporte aussi un fichier quand Alex le demande dans SYLAS. Elle ne supprime jamais rien dans Beeper. Elle lit les comptes
+([écriture](automatique/README.md#relève-21--non-lus-lectures-et-envois-24122026)). Depuis la version 2.2, elle apporte aussi un fichier quand Alex le demande dans SYLAS ; depuis la 2.3, elle envoie celui qu'il joint à une réponse. Elle ne supprime jamais rien dans Beeper. Elle lit les comptes
 personnels choisis à l'installation (WhatsApp personnel, Messenger, Instagram, LinkedIn) et rien d'autre ; depuis
 la version 2.0 (21/12/2026), leurs conversations dans les deux sens et leurs groupes, puis leurs archives
 ([détails](automatique/README.md#relève-20--conversations-dans-les-deux-sens-21122026)).

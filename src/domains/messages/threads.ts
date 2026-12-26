@@ -416,7 +416,7 @@ async function applyEntry(
       ],
     );
     // MSG9 : l'écho d'un message envoyé depuis SYLAS confirme l'envoi et rejoint sa bulle locale.
-    if (entry.outgoing) await reconcileOutgoingEntry(db, keys, threadId, id, keyedDigest(keys, entry.id, ENTRY_CONTEXT), content.text);
+    if (entry.outgoing) await reconcileOutgoingEntry(db, keys, threadId, id, keyedDigest(keys, entry.id, ENTRY_CONTEXT), content);
     return "created";
   }
   if (row.deleted_at) return "ignored";
