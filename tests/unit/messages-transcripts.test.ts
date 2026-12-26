@@ -33,6 +33,20 @@ describe("les passages", () => {
     expect(["Salut.", "Tu peux venir ?", "Merci.", "Absente."].map((s) => instantOf(passages, s))).toEqual([0, 0, 6, null]);
   });
 
+  it("recolle un mot coupé entre deux passages, comme le vrai moteur en rend", () => {
+    const heard = [
+      seg(" On ne se voit plus sam", { start: 0 }),
+      seg("edi à 10h, mais plutôt", { start: 3 }),
+      seg(" dimanche.", { start: 5 }),
+    ];
+    expect(passagesOf(heard)).toEqual([
+      { text: "On ne se voit plus samedi à 10h, mais plutôt", start: 0, unsure: false },
+      { text: "dimanche.", start: 5, unsure: false },
+    ]);
+    // Une nouvelle phrase sans espace reste à part.
+    expect(passagesOf([seg("Voilà."), seg("Bisous.")])).toHaveLength(2);
+  });
+
   it("retire ce que le modèle invente sur un silence, jamais une vraie phrase", () => {
     const invented = ["Sous-titres réalisés par la communauté d'Amara.org", "Sous-titrage ST' 501", "[Musique]", "(rires)", " ... ", "♪♪"];
     expect(passagesOf(invented.map((t) => seg(t)))).toEqual([]);
@@ -80,7 +94,7 @@ describe("le client du moteur", () => {
     });
     expect(await engine.transcribe(Buffer.from("OggS-fictif"))).toEqual({
       language: "french",
-      segments: [{ text: " Bonjour.", start: 0, confidence: -0.3, silence: 0.02 }],
+      segments: [{ text: " Bonjour.", start: 0, confidence: -0.3, silence: 0.02, words: [] }],
     });
     expect(seen).toContain('name="file"; filename="vocal"');
     expect(seen).toContain("OggS-fictif");

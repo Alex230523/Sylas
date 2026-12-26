@@ -91,6 +91,7 @@ const messages = Array.from({ length: 60 }, (_, i) => ({
 }));
 messages[1]!.attachments = [{ type: "unknown", id: "mxc://e2e/plan", fileName: "plan.pdf", fileSize: 20, mimeType: "application/pdf" }];
 messages[57]!.attachments = [{ type: "img", id: "mxc://e2e/photo", fileName: "terrain.png", fileSize: 900, mimeType: "image/png" }];
+messages[58]!.text = "";
 messages[58]!.attachments = [{ type: "audio", id: "mxc://e2e/vocal", duration: 20, isVoiceNote: true }];
 messages[59]!.attachments = [{ type: "img", id: "mxc://e2e/perdue", fileName: "perdue.png", mimeType: "image/png" }];
 
@@ -265,7 +266,7 @@ test("le vocal demandé devient un texte, avec ses passages incertains et ses in
   // « Rattraper » lit le vocal comme un message, et dit d'où cela vient.
   await page.getByRole("button", { name: /^Rattraper/ }).click();
   const report = page.getByRole("dialog", { name: "Rattraper la conversation" });
-  await report.getByLabel("Période").selectOption({ label: "Cette semaine" });
+  await report.getByRole("combobox", { name: "Période" }).selectOption({ label: "Depuis ma dernière réponse" });
   const demand = report.getByRole("listitem").filter({ hasText: "Tu peux m'attendre devant la gare fictive ?" });
   await expect(demand).toContainText("d'après un vocal de 0:20, à 0:00");
   await expect(report).toContainText("La transcription d'un vocal peut se tromper");

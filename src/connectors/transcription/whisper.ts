@@ -23,6 +23,7 @@ const reply = z.object({
         start: z.number().optional(),
         avg_logprob: z.number().nullish(),
         no_speech_prob: z.number().nullish(),
+        words: z.array(z.object({ word: z.string(), probability: z.number() })).nullish(),
       }),
     )
     .max(20_000),
@@ -30,7 +31,13 @@ const reply = z.object({
 
 function form(bytes: Buffer): { body: Buffer; type: string } {
   const boundary = `sylas-${randomBytes(16).toString("hex")}`;
-  const fields = { response_format: "verbose_json", language: "auto", temperature: "0", no_language_probabilities: "true" };
+  const fields = {
+    response_format: "verbose_json",
+    language: "auto",
+    temperature: "0",
+    no_language_probabilities: "true",
+    split_on_word: "true",
+  };
   const head = Object.entries(fields)
     .map(([name, value]) => `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`)
     .join("");
@@ -102,6 +109,7 @@ export function createWhisperTranscriber(options: { url: string; model: string; 
           start: s.start ?? null,
           confidence: s.avg_logprob ?? null,
           silence: s.no_speech_prob ?? null,
+          words: (s.words ?? []).map((w) => ({ text: w.word, probability: w.probability })),
         })),
       };
     },

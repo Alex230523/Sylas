@@ -9,6 +9,8 @@ export type Segment = {
   /** Moyenne des log-probabilités : 0 est certain, sous -1 whisper lui-même doute. */
   confidence: number | null;
   silence: number | null;
+  /** Des morceaux de mots, avec la probabilité que le moteur leur donne. */
+  words?: { text: string; probability: number }[];
 };
 export type Passage = { text: string; start: number | null; unsure: boolean };
 
@@ -23,9 +25,24 @@ const INVENTED =
 export function passagesOf(segments: readonly Segment[]): Passage[] {
   const out: Passage[] = [];
   let size = 0;
+  let follows = false;
   for (const s of segments) {
     const text = s.text.replace(/\s+/g, " ").trim();
-    if (!text || INVENTED.test(text)) continue;
+    if (!text || INVENTED.test(text)) {
+      follows = false;
+      continue;
+    }
+    const unsure = (s.confidence !== null && s.confidence < UNSURE_BELOW) || (s.silence !== null && s.silence > SILENCE_ABOVE);
+    // Un passage coupé au milieu d'un mot (« sam », « edi ») commence sans espace : il finit le précédent.
+    const last = out.at(-1);
+    if (follows && last && !/^\s/.test(s.text) && /^[\p{Ll}\p{N}'’-]/u.test(text) && /[\p{L}\p{N}'’-]$/u.test(last.text)) {
+      size += text.length;
+      if (size > MAX_TRANSCRIPT) break;
+      last.text += text;
+      last.unsure ||= unsure;
+      continue;
+    }
+    follows = true;
     // En boucle sur un bruit, le modèle répète la même phrase.
     if (out.at(-1)?.text === text) continue;
     size += text.length;
@@ -33,7 +50,7 @@ export function passagesOf(segments: readonly Segment[]): Passage[] {
     out.push({
       text,
       start: s.start === null || !Number.isFinite(s.start) || s.start < 0 ? null : Math.floor(s.start),
-      unsure: (s.confidence !== null && s.confidence < UNSURE_BELOW) || (s.silence !== null && s.silence > SILENCE_ABOVE),
+      unsure,
     });
   }
   return out;

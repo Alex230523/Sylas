@@ -231,10 +231,11 @@ jobs:
           T="Salut Alex, c'est Lou. Finalement on ne se voit plus samedi à dix heures, mais plutôt dimanche à onze heures et demie, devant la gare de Namur. Tu peux prendre les clés du local et prévenir Noé ? Et pense à la facture de deux cent quarante euros, il faut la payer avant le quinze janvier. Voilà, bisous."
           for v in siwis tom; do echo "$T" | python3 -m piper -m fr_FR-$v-medium -f $v.wav && ffmpeg -v error -y -i $v.wav -c:a libopus -b:a 24k $v.ogg && ffprobe -v error -show_entries format=duration -of csv=p=0 $v.ogg; done || true
           ffmpeg -v error -y -f lavfi -i anoisesrc=d=8:a=0.02 -c:a libopus silence.ogg
-          for m in large-v3-turbo-q5_0 medium-q5_0 small-q5_1; do
+          for v in siwis tom; do ffmpeg -v error -y -i $v.ogg -f lavfi -i "anoisesrc=d=20:c=pink:a=0.25" -filter_complex "[0]volume=0.5[a];[a][1]amix=inputs=2:duration=first" -c:a libopus -b:a 16k bruit-$v.ogg; done
+          for m in large-v3-turbo-q5_0 medium-q5_0; do
             export SYLAS_TRANSCRIPTION_MODEL=$m
             $COMPOSE up -d --wait transcription > /dev/null 2>&1
-            for f in ../phrase.ogg siwis.ogg tom.ogg silence.ogg; do
+            for f in ../phrase.ogg siwis.ogg tom.ogg bruit-siwis.ogg bruit-tom.ogg; do
               [ -f $f ] || continue
               echo "== $m $f"
               $COMPOSE run --rm -T --no-deps worker node --import tsx scripts/measure-transcription.ts < $f || true
