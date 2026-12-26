@@ -39,6 +39,14 @@ import { reviewCustomizationSchema, saveReviewCustomization, yearSchema } from "
 import { shareTrip, tripShareSchema } from "../domains/travel/shared-trips";
 import { addTrainRoute, homeStationSchema, removeTrainRoute, setHomeStation, trainRouteInputSchema } from "../domains/travel/trains";
 import { createWish, planWish, removeWish, saveWish, wishCreateSchema, wishInputSchema, wishPlanSchema } from "../domains/travel/wishes";
+import {
+  addWishCompanion,
+  addWishLink,
+  removeWishCompanion,
+  removeWishLink,
+  wishCompanionSchema,
+  wishLinkSchema,
+} from "../domains/travel/wish-extras";
 import { defineAction } from "./action";
 
 /**
@@ -437,4 +445,48 @@ export const mergePlacesAction = defineAction({
   agents: "validation",
   input: z.object({ id, merge: mergeInputSchema }),
   run: ({ db, actor }, input) => mergePlaces(db, input.id, input.merge.otherId, actor),
+});
+
+/**
+ * Atlas : liens et compagnons d'un souhait. Garder un lien, c'est « préparer » : une IA le fait seule, comme le
+ * reste du détail d'un souhait. Noter une personne (comme pour un voyage) et tout retrait demandent la validation d'Alex.
+ */
+export const addWishLinkAction = defineAction({
+  name: "travel.wish.link.add",
+  module: "voyages",
+  summary: "Garder un lien (adresse http ou https) pour un souhait de voyage",
+  effect: "create",
+  agents: "autonomous",
+  input: z.object({ id, link: wishLinkSchema }),
+  run: async ({ db, actor }, input) => ({ id: await addWishLink(db, input.id, input.link, actor) }),
+});
+
+export const removeWishLinkAction = defineAction({
+  name: "travel.wish.link.remove",
+  module: "voyages",
+  summary: "Retirer un lien d'un souhait de voyage",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id, linkId: z.uuid() }),
+  run: ({ db, actor }, input) => removeWishLink(db, input.id, input.linkId, actor),
+});
+
+export const addWishCompanionAction = defineAction({
+  name: "travel.wish.companion.add",
+  module: "voyages",
+  summary: "Noter une personne du carnet comme compagnon d'un souhait de voyage",
+  effect: "create",
+  agents: "validation",
+  input: z.object({ id, companion: wishCompanionSchema }),
+  run: ({ db, actor }, input) => addWishCompanion(db, input.id, input.companion, actor),
+});
+
+export const removeWishCompanionAction = defineAction({
+  name: "travel.wish.companion.remove",
+  module: "voyages",
+  summary: "Retirer un compagnon d'un souhait de voyage",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id, personId: z.uuid() }),
+  run: ({ db, actor }, input) => removeWishCompanion(db, input.id, input.personId, actor),
 });

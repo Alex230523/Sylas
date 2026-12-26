@@ -195,6 +195,17 @@ export async function planWish(
       today,
     );
     await addStop(client, tripId, { placeId, arriveOn: data.startsOn ?? null, leaveOn: data.endsOn ?? null }, actor, today);
+    // Les compagnons du souhait deviennent les accompagnants du voyage (pour tout le voyage, pas pour une étape).
+    const companions = await client.query(
+      `INSERT INTO trip_companions (trip_id, person_id)
+       SELECT $2, c.person_id FROM travel_wish_companions c
+         JOIN crm_people p ON p.item_id = c.person_id JOIN items i ON i.id = p.item_id
+        WHERE c.place_id = $1 AND i.archived_at IS NULL AND p.merged_into IS NULL
+       ON CONFLICT DO NOTHING`,
+      [placeId, tripId],
+    );
+    if (companions.rowCount)
+      await emitEvent(client, { type: "travel.companion_changed", actor, itemId: tripId, payload: { action: "added" } });
     await client.query(`UPDATE travel_wishes SET trip_id = $2, planned_on = $3 WHERE place_id = $1`, [placeId, tripId, today]);
     await emitEvent(client, { type: "travel.wish_planned", actor, itemId: placeId, payload: { dated: Boolean(data.startsOn) } });
     return tripId;

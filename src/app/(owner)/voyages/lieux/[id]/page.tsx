@@ -4,7 +4,7 @@ import { formatDayYear } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { PlaceActions, PlacePresenceActions } from "@/components/memory/place-forms";
 import { MergeButton, PlaceOpinion, PlaceVisitForm } from "@/components/travel/place-card-forms";
-import { WishForm, WishPlanForm } from "@/components/travel/wish-forms";
+import { WishExtrasForms, WishForm, WishPlanForm } from "@/components/travel/wish-forms";
 import { localDate } from "@/lib/time";
 import { countriesByName, countryName } from "@/domains/travel/countries";
 import { PLACE_KIND_LABELS } from "@/domains/travel/format";
@@ -16,6 +16,8 @@ import { PLACE_PHOTO_KM, placePhotos } from "@/domains/travel/place-photos";
 import { immichStatus } from "@/connectors/photos-accounts";
 import { listPlaces } from "@/domains/travel/places";
 import { WISH_STAGE_LABELS, wishHistory } from "@/domains/travel/wish-compare";
+import { companionCandidates } from "@/domains/travel/companions";
+import { wishExtras } from "@/domains/travel/wish-extras";
 import { getWish } from "@/domains/travel/wishes";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -73,6 +75,9 @@ export default async function PlacePage({
             ? "À confirmer"
             : "Sans visite";
   const wish = await getWish(pool, place.id, today);
+  // Liens et compagnons du souhait ; le carnet n'est lu que si le module Contacts est allumé (`companions` non nul).
+  const extras = wish ? await wishExtras(pool, place.id) : { links: [], companions: null };
+  const carnet = extras.companions ? await companionCandidates(pool) : [];
   // Un lieu sans visite peut devenir un souhait ; un lieu visité ne garde que le fil de son ancien souhait.
   const wishable = !dated && place.presence !== "confirmed";
   const emptyWish = { priority: null, season: null, year: null, days: null, budgetCents: null, savedCents: null, activities: null };
@@ -255,6 +260,7 @@ export default async function PlacePage({
             {wishable ? (
               <>
                 <WishForm placeId={place.id} wish={wish ?? emptyWish} year={Number(today.slice(0, 4))} removable={Boolean(wish)} />
+                {wish && <WishExtrasForms placeId={place.id} links={extras.links} companions={extras.companions} people={carnet} />}
                 {wish && !wish.trip && wish.stage === "wish" && <WishPlanForm placeId={place.id} today={today} />}
               </>
             ) : (

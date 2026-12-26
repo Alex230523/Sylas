@@ -326,6 +326,12 @@ function extraMoves(): Record<string, { table: string; column: string; guard: st
       guard: `NOT EXISTS (SELECT 1 FROM trip_companions x WHERE x.person_id = $1
                 AND x.trip_id = t.trip_id AND x.stop_id IS NOT DISTINCT FROM t.stop_id)`,
     },
+    // Atlas : un compagnon de souhait suit la fiche gardée, une fois par souhait.
+    "travel_wish_companions.person_id": {
+      table: "travel_wish_companions",
+      column: "person_id",
+      guard: "NOT EXISTS (SELECT 1 FROM travel_wish_companions x WHERE x.person_id = $1 AND x.place_id = t.place_id)",
+    },
     "calendar_participants.person_item_id": {
       table: "calendar_participants",
       column: "person_item_id",
