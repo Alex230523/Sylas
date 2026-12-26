@@ -10,7 +10,8 @@ import { travelNetwork } from "@/domains/travel/network";
 import { computeAtlasStats } from "@/domains/travel/stats";
 import { buildYearReview, REVIEW_TITLES } from "@/domains/travel/year-review";
 import { allTripsSport } from "@/domains/travel/trip-sources";
-import { getReviewCustomization, tripPhotoCounts, yearTripMoney } from "@/domains/travel/year-review-store";
+import { getReviewCustomization, tripPhotoCounts, yearCoverCandidates, yearTripMoney } from "@/domains/travel/year-review-store";
+import { immichStatus } from "@/connectors/photos-accounts";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -39,15 +40,20 @@ export default async function YearReviewPage({
     params.annee && /^\d{4}$/.test(params.annee) && Number(params.annee) >= 1850 ? Number(params.annee) : (known.at(-1) ?? thisYear);
   const shared = params.partage === "1";
   const wantBudget = params.budget === "1" && !shared;
-  const [network, photos, custom, money, sport] = await Promise.all([
+  const [network, photos, custom, money, sport, immich] = await Promise.all([
+    // (la dernière entrée dit si les photos peuvent être servies)
     travelNetwork(pool, today),
     tripPhotoCounts(pool),
     getReviewCustomization(pool, year),
     wantBudget ? yearTripMoney(pool, year, today) : Promise.resolve(null),
     // Comme le budget : le sport reste dans la version privée.
     shared ? Promise.resolve(null) : allTripsSport(pool, today),
+    immichStatus(pool),
   ]);
-  const review = buildYearReview({ year, today, facts, network, photos, money, sport, custom }, { shared });
+  // La couverture est une photo d'Immich servie par une route privée : sans branchement actif, pas de candidats.
+  const photosReady = immich.connected && immich.enabled;
+  const covers = photosReady && !shared ? await yearCoverCandidates(pool, year, today) : [];
+  const review = buildYearReview({ year, today, facts, network, photos, money, sport, covers, custom }, { shared });
   const query = (extra: Record<string, string>) => `/voyages/bilan?${new URLSearchParams({ annee: String(year), ...extra }).toString()}`;
   const all = [
     ...review.sequences.map((s) => ({ id: s.id, title: s.title })),
@@ -64,6 +70,20 @@ export default async function YearReviewPage({
             : "Version privée. Le bilan se recalcule à chaque ouverture ; tes choix d'ordre, de titre et de conclusion sont gardés."}
           {review.partial && " Historique partiel."}
         </p>
+        {review.cover && (
+          <figure id="couverture" style={{ margin: "12px 0 0" }}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- photo d'Immich par une route privée */}
+            <img
+              src={`/api/voyages/photos/${review.cover.assetId}?taille=apercu`}
+              alt={`Photo de couverture : ${review.cover.title}`}
+              style={{ width: "100%", maxHeight: 420, objectFit: "cover", borderRadius: 12, display: "block" }}
+            />
+            <figcaption className="tiny soft">
+              Couverture : photo du voyage <Link href={`/voyages/${review.cover.tripId}#photos`}>{review.cover.title}</Link>
+              {review.cover.chosen ? "" : " (choix automatique)"}. Elle n&apos;entre jamais dans l&apos;aperçu de partage.
+            </figcaption>
+          </figure>
+        )}
       </div>
       <nav className="cluster no-print" aria-label="Année et version du bilan">
         {years.map((y) =>
@@ -140,6 +160,15 @@ export default async function YearReviewPage({
               hidden={review.hidden}
               title={custom?.title ?? null}
               conclusion={custom?.conclusion ?? null}
+              covers={covers.map((c) => ({ tripId: c.tripId, title: c.title }))}
+              cover={custom?.coverHidden ? "none" : covers.some((c) => c.tripId === custom?.coverTripId) ? custom!.coverTripId! : "auto"}
+              coverNote={
+                !photosReady
+                  ? "Immich n'est pas branché (ou son branchement est suspendu) : pas de photo de couverture."
+                  : covers.length === 0
+                    ? "Aucun voyage de cette année n'a de photo de couverture."
+                    : null
+              }
             />
           </Panel>
         )}
