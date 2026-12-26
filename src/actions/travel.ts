@@ -41,11 +41,14 @@ import { addTrainRoute, homeStationSchema, removeTrainRoute, setHomeStation, tra
 import { createWish, planWish, removeWish, saveWish, wishCreateSchema, wishInputSchema, wishPlanSchema } from "../domains/travel/wishes";
 import {
   addWishCompanion,
+  addWishDocument,
   addWishLink,
   addWishTask,
   removeWishCompanion,
+  removeWishDocument,
   removeWishLink,
   wishCompanionSchema,
+  wishDocumentSchema,
   wishLinkSchema,
   wishTaskSchema,
 } from "../domains/travel/wish-extras";
@@ -472,6 +475,30 @@ export const addWishTaskAction = defineAction({
   agents: "autonomous",
   input: z.object({ id, task: wishTaskSchema }),
   run: async ({ db, actor }, input) => ({ id: await addWishTask(db, input.id, input.task, actor) }),
+});
+
+/**
+ * Atlas : les documents d'un souhait. Relier ou délier une fiche du module Documents touche à un autre module :
+ * une IA le propose, Alex valide. Le document lui-même n'est jamais modifié ni lu.
+ */
+export const addWishDocumentAction = defineAction({
+  name: "travel.wish.document.add",
+  module: "voyages",
+  summary: "Relier un document (jamais de santé) à un souhait de voyage",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ id, document: wishDocumentSchema }),
+  run: ({ db, actor }, input) => addWishDocument(db, input.id, input.document, actor),
+});
+
+export const removeWishDocumentAction = defineAction({
+  name: "travel.wish.document.remove",
+  module: "voyages",
+  summary: "Délier un document d'un souhait de voyage (le document reste)",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ id, documentId: id }),
+  run: ({ db, actor }, input) => removeWishDocument(db, input.id, input.documentId, actor),
 });
 
 export const removeWishLinkAction = defineAction({

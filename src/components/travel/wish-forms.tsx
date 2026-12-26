@@ -401,3 +401,83 @@ export function WishTaskForm({ placeId }: { placeId: string }) {
     </div>
   );
 }
+
+type WishDocumentView = { id: string; title: string; categoryLabel: string; expiresOn: string | null; expired: boolean };
+
+/**
+ * Les documents reliés à un souhait (passeport, assurance, réservation). Seuls le titre, la catégorie et la date
+ * d'expiration sont montrés ; le fichier reste dans Documents. Un document de santé n'est jamais proposé.
+ */
+export function WishDocumentsForm({
+  placeId,
+  documents,
+  candidates,
+}: {
+  placeId: string;
+  documents: WishDocumentView[];
+  candidates: { id: string; title: string; categoryLabel: string }[];
+}) {
+  const { busy, error, errorCode, run } = useAction();
+  const base = `/api/voyages/lieux/${placeId}/souhait/documents`;
+  const day = (date: string) => date.split("-").reverse().join("/");
+  return (
+    <section aria-label="Documents du souhait" className="stack" style={{ gap: 6 }}>
+      <h3 className="tiny" style={{ margin: 0 }}>
+        Documents
+      </h3>
+      {documents.length > 0 && (
+        <ul className="list" style={{ gap: 4 }}>
+          {documents.map((doc) => (
+            <li key={doc.id} className="row" style={{ flexWrap: "wrap" }}>
+              <span>
+                <Link href={`/documents/${doc.id}`}>{doc.title}</Link>
+                <span className="tiny soft">
+                  {" "}
+                  · {doc.categoryLabel}
+                  {doc.expiresOn ? ` · ${doc.expired ? "expiré depuis le" : "expire le"} ${day(doc.expiresOn)}` : ""}
+                </span>
+              </span>
+              <button
+                type="button"
+                className="btn small"
+                disabled={busy}
+                onClick={() => void run(() => api(`${base}/${doc.id}`, { method: "DELETE" }))}
+              >
+                Délier<span className="sr"> {doc.title}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {candidates.length > 0 && (
+        <form
+          className="cluster"
+          style={{ alignItems: "flex-end" }}
+          aria-label="Relier un document au souhait"
+          onSubmit={submitHandler(async (data, form) => {
+            if (await run(() => api(base, { body: { documentId: text(data.get("documentId")) } }))) form.reset();
+          })}
+        >
+          <label className="field">
+            <span>Document à relier</span>
+            <select className="select" name="documentId" required defaultValue="">
+              <option value="">—</option>
+              {candidates.map((doc) => (
+                <option key={doc.id} value={doc.id}>
+                  {doc.title} ({doc.categoryLabel})
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="submit" className="btn" disabled={busy}>
+            Relier le document
+          </button>
+        </form>
+      )}
+      <p className="tiny soft" style={{ margin: 0 }}>
+        Un lien vers la fiche du document : son fichier reste dans Documents. Les documents de santé ne sont jamais proposés ici.
+      </p>
+      <Feedback error={error} notice="" code={errorCode} />
+    </section>
+  );
+}

@@ -2,10 +2,12 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { createPool, type Pool } from "../../src/lib/db";
 import { createPerson, deletePerson } from "../../src/domains/crm/people";
+import { deleteVaultDocument, storeInVault } from "../../src/domains/documents/documents";
+import { parseKeyring } from "../../src/lib/crypto/field-encryption";
 import { createPlace, getPlace, removePlace } from "../../src/domains/travel/places";
 import { createTrip, removeTrip } from "../../src/domains/travel/trips";
 import { archiveItem, createItem } from "../../src/lib/items/items";
-import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
+import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
 
 /**
@@ -763,6 +765,64 @@ test("souhait : une tâche créée sur la fiche rejoint la checklist du voyage",
     for (const id of await ids(["task"])) await archiveItem(pool, id, "owner");
     for (const id of await ids(["trip"])) await removeTrip(pool, id, "owner");
     for (const id of await ids(["place"])) await removePlace(pool, id, "owner");
+  }
+});
+
+test("souhait : un document relié depuis la fiche, puis délié ; jamais un document de santé", async () => {
+  const errors: string[] = [];
+  const onError = (error: Error) => errors.push(error.message);
+  page.on("pageerror", onError);
+  const keyring = parseKeyring(E2E_ENCRYPTION_KEYS);
+  const pdf = (text: string) => Buffer.from(`%PDF-1.7\n${text}\n%%EOF\n`);
+  const passport = await storeInVault(
+    pool,
+    keyring,
+    { title: "Passeport fictif (souhait)", category: "identite", expiresOn: "2031-05-31" },
+    { name: "passeport.pdf", bytes: pdf("passeport") },
+    "owner",
+  );
+  const health = await storeInVault(
+    pool,
+    keyring,
+    { title: "Vaccins fictifs (souhait)", category: "sante" },
+    { name: "vaccins.pdf", bytes: pdf("vaccins") },
+    "owner",
+  );
+  try {
+    await page.goto("/voyages/souhaits");
+    const form = page.getByRole("form", { name: "Ajouter un souhait" });
+    await form.getByLabel("Lieu").fill("Paros Fictive");
+    await form.getByRole("button", { name: "Ajouter le souhait" }).click();
+    await page.locator("#comparer").getByRole("link", { name: "Paros Fictive" }).click();
+    await expect(page.getByRole("heading", { name: "Paros Fictive", level: 1 })).toBeVisible();
+
+    const documents = page.getByRole("region", { name: "Documents du souhait" });
+    const choose = page.getByRole("form", { name: "Relier un document au souhait" }).getByLabel("Document à relier");
+    // Le passeport est proposé ; le document de santé, jamais, sous aucun nom.
+    await expect(choose.locator("option", { hasText: "Passeport fictif (souhait)" })).toHaveCount(1);
+    await expect(choose.locator("option", { hasText: /Vaccins|médical/i })).toHaveCount(0);
+    await choose.selectOption({ label: "Passeport fictif (souhait) (Papiers d'identité)" });
+    await page.getByRole("button", { name: "Relier le document" }).click();
+    const linked = documents.getByRole("listitem").filter({ hasText: "Passeport fictif (souhait)" });
+    await expect(linked.getByRole("link", { name: "Passeport fictif (souhait)" })).toHaveAttribute("href", `/documents/${passport}`);
+    await expect(linked).toContainText("Papiers d'identité · expire le 31/05/2031");
+    await expectNoA11yViolations(page);
+
+    await linked.getByRole("button", { name: /Délier/ }).click();
+    await expect(documents.getByRole("link", { name: "Passeport fictif (souhait)" })).toHaveCount(0);
+    await expect(choose.locator("option", { hasText: "Passeport fictif (souhait)" })).toHaveCount(1);
+    expect(errors).toEqual([]);
+  } finally {
+    page.off("pageerror", onError);
+    // Les spécifications suivantes comptent les documents et les lieux : on ne leur laisse rien.
+    await deleteVaultDocument(pool, passport, "owner");
+    await deleteVaultDocument(pool, health, "owner");
+    const place = (
+      await pool.query<{ id: string }>(
+        `SELECT id::text FROM items WHERE title = 'Paros Fictive' AND kind = 'place' AND archived_at IS NULL`,
+      )
+    ).rows[0];
+    if (place) await removePlace(pool, place.id, "owner");
   }
 });
 

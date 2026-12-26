@@ -4,8 +4,9 @@ import { withTransaction, type Queryable } from "../../lib/db";
 import type { Actor } from "../../lib/audit/audit";
 import { emitEvent } from "../../lib/events/events";
 import { isModuleEnabled } from "../../lib/modules/settings";
-import { linkItems } from "../../lib/items/links";
+import { linkItems, unlinkItems } from "../../lib/items/links";
 import { isLocalDate, localDate } from "../../lib/time";
+import { CATEGORIES, type Category } from "../documents/format";
 import { createTaskLinkedTo, isClosed } from "../tasks/tasks";
 import { personalContextId } from "./places";
 
@@ -26,12 +27,20 @@ import { personalContextId } from "./places";
  *   souhait devient un voyage, ses tâches encore ouvertes préparent aussi le
  *   voyage : elles apparaissent dans sa checklist.
  *
+ * - Un DOCUMENT est une fiche du module Documents reliée au lieu souhaité
+ *   (lien « Lié à ») : un passeport, une assurance, une réservation. On ne lit
+ *   que son titre d'élément, sa catégorie et sa date d'expiration ; jamais son
+ *   fichier, jamais un titre chiffré. Un document de santé ne se relie pas et
+ *   ne s'affiche pas ici : l'accès aux Voyages ne donne aucun droit sur la
+ *   Santé. Module Documents éteint : rien n'est lu.
+ *
  * Les événements disent qu'une liste a bougé, jamais l'adresse ni la personne.
  */
 export const MAX_WISH_LINKS = 20;
 export const MAX_WISH_COMPANIONS = 20;
 /** Tâches encore ouvertes sur un même souhait. */
 export const MAX_WISH_TASKS = 30;
+export const MAX_WISH_DOCUMENTS = 20;
 
 /** http ou https seulement, sans identifiants dans l'adresse : jamais `javascript:`, `data:` ni un mot de passe gardé en clair. */
 const url = z
@@ -246,4 +255,99 @@ export async function carryWishTasks(db: Queryable, placeId: string, tripId: str
   const open = ((await wishTasks(db, placeId)) ?? []).filter((t) => !t.done);
   for (const task of open) await linkItems(db, { fromItemId: task.id, toItemId: tripId, relation: "prepares" }, actor);
   return open.length;
+}
+
+// ── Documents ──────────────────────────────────────────────────────────
+
+export const wishDocumentSchema = z.object({ documentId: z.uuid() });
+export type WishDocument = {
+  id: string;
+  title: string;
+  category: Category;
+  categoryLabel: string;
+  expiresOn: string | null;
+  /** La date d'expiration est passée. */
+  expired: boolean;
+};
+
+/** Le lien « Lié à » est symétrique : la base le range dans un ordre fixe, on le lit donc dans les deux sens. */
+const LINKED_DOCUMENTS = `
+  FROM item_links l
+  JOIN documents d ON d.item_id = CASE WHEN l.from_item_id = $1 THEN l.to_item_id ELSE l.from_item_id END
+  JOIN items i ON i.id = d.item_id AND i.archived_at IS NULL
+ WHERE l.relation = 'related' AND (l.from_item_id = $1 OR l.to_item_id = $1) AND d.category <> 'sante'`;
+
+/** Les documents reliés à ce souhait, par titre. `null` : module Documents éteint, rien n'est lu. Jamais un document de santé. */
+export async function wishDocuments(db: Queryable, placeId: string, today = localDate()): Promise<WishDocument[] | null> {
+  if (!(await isModuleEnabled(db, "documents"))) return null;
+  const rows = await db.query<{ id: string; title: string; category: Category; expires_on: string | null }>(
+    `SELECT i.id::text, i.title, d.category, d.expires_on::text ${LINKED_DOCUMENTS} ORDER BY lower(i.title), i.id`,
+    [placeId],
+  );
+  return rows.rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    category: r.category,
+    categoryLabel: CATEGORIES[r.category],
+    expiresOn: r.expires_on,
+    expired: r.expires_on !== null && r.expires_on < today,
+  }));
+}
+
+/** De quoi choisir : les documents pas encore reliés à ce souhait (jamais ceux de santé), les plus récents d'abord, 200 au plus. */
+export async function wishDocumentCandidates(
+  db: Queryable,
+  placeId: string,
+): Promise<{ id: string; title: string; categoryLabel: string }[]> {
+  if (!(await isModuleEnabled(db, "documents"))) return [];
+  const rows = await db.query<{ id: string; title: string; category: Category }>(
+    `SELECT i.id::text, i.title, d.category
+       FROM documents d JOIN items i ON i.id = d.item_id
+      WHERE i.archived_at IS NULL AND d.category <> 'sante'
+        AND NOT EXISTS (SELECT 1 FROM item_links l WHERE l.relation = 'related'
+                         AND ((l.from_item_id = $1 AND l.to_item_id = d.item_id) OR (l.to_item_id = $1 AND l.from_item_id = d.item_id)))
+      ORDER BY i.created_at DESC, i.id LIMIT 200`,
+    [placeId],
+  );
+  return rows.rows.map((r) => ({ id: r.id, title: r.title, categoryLabel: CATEGORIES[r.category] }));
+}
+
+export async function addWishDocument(
+  db: Queryable,
+  placeId: string,
+  input: z.input<typeof wishDocumentSchema>,
+  actor: Actor,
+): Promise<void> {
+  const { documentId } = wishDocumentSchema.parse(input);
+  await withTransaction(db, async (client) => {
+    if (!(await isModuleEnabled(client, "documents"))) throw new AppError("INVALID_INPUT", "Le module Documents est éteint.");
+    await ensureWish(client, placeId);
+    const document = (
+      await client.query<{ category: Category }>(
+        `SELECT d.category FROM documents d JOIN items i ON i.id = d.item_id WHERE d.item_id = $1 AND i.archived_at IS NULL`,
+        [documentId],
+      )
+    ).rows[0];
+    if (!document) throw new AppError("NOT_FOUND", "document introuvable");
+    if (document.category === "sante") throw new AppError("INVALID_INPUT", "Un document de santé ne se relie pas à un souhait de voyage.");
+    const count = (await client.query<{ n: number }>(`SELECT count(*)::int AS n ${LINKED_DOCUMENTS}`, [placeId])).rows[0]!.n;
+    if (count >= MAX_WISH_DOCUMENTS) throw new AppError("INVALID_INPUT", `Pas plus de ${MAX_WISH_DOCUMENTS} documents par souhait.`);
+    const { created } = await linkItems(client, { fromItemId: documentId, toItemId: placeId, relation: "related" }, actor);
+    if (!created) throw new AppError("CONFLICT", "Ce document est déjà relié à ce souhait.");
+  });
+}
+
+/** Retire le lien, jamais le document. */
+export async function removeWishDocument(db: Queryable, placeId: string, documentId: string, actor: Actor): Promise<void> {
+  await withTransaction(db, async (client) => {
+    const link = (
+      await client.query<{ id: string }>(
+        `SELECT id::text FROM item_links
+          WHERE relation = 'related' AND ((from_item_id = $1 AND to_item_id = $2) OR (from_item_id = $2 AND to_item_id = $1))`,
+        [placeId, documentId],
+      )
+    ).rows[0];
+    if (!link) throw new AppError("NOT_FOUND", "document introuvable sur ce souhait");
+    await unlinkItems(client, link.id, actor);
+  });
 }

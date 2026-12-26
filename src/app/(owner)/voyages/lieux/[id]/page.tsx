@@ -4,7 +4,7 @@ import { formatDayYear } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { PlaceActions, PlacePresenceActions } from "@/components/memory/place-forms";
 import { MergeButton, PlaceOpinion, PlaceVisitForm } from "@/components/travel/place-card-forms";
-import { WishExtrasForms, WishForm, WishPlanForm, WishTaskForm } from "@/components/travel/wish-forms";
+import { WishDocumentsForm, WishExtrasForms, WishForm, WishPlanForm, WishTaskForm } from "@/components/travel/wish-forms";
 import { localDate } from "@/lib/time";
 import { countriesByName, countryName } from "@/domains/travel/countries";
 import { PLACE_KIND_LABELS } from "@/domains/travel/format";
@@ -17,7 +17,7 @@ import { immichStatus } from "@/connectors/photos-accounts";
 import { listPlaces } from "@/domains/travel/places";
 import { WISH_STAGE_LABELS, wishHistory } from "@/domains/travel/wish-compare";
 import { companionCandidates } from "@/domains/travel/companions";
-import { wishExtras, wishTasks } from "@/domains/travel/wish-extras";
+import { wishDocumentCandidates, wishDocuments, wishExtras, wishTasks } from "@/domains/travel/wish-extras";
 import { getWish, wishesCalendar } from "@/domains/travel/wishes";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -83,6 +83,9 @@ export default async function PlacePage({
   const carnet = extras.companions ? await companionCandidates(pool) : [];
   // Les tâches qui préparent ce souhait ; null : module Tâches éteint, rien n'est lu ni montré.
   const tasks = wish ? await wishTasks(pool, place.id) : null;
+  // Les documents reliés à ce souhait (jamais ceux de santé) ; null : module Documents éteint.
+  const documents = wish ? await wishDocuments(pool, place.id, today) : null;
+  const documentChoices = documents ? await wishDocumentCandidates(pool, place.id) : [];
   // Un lieu sans visite peut devenir un souhait ; un lieu visité ne garde que le fil de son ancien souhait.
   const wishable = !dated && place.presence !== "confirmed";
   const emptyWish = { priority: null, season: null, year: null, days: null, budgetCents: null, savedCents: null, activities: null };
@@ -291,6 +294,9 @@ export default async function PlacePage({
               <>
                 <WishForm placeId={place.id} wish={wish ?? emptyWish} year={Number(today.slice(0, 4))} removable={Boolean(wish)} />
                 {wish && <WishExtrasForms placeId={place.id} links={extras.links} companions={extras.companions} people={carnet} />}
+                {wish && documents && (documents.length > 0 || documentChoices.length > 0) && (
+                  <WishDocumentsForm placeId={place.id} documents={documents} candidates={documentChoices} />
+                )}
                 {wish && tasks && (
                   <section aria-label="Tâches du souhait" className="stack" style={{ gap: 6 }}>
                     <h3 className="tiny" style={{ margin: 0 }}>
@@ -451,7 +457,8 @@ export default async function PlacePage({
                   <li>
                     Passent sur la fiche gardée : {plural(preview.stops, "étape de voyage", "étapes de voyage")},{" "}
                     {plural(preview.tickets, "billet", "billets")}, {plural(preview.mentions, "mention", "mentions")}
-                    {preview.tasks > 0 ? `, ${plural(preview.tasks, "tâche", "tâches")}` : ""}.
+                    {preview.tasks > 0 ? `, ${plural(preview.tasks, "tâche", "tâches")}` : ""}
+                    {preview.documents > 0 ? `, ${plural(preview.documents, "document relié", "documents reliés")}` : ""}.
                   </li>
                   <li>
                     Visites après la fusion :{" "}
