@@ -26,11 +26,34 @@ describe("les passages", () => {
   it("retrouve l'instant d'une phrase, même à cheval sur deux passages", () => {
     const passages = passagesOf([
       seg("Salut. Tu peux", { start: 0 }),
-      seg("bruit", { start: 3, confidence: -2 }),
-      seg("venir ? Merci.", { start: 6 }),
+      seg(" bruit", { start: 3, confidence: -2 }),
+      seg(" venir ? Merci.", { start: 6 }),
     ]);
     expect(sureText(passages)).toBe("Salut. Tu peux venir ? Merci.");
     expect(["Salut.", "Tu peux venir ?", "Merci.", "Absente."].map((s) => instantOf(passages, s))).toEqual([0, 0, 6, null]);
+  });
+
+  it("un seul mot faible suffit à rendre un passage incertain, pas une virgule", () => {
+    // Valeurs rendues par le vrai modèle, sur une voix de synthèse.
+    const words = (list: [string, number][]) => list.map(([text, probability]) => ({ text, probability }));
+    const [wrong, right] = passagesOf([
+      seg(" On se retrouve samedi à l'auveur.", {
+        confidence: -0.3,
+        words: words([
+          [" l", 0.11],
+          ["au", 0.2],
+          ["ve", 0.23],
+        ]),
+      }),
+      seg(" Prends les clés, merci.", {
+        confidence: -0.09,
+        words: words([
+          [",", 0.2],
+          [" Prends", 0.55],
+        ]),
+      }),
+    ]);
+    expect([wrong!.unsure, right!.unsure]).toEqual([true, false]);
   });
 
   it("recolle un mot coupé entre deux passages, comme le vrai moteur en rend", () => {
@@ -88,13 +111,24 @@ describe("le client du moteur", () => {
           language: "french",
           duration: 4.1,
           text: "Bonjour.",
-          segments: [{ id: 0, text: " Bonjour.", start: 0, end: 1.5, tokens: [1], avg_logprob: -0.3, no_speech_prob: 0.02 }],
+          segments: [
+            {
+              id: 0,
+              text: " Bonjour.",
+              start: 0,
+              end: 1.5,
+              tokens: [1],
+              words: [{ word: " Bonjour", start: 0, end: 1, t_dtw: -1, probability: 0.9 }],
+              avg_logprob: -0.3,
+              no_speech_prob: 0.02,
+            },
+          ],
         }),
       };
     });
     expect(await engine.transcribe(Buffer.from("OggS-fictif"))).toEqual({
       language: "french",
-      segments: [{ text: " Bonjour.", start: 0, confidence: -0.3, silence: 0.02, words: [] }],
+      segments: [{ text: " Bonjour.", start: 0, confidence: -0.3, silence: 0.02, words: [{ text: " Bonjour", probability: 0.9 }] }],
     });
     expect(seen).toContain('name="file"; filename="vocal"');
     expect(seen).toContain("OggS-fictif");

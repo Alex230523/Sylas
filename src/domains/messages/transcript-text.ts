@@ -14,8 +14,19 @@ export type Segment = {
 };
 export type Passage = { text: string; start: number | null; unsure: boolean };
 
-const UNSURE_BELOW = -0.7;
+/**
+ * Seuils réglés sur le vrai modèle (ADR 0066) : quand il se trompe, la moyenne du passage reste bonne et c'est un mot qui
+ * est faible (« l'auveur » pour « onze heures » : 0,11). Sous 0,3, aucun passage juste de la mesure ; pas toutes les erreurs.
+ */
+const UNSURE_BELOW = -0.35;
+const WEAK_WORD = 0.3;
 const SILENCE_ABOVE = 0.6;
+
+const isUnsure = (s: Segment): boolean =>
+  (s.confidence !== null && s.confidence < UNSURE_BELOW) ||
+  (s.silence !== null && s.silence > SILENCE_ABOVE) ||
+  // Une virgule hésitante ne dit rien du sens.
+  (s.words ?? []).some((w) => w.probability < WEAK_WORD && /[\p{L}\p{N}]/u.test(w.text));
 export const MAX_TRANSCRIPT = 64_000;
 
 /** Des génériques de sous-titres appris par le modèle, qu'il écrit sur un silence. Jamais retirés au milieu d'une phrase. */
@@ -32,7 +43,7 @@ export function passagesOf(segments: readonly Segment[]): Passage[] {
       follows = false;
       continue;
     }
-    const unsure = (s.confidence !== null && s.confidence < UNSURE_BELOW) || (s.silence !== null && s.silence > SILENCE_ABOVE);
+    const unsure = isUnsure(s);
     // Un passage coupé au milieu d'un mot (« sam », « edi ») commence sans espace : il finit le précédent.
     const last = out.at(-1);
     if (follows && last && !/^\s/.test(s.text) && /^[\p{Ll}\p{N}'’-]/u.test(text) && /[\p{L}\p{N}'’-]$/u.test(last.text)) {

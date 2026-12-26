@@ -6,7 +6,7 @@ MSG9 et MSG6 ([recette V7](../communication/RECETTE.md)). Décision : [ADR 0066]
 
 - Un vocal demandé avec « Écouter » est aussi **écrit**, sur la machine de SYLAS, gratuitement. Ni le son ni le texte n'en sortent.
 - « Voir les instants » : chaque passage avec son moment ; un clic y lance la lecture.
-- Un passage dont le moteur doute est **souligné**, et n'est jamais pris pour une demande, une décision, une promesse ou une date.
+- Un passage dont le moteur doute est **souligné** (il ne doute pas toujours quand il se trompe : réécouter avant de s'y fier), et n'est jamais pris pour une demande, une décision, une promesse ou une date.
 - « Rattraper », le résumé, les décisions et les engagements lisent les vocaux transcrits et le disent : « d'après un vocal de 0:42, à 0:12 ».
 - Galerie › Vocaux › « Chercher » cherche aussi dans ce qui est dit.
 - Le son s'efface après sept jours, le texte reste. Il part si le message est supprimé.

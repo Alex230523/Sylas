@@ -41,7 +41,7 @@ Il faut : la relève 2.2 sur le Mac (c'est elle qui apporte le son), environ 1,5
 
 ## 3. Mesurer sur cette machine
 
-La CI n'a essayé qu'une voix de synthèse. Pour savoir ce que le moteur vaut sur de vraies voix, avec un vocal enregistré sur le Mac :
+La CI n'a essayé qu'une voix de synthèse. Elle y mettait environ une minute pour un vocal de 17 secondes. Pour savoir ce que le moteur vaut sur de vraies voix, avec un vocal enregistré sur le Mac :
 
 ```sh
 cd deploy
@@ -57,7 +57,7 @@ La commande affiche le temps et le texte dans le Terminal, sans rien enregistrer
 | Modèle                         | Téléchargement | Pour                                        |
 | ------------------------------ | -------------- | ------------------------------------------- |
 | `large-v3-turbo-q5_0` (défaut) | 547 Mio        | Le plus juste                               |
-| `medium-q5_0`                  | 514 Mio        | Un repli, si le premier pose problème       |
+| `medium-q5_0`                  | 514 Mio        | Plus rapide d'un tiers, un peu moins juste  |
 | `small-q5_1`                   | 181 Mio        | Une petite machine ; se trompe plus souvent |
 
 Les vocaux déjà transcrits gardent leur texte. L'ancien modèle reste dans `data/transcription` et peut être supprimé.

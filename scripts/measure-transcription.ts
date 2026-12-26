@@ -18,10 +18,3 @@ console.log(`Temps : ${((Date.now() - start) / 1000).toFixed(1)} s`);
 console.log(`Langue : ${language ?? "inconnue"}`);
 console.log(`Passages : ${passages.length}, dont ${passages.filter((p) => p.unsure).length} incertain(s)`);
 console.log(passages.map((p) => (p.unsure ? `[incertain] ${p.text}` : p.text)).join("\n"));
-for (const s of segments)
-  console.log(
-    "MOTS",
-    s.confidence?.toFixed(2),
-    s.silence?.toFixed(2),
-    JSON.stringify(s.words?.filter((w) => w.probability < 0.6).map((w) => [w.text, Number(w.probability.toFixed(2))])),
-  );
