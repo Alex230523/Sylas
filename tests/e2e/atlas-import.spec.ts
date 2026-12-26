@@ -673,6 +673,55 @@ test("souhait : un lien et un compagnon gardés sur la fiche, le compagnon suit 
   }
 });
 
+test("souhaits : la colonne Agenda dit si la durée voulue tient dans la période visée", async () => {
+  const errors: string[] = [];
+  const onError = (error: Error) => errors.push(error.message);
+  page.on("pageerror", onError);
+  // Une année loin devant : aucun autre parcours n'y pose de voyage.
+  const year = new Date().getFullYear() + 4;
+  let tripId: string | null = null;
+  try {
+    await page.goto("/voyages/souhaits");
+    const form = page.getByRole("form", { name: "Ajouter un souhait" });
+    await form.getByLabel("Lieu").fill("Madère Fictive");
+    await form.getByLabel("Saison").selectOption("summer");
+    await form.getByLabel("Année visée").fill(String(year));
+    await form.getByLabel("Durée (jours)").fill("10");
+    await form.getByRole("button", { name: "Ajouter le souhait" }).click();
+    const table = page.locator("#comparer table");
+    const row = table.getByRole("row", { name: /Madère Fictive/ });
+    await expect(table.getByRole("columnheader", { name: "Agenda" })).toBeVisible();
+    // Rien de pris : les 92 jours de l'été sont libres.
+    await expect(row).toContainText("tient · 92 j libres d'affilée");
+    await expect(page.locator("#comparer")).toContainText("Agenda (estimation)");
+    await expectNoA11yViolations(page);
+
+    // Un autre voyage prend presque tout l'été : il ne reste que six jours d'affilée.
+    tripId = await createTrip(pool, { title: "Grand tour fictif", startsOn: `${year}-06-01`, endsOn: `${year}-08-25` }, "owner");
+    await page.reload();
+    await expect(row).toContainText("ne tient pas · 6 j libres d'affilée");
+    await expect(row).toContainText(`26 août au 31 août ${year}`);
+
+    // La fiche du lieu le dit en toutes lettres.
+    await row.getByRole("link", { name: "Madère Fictive" }).click();
+    const sentence = page.locator("[data-wish-calendar]");
+    await expect(sentence).toContainText("86 jours déjà pris (86 par d'autres voyages, 0 par l'agenda)");
+    await expect(sentence).toContainText("Plus longue suite libre : 6 jours");
+    await expect(sentence).toContainText("Les 10 jours voulus n'y tiennent pas.");
+    await expectNoA11yViolations(page);
+    expect(errors).toEqual([]);
+  } finally {
+    page.off("pageerror", onError);
+    if (tripId) await removeTrip(pool, tripId, "owner");
+    const place = (
+      await pool.query<{ id: string }>(
+        `SELECT id::text FROM items WHERE title = 'Madère Fictive' AND kind = 'place' AND archived_at IS NULL`,
+      )
+    ).rows[0];
+    if (place) await removePlace(pool, place.id, "owner");
+  }
+});
+
 test("fiche d'un lieu : favori, note, visite à la main, puis fusion de deux fiches après aperçu", async () => {
   const errors: string[] = [];
   const onError = (error: Error) => errors.push(error.message);

@@ -18,7 +18,7 @@ import { listPlaces } from "@/domains/travel/places";
 import { WISH_STAGE_LABELS, wishHistory } from "@/domains/travel/wish-compare";
 import { companionCandidates } from "@/domains/travel/companions";
 import { wishExtras } from "@/domains/travel/wish-extras";
-import { getWish } from "@/domains/travel/wishes";
+import { getWish, wishesCalendar } from "@/domains/travel/wishes";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -75,6 +75,9 @@ export default async function PlacePage({
             ? "À confirmer"
             : "Sans visite";
   const wish = await getWish(pool, place.id, today);
+  // Le souhait encore ouvert, comparé à l'agenda (autres voyages, longs événements) : des dates seulement.
+  const fit = wish?.stage === "wish" ? await wishesCalendar(pool, [wish], today) : null;
+  const wishFit = fit?.byPlace[place.id];
   // Liens et compagnons du souhait ; le carnet n'est lu que si le module Contacts est allumé (`companions` non nul).
   const extras = wish ? await wishExtras(pool, place.id) : { links: [], companions: null };
   const carnet = extras.companions ? await companionCandidates(pool) : [];
@@ -255,6 +258,31 @@ export default async function PlacePage({
                   </>
                 )}{" "}
                 · <Link href="/voyages/souhaits">Tous les souhaits</Link>
+              </p>
+            )}
+            {wishFit?.state === "past" && (
+              <p className="tiny soft" style={{ margin: 0 }}>
+                Agenda : la période visée est passée (jusqu&apos;au {formatDayYear(wishFit.window.to)}).
+              </p>
+            )}
+            {wishFit?.state === "open" && (
+              <p className="tiny" style={{ margin: 0 }} data-wish-calendar>
+                Agenda (estimation) : du {formatDayYear(wishFit.window.from)} au {formatDayYear(wishFit.window.to)},{" "}
+                {wishFit.takenDays === 0
+                  ? "aucun jour pris"
+                  : `${wishFit.takenDays} jour${wishFit.takenDays > 1 ? "s" : ""} déjà pris (${wishFit.tripDays} par d'autres voyages${
+                      wishFit.eventDays === null ? "" : `, ${wishFit.eventDays} par l'agenda`
+                    })`}
+                .{" "}
+                {wishFit.free
+                  ? `Plus longue suite libre : ${wishFit.free.days} jour${wishFit.free.days > 1 ? "s" : ""}, du ${formatDayYear(wishFit.free.from)} au ${formatDayYear(wishFit.free.to)}.`
+                  : "Aucun jour libre."}
+                {wishFit.fits !== null && wish?.days
+                  ? wish.days > 1
+                    ? ` Les ${wish.days} jours voulus ${wishFit.fits ? "y tiennent" : "n'y tiennent pas"}.`
+                    : ` Le jour voulu ${wishFit.fits ? "y tient" : "n'y tient pas"}.`
+                  : ""}
+                {fit && !fit.agendaRead ? " Module Agenda éteint : seuls les voyages sont comptés." : ""}
               </p>
             )}
             {wishable ? (

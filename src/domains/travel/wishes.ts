@@ -3,10 +3,12 @@ import { AppError } from "../../lib/errors";
 import { withTransaction, type Queryable } from "../../lib/db";
 import type { Actor } from "../../lib/audit/audit";
 import { emitEvent } from "../../lib/events/events";
-import { isLocalDate, localDate } from "../../lib/time";
+import { isModuleEnabled } from "../../lib/modules/settings";
+import { isLocalDate, localDate, TIME_ZONE } from "../../lib/time";
 import { countryName } from "./countries";
 import { countryCodeSchema, createPlace } from "./places";
 import { addStop, createTrip } from "./trips";
+import { compareWithCalendar, wishWindow, type DayRange, type WishCalendar } from "./wish-calendar";
 import { WISH_SEASONS, type WishPriority, type WishRow, type WishSeason, type WishStage } from "./wish-compare";
 
 /**
@@ -294,4 +296,55 @@ export async function getWish(db: Queryable, placeId: string, today = localDate(
   if (!row) return null;
   const wish = toWish(row, today);
   return isWish(row, wish) ? wish : null;
+}
+
+/**
+ * Chaque souhait encore ouvert comparé à l'agenda (`wish-calendar.ts`). Ce qui « prend » un jour : un autre voyage
+ * daté, et un événement de l'agenda de plus d'une journée, non annulé — lu seulement si le module Agenda est allumé.
+ * On ne lit que des dates : aucun titre, aucun lieu d'événement ne sort d'ici.
+ */
+export async function wishesCalendar(
+  db: Queryable,
+  wishes: readonly WishRow[],
+  today = localDate(),
+): Promise<{ byPlace: Record<string, WishCalendar>; agendaRead: boolean }> {
+  const open = wishes.filter((w) => w.stage === "wish");
+  const windows = open.flatMap((w) => {
+    const window = wishWindow(w);
+    return window && window.to >= today ? [window] : [];
+  });
+  const agendaRead = await isModuleEnabled(db, "agenda");
+  let trips: DayRange[] = [];
+  let events: DayRange[] | null = agendaRead ? [] : null;
+  if (windows.length) {
+    const from = windows.map((w) => w.from).sort()[0]!;
+    const to = windows
+      .map((w) => w.to)
+      .sort()
+      .at(-1)!;
+    trips = (
+      await db.query<DayRange>(
+        `SELECT t.starts_on::text AS "from", coalesce(t.ends_on, t.starts_on)::text AS "to"
+           FROM trips t JOIN items i ON i.id = t.item_id
+          WHERE i.archived_at IS NULL AND t.starts_on IS NOT NULL AND t.starts_on <= $2::date AND coalesce(t.ends_on, t.starts_on) >= $1::date`,
+        [from, to],
+      )
+    ).rows;
+    if (agendaRead)
+      events = (
+        await db.query<DayRange>(
+          `SELECT (o.starts_at AT TIME ZONE $3)::date::text AS "from", ((o.ends_at - interval '1 second') AT TIME ZONE $3)::date::text AS "to"
+             FROM calendar_occurrences o
+             JOIN calendar_events e ON e.item_id = o.event_item_id
+             JOIN items i ON i.id = e.item_id
+             JOIN calendars cal ON cal.id = e.calendar_id
+            WHERE o.ends_at - o.starts_at > interval '24 hours'
+              AND o.starts_at < ($2::date + 1)::timestamp AT TIME ZONE $3 AND o.ends_at > $1::date::timestamp AT TIME ZONE $3
+              AND i.archived_at IS NULL AND cal.sync_enabled AND cal.removed_at IS NULL
+              AND e.sync_state <> 'pending_delete' AND e.status <> 'cancelled'`,
+          [from, to, TIME_ZONE],
+        )
+      ).rows;
+  }
+  return { byPlace: Object.fromEntries(open.map((w) => [w.placeId, compareWithCalendar(w, today, { trips, events })])), agendaRead };
 }
