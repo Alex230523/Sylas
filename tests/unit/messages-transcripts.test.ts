@@ -2,7 +2,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { createWhisperTranscriber } from "@/connectors/transcription/whisper";
-import { passagesOf, sureText, type Segment } from "@/domains/messages/transcript-text";
+import { instantOf, passagesOf, sureText, type Segment } from "@/domains/messages/transcript-text";
 import { transcriptionService } from "@/lib/env";
 
 /** Communication V7, étape 17B : ce qu'on garde d'une transcription, et le client du moteur local contre un faux serveur. */
@@ -21,6 +21,16 @@ describe("les passages", () => {
       { text: "Prends les clés.", start: null, unsure: true },
     ]);
     expect(sureText(passages)).toBe("On se voit à la gare.");
+  });
+
+  it("retrouve l'instant d'une phrase, même à cheval sur deux passages", () => {
+    const passages = passagesOf([
+      seg("Salut. Tu peux", { start: 0 }),
+      seg("bruit", { start: 3, confidence: -2 }),
+      seg("venir ? Merci.", { start: 6 }),
+    ]);
+    expect(sureText(passages)).toBe("Salut. Tu peux venir ? Merci.");
+    expect(["Salut.", "Tu peux venir ?", "Merci.", "Absente."].map((s) => instantOf(passages, s))).toEqual([0, 0, 6, null]);
   });
 
   it("retire ce que le modèle invente sur un silence, jamais une vraie phrase", () => {

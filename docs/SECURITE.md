@@ -169,6 +169,12 @@ Quatre règles du plan directeur : **rien n'est exposé, tout est chiffré, chaq
   - 20 Mo au plus, bornés pendant la lecture des deux côtés ; le contenu est chiffré (`encryptBytes`, contexte `message-media:<id>`), effacé après sept jours, avec le message s'il est supprimé, et une demande sans réponse après deux jours. Une sauvegarde faite entre-temps le contient, chiffré ;
   - le type est lu sur les octets : seuls une image, un son ou une vidéo connus s'affichent (avec `nosniff` et une politique `sandbox`) ; le reste, SVG, HTML et PDF compris, se télécharge ;
   - aucune IA ni aucun jeton ne peut demander un fichier ; les événements ne portent qu'un état et un nombre.
+- **Transcription des vocaux, étape 17B (26/12/2026, [ADR 0066](decisions/0066-transcription-locale-des-vocaux.md))** :
+  - le conteneur qui écoute n'a pas Internet (réseau Docker « internal »), aucun port publié, aucun droit, un disque en lecture seule ; les sons passent par la mémoire. Celui qui télécharge le modèle a Internet et ne voit jamais un vocal ; l'empreinte du modèle est vérifiée à chaque démarrage ;
+  - `SYLAS_TRANSCRIPTION_URL` refuse toute adresse hors de la machine : un réglage ne peut pas envoyer un vocal à un service distant ;
+  - seuls les vocaux demandés par Alex sont écoutés, jamais ceux d'une conversation privée ou exclue ; rien n'est écrit si elle le devient pendant l'écoute ;
+  - le texte est chiffré (`encryptField`, contexte `message_transcripts/<message>/<place>`), gardé quand le son s'efface, supprimé avec le message ; ni les événements, ni les journaux ne le portent (la sortie du moteur est coupée) ;
+  - une transcription est un contenu externe comme un message : lue par des règles, jamais par une IA. Un passage incertain ne fonde ni demande, ni décision, ni échéance.
 - **Annuaire et exports (Communication V7, étape 04)** :
   - un export du carnet (CSV, Excel, vCard, PDF) demande une connexion de moins de 30 minutes, se prévisualise avant d'être produit, n'est envoyé à personne et ne contient jamais les notes privées, idées de cadeaux, champs libres ni coordonnées bancaires ; une cellule qui commencerait par `=`, `+`, `-` ou `@` est neutralisée ; le journal d'audit note le format, la portée et le nombre de fiches, jamais un nom ;
   - l'état de l'annuaire passe dans l'adresse (critères et identifiants internes seulement, jamais un nom ni une adresse) ; le mail collectif se prépare en copie cachée et s'ouvre dans l'application de mail : SYLAS n'envoie rien ;

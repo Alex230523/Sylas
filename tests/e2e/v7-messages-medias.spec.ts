@@ -226,7 +226,7 @@ test("le vocal demandé devient un texte, avec ses passages incertains et ses in
         JSON.stringify({
           language: "french",
           segments: [
-            { text: " On se retrouve devant la gare fictive.", start: 0, avg_logprob: -0.2, no_speech_prob: 0.01 },
+            { text: " Tu peux m'attendre devant la gare fictive ?", start: 0, avg_logprob: -0.2, no_speech_prob: 0.01 },
             { text: " Vers onze heures, je crois.", start: 12.4, avg_logprob: -0.9, no_speech_prob: 0.01 },
           ],
         }),
@@ -246,7 +246,7 @@ test("le vocal demandé devient un texte, avec ses passages incertains et ses in
   expect(heard).toBeGreaterThan(160_044);
 
   const text = log().getByRole("group", { name: /^Transcription du vocal de Lou Fictive/ });
-  await expect(text).toContainText("On se retrouve devant la gare fictive.", { timeout: 15_000 });
+  await expect(text).toContainText("Tu peux m'attendre devant la gare fictive ?", { timeout: 15_000 });
   await expect(text).toContainText("Vers onze heures, je crois. (passage incertain)");
   await expect(text).toContainText("elle peut se tromper");
   await text.getByRole("button", { name: /^Voir les instants/ }).click();
@@ -262,12 +262,24 @@ test("le vocal demandé devient un texte, avec ses passages incertains et ses in
   await capture("transcription");
   await expectNoA11yViolations(page);
 
+  // « Rattraper » lit le vocal comme un message, et dit d'où cela vient.
+  await page.getByRole("button", { name: /^Rattraper/ }).click();
+  const report = page.getByRole("dialog", { name: "Rattraper la conversation" });
+  await report.getByLabel("Période").selectOption({ label: "Cette semaine" });
+  const demand = report.getByRole("listitem").filter({ hasText: "Tu peux m'attendre devant la gare fictive ?" });
+  await expect(demand).toContainText("d'après un vocal de 0:20, à 0:00");
+  await expect(report).toContainText("La transcription d'un vocal peut se tromper");
+  await demand.scrollIntoViewIfNeeded();
+  await capture("rattraper-vocal");
+  await expectNoA11yViolations(page);
+  await page.keyboard.press("Escape");
+
   // Le son s'efface après sept jours ; le texte reste, dans la conversation et dans la galerie, qui sait y chercher.
   await pool.query("UPDATE message_media_files SET received_at = now() - interval '8 days' WHERE mime = 'audio/wav'");
   const kept = await pool.query("SELECT * FROM message_media_files WHERE mime = 'audio/wav'");
   await purgeMedia(pool);
   await page.goto(`/messages?fil=${threadId}`);
-  await expect(text).toContainText("On se retrouve devant la gare fictive.");
+  await expect(text).toContainText("Tu peux m'attendre devant la gare fictive ?");
   await expect(log().getByRole("button", { name: /^Écouter : Vocal · 0:20/ })).toBeVisible();
   await page.getByRole("button", { name: "Galerie" }).click();
   const box = page.getByRole("dialog", { name: "Galerie" });

@@ -5,7 +5,7 @@ import { withTransaction, type Queryable } from "../../lib/db";
 import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
 import type { EntryMedia } from "./threads";
-import { passagesOf, type Passage, type Segment } from "./transcript-text";
+import { passagesOf, sureText, type Passage, type Segment } from "./transcript-text";
 
 /**
  * Le texte des vocaux (Communication V7, MSG9, étape 17B, ADR 0066). Un vocal qu'Alex a demandé et qui est arrivé est
@@ -257,4 +257,23 @@ export async function transcriptOverview(db: Queryable): Promise<TranscriptOverv
                   AND (x.entry_id IS NULL OR x.status = 'running')) AS waiting`,
     )
   ).rows[0]!;
+}
+
+export type HeardVoice = { text: string; passages: Passage[] };
+
+/** Ce que les vocaux de ces messages disent, passages sûrs seulement ; `text` vide : transcrit, mais rien de sûr. */
+export async function heardVoices(db: Queryable, keys: Keyring, entryIds: readonly string[]): Promise<Map<string, HeardVoice>> {
+  if (!entryIds.length) return new Map();
+  const rows = await db.query<{ entry_id: string; media_index: number; content: string }>(
+    `SELECT entry_id, media_index, content_encrypted AS content FROM message_transcripts
+      WHERE entry_id = ANY($1) AND status = 'ready' ORDER BY entry_id, media_index DESC`,
+    [entryIds],
+  );
+  // Un message n'a presque jamais deux sons ; le premier l'emporte.
+  return new Map(
+    rows.rows.map((r) => {
+      const passages = JSON.parse(decryptField(keys, r.content, contextOf(r.entry_id, r.media_index))) as Passage[];
+      return [r.entry_id, { text: sureText(passages), passages }];
+    }),
+  );
 }

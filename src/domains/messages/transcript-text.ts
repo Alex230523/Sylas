@@ -45,3 +45,17 @@ export const sureText = (passages: readonly Passage[]): string =>
     .filter((p) => !p.unsure)
     .map((p) => p.text)
     .join(" ");
+
+/** L'instant du vocal où commence une phrase tirée de `sureText` ; null si le moteur ne l'a pas donné. */
+export function instantOf(passages: readonly Passage[], sentence: string): number | null {
+  const text = sureText(passages);
+  const at = text.indexOf(sentence);
+  if (at < 0) return null;
+  let end = 0;
+  for (const p of passages) {
+    if (p.unsure) continue;
+    end += p.text.length + 1;
+    if (at < end) return p.start;
+  }
+  return null;
+}

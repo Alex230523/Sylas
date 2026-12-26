@@ -25,6 +25,18 @@ const FAILED: Record<NonNullable<VoiceState["error"]>, string> = {
   delai: "l'écoute a pris trop de temps.",
 };
 
+/** Le début du texte, coupé entre deux mots. */
+function excerptOf(passages: VoiceState["passages"]) {
+  const out: VoiceState["passages"] = [];
+  let left = EXCERPT;
+  for (const p of passages) {
+    if (left <= 0) break;
+    out.push(p.text.length > left ? { ...p, text: `${p.text.slice(0, left).replace(/\s+\S*$/, "")}…` } : p);
+    left -= p.text.length;
+  }
+  return out;
+}
+
 export function VoiceText({
   voice,
   entryId,
@@ -84,13 +96,7 @@ export function VoiceText({
   }
   const unsure = voice.passages.some((p) => p.unsure);
   const long = voice.passages.reduce((n, p) => n + p.text.length, 0) > EXCERPT;
-  let left = EXCERPT;
-  const excerpt = voice.passages.flatMap((p) => {
-    if (left <= 0) return [];
-    const text = p.text.length > left ? `${p.text.slice(0, left).replace(/\s+\S*$/, "")}…` : p.text;
-    left -= p.text.length;
-    return [{ ...p, text }];
-  });
+  const excerpt = excerptOf(voice.passages);
   return (
     <div className={styles.transcript} role="group" aria-label={`Transcription du vocal ${about}`}>
       {open ? (

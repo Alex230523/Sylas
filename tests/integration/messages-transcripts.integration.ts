@@ -2,6 +2,9 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { runAction } from "@/actions/run";
 import { generateKey, parseKeyring } from "@/lib/crypto/field-encryption";
 import { receiveThreads } from "@/domains/messages/bridge";
+import { threadDecisions } from "@/domains/engagements/decisions";
+import { catchUp } from "@/domains/messages/catch-up";
+import { buildRecap } from "@/domains/messages/recap";
 import { purgeMedia, threadGallery } from "@/domains/messages/medias";
 import { relayBatchInput } from "@/domains/messages/threads";
 import { transcribePending, transcriptOverview, TranscriptionError, voiceStates, type Transcriber } from "@/domains/messages/transcripts";
@@ -183,6 +186,52 @@ it("une conversation privée n'est pas écoutée, même si elle le devient penda
   });
   expect((await db.pool.query(`SELECT 1 FROM message_transcripts WHERE entry_id = $1`, [await entry(6)])).rowCount).toBe(0);
   await setPrivate(false);
+});
+
+it("« Rattraper », le résumé et les décisions lisent un vocal, jamais ses passages incertains", async () => {
+  await receive(8);
+  await receive(9);
+  await receive(10);
+  await bring(8);
+  await bring(9);
+  const now = new Date("2026-01-02T09:30:00Z");
+  const thread = (await db.pool.query<{ id: string }>(`SELECT id FROM message_threads`)).rows[0]!.id;
+  const after = String(1007).padStart(40, "0");
+  const read = () => catchUp(db.pool, keys, thread, { since: "lecture", after }, now);
+  expect(await read()).toMatchObject({ voices: 3, unsureVoices: 0, spoken: {} });
+  await run({
+    model: "essai",
+    async transcribe(bytes) {
+      const sure = bytes.toString().endsWith("8");
+      return {
+        language: "french",
+        segments: [
+          { text: "Salut, c'est moi.", start: 0, confidence: sure ? -0.1 : -2, silence: 0 },
+          { text: "Tu peux apporter les gourdes ?", start: 4.2, confidence: sure ? -0.1 : -2, silence: 0 },
+          { text: "C'est décidé : on part en train.", start: 9, confidence: sure ? -0.1 : -2, silence: 0 },
+        ],
+      };
+    },
+  });
+  const report = await read();
+  const id = await entry(8);
+  expect(report).toMatchObject({ voices: 1, unsureVoices: 1 });
+  expect(report.points.demands.map((d) => d.text)).toEqual(["Tu peux apporter les gourdes ?"]);
+  expect(report.points.decisions.map((d) => d.entryId)).toEqual([id]);
+  expect(report.spoken[`${id}/Tu peux apporter les gourdes ?`]).toEqual({ duration: 12, at: 4 });
+  expect((await threadDecisions(db.pool, keys, thread, now)).decisions.map((d) => [d.entryId, d.text])).toEqual([
+    [id, "C'est décidé : on part en train."],
+  ]);
+  // Pour le résumé, une nouveauté est arrivée peu après son envoi.
+  await db.pool.query(`UPDATE message_entries SET received_at = sent_at + interval '1 minute'`);
+  const card = (await buildRecap(db.pool, keys, { period: "24h", now })).cards[0]!;
+  const by = async (minute: number) => {
+    const target = await entry(minute);
+    return card.excerpts.find((x) => x.entryId === target)!;
+  };
+  expect(await by(8)).toMatchObject({ voice: "lu", text: expect.stringContaining("gourdes") });
+  expect(await by(9)).toMatchObject({ voice: "non-lu", text: "" });
+  expect(await by(10)).toMatchObject({ voice: "non-lu", text: "" });
 });
 
 it("le texte reste quand le son est effacé, se retrouve dans la galerie, et part avec le message", async () => {
