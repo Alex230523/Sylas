@@ -30,6 +30,8 @@ export const relayReportInput = z.strictObject({
           added: z.number().int().min(0).max(10000),
           // MSG9 : l'agent ne le déclare que pour un compte où il a lui-même testé l'envoi. Absent : pas d'envoi.
           send: z.boolean().optional(),
+          // 18B : cet agent sait aussi envoyer une photo ou un fichier (2.3). Absent : texte seul.
+          files: z.boolean().optional(),
         }),
       )
       .max(10),

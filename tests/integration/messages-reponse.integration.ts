@@ -206,7 +206,10 @@ describe("Envoi (MSG9)", () => {
     await claimPendingSends(db.pool, keyring);
     await recordSendResults(db.pool, keyring, { results: [{ id: lost.send.id, outcome: "uncertain" }] }, owner);
     await expect(retryMessageSend(db.pool, keyring, { id: lost.send.id }, owner)).rejects.toMatchObject({ code: "CONFLICT" });
-    // Rien dans l'historique : échec, le nouvel essai devient possible.
+    // La relève n'est pas repassée depuis : son historique ne prouve rien encore.
+    await expect(verifyMessageSend(db.pool, keyring, { id: lost.send.id }, owner)).rejects.toMatchObject({ code: "CONFLICT" });
+    await reportRelay(db.pool, tokenId, report(true), owner);
+    // Relu, et rien dans l'historique : échec, le nouvel essai devient possible.
     expect(await verifyMessageSend(db.pool, keyring, { id: lost.send.id }, owner)).toMatchObject({ status: "failed" });
     expect(await retryMessageSend(db.pool, keyring, { id: lost.send.id }, owner)).toMatchObject({ status: "pending" });
     await claimPendingSends(db.pool, keyring);

@@ -60,6 +60,7 @@ export function MessageInbox({
   gestures,
   alerts,
   replyFirst = false,
+  translator = false,
 }: {
   items: Conversation[];
   contacts: Option[];
@@ -82,6 +83,8 @@ export function MessageInbox({
   alerts: Record<string, AlertChoice>;
   /** Ouvert par « Répondre » d'une notification : le curseur va dans l'éditeur, rien n'est transmis. */
   replyFirst?: boolean;
+  /** Le traducteur local est installé (17D). */
+  translator?: boolean;
 }) {
   const offered = offeredFilters(items, { contacts, contexts, categories: categoryOptions.flatMap((s) => s.categories) }, contact);
   const [filters, setFilters] = useListFilters(offered, contact);
@@ -411,6 +414,7 @@ export function MessageInbox({
                   otherProjects={active.otherProjects ?? []}
                   projects={projects}
                   archived={Boolean(active.archived)}
+                  translate={translator ? (active.translate ? "fil" : "sur-demande") : "absent"}
                   privateMode={Boolean(active.privateMode)}
                   alert={alerts[active.threadId] ?? "default"}
                   gestures={gestures}
@@ -431,6 +435,15 @@ export function MessageInbox({
                     · {stamp.format(active.received)}
                   </span>
                   <p>{active.excerpt || "Ouvre la conversation pour consulter ce contenu."}</p>
+                  {active.inChannel && (
+                    // Une vraie navigation : la conversation s'ouvre à ce message, même si une autre était affichée.
+                    <a
+                      className="btn"
+                      href={`/messages?fil=${active.inChannel.threadId}${active.inChannel.entryId ? `#bulle-${active.inChannel.entryId}` : ""}`}
+                    >
+                      Voir dans {active.place}
+                    </a>
+                  )}
                 </div>
               )}
               {/* MSG9 : la réponse se rédige juste sous le fil, avant les liens et les actions de la conversation. */}
@@ -442,6 +455,7 @@ export function MessageInbox({
                 link={active.link}
                 precise={active.channel === "Slack"}
                 autoFocus={replyFocus === active.key}
+                translator={translator}
                 handle={composer}
               />
               <MessageLinks key={active.key + "/" + active.revision} item={active} contacts={contacts} contexts={contexts} />
