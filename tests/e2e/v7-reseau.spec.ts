@@ -40,6 +40,7 @@ test.beforeAll(async ({ browser }) => {
 
 test.afterAll(async () => {
   await pool?.query(`DELETE FROM crm_network_groups WHERE group_key = 'couple'`).catch(() => {});
+  await pool?.query(`DELETE FROM crm_lists WHERE name LIKE '%e2e16'`).catch(() => {});
   await pool?.query(`DELETE FROM items WHERE id = ANY($1)`, [Object.values(ids)]).catch(() => {});
   await pool?.end();
   await page?.context().close();
@@ -221,6 +222,81 @@ test("une question concrète : « oui » fixe la couronne, s'annule, et ne revie
   await expect(question).toHaveCount(0);
 });
 
+test("tes groupes : créer, remplir, zone et filtre, groupe principal, renommer, retirer de la carte, supprimer", async () => {
+  await page.goto("/contacts/reseau");
+  const panel = page.getByRole("region", { name: /^Tes groupes/ });
+  const create = panel.getByRole("form", { name: "Nouveau groupe" });
+  await create.getByRole("textbox").fill("Amis proches");
+  await create.getByRole("button", { name: "Créer le groupe" }).click();
+  await expect(panel.getByRole("alert")).toContainText("existe déjà");
+  await create.getByRole("textbox").fill("Camp e2e16");
+  await create.getByRole("button", { name: "Créer le groupe" }).click();
+  const add = panel.getByRole("form", { name: "Ajouter à Camp e2e16" });
+  for (const name of ["Jade", "Noé"]) {
+    await add.getByRole("textbox").fill(`${name} Réseau`);
+    await add.getByRole("button", { name: `Choisir ${name} Réseau e2e09` }).click();
+    await add.getByRole("button", { name: "Ajouter", exact: true }).click();
+    await expect(panel.getByRole("list", { name: "Membres de Camp e2e16" })).toContainText(`${name} Réseau e2e09`);
+  }
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await panel.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/v7-reseau-groupes.png` });
+
+  // Jade est une amie proche : elle garde sa zone, jusqu'à ce que son groupe principal soit choisi.
+  await carte()
+    .getByRole("button", { name: /^Jade Réseau e2e09/ })
+    .click();
+  const card = page.getByRole("region", { name: "Fiche compacte : Jade Réseau e2e09" });
+  await expect(card).toContainText("Groupes : Amis proches, Camp e2e16");
+  await card.getByText("Ses groupes").click();
+  await card.getByLabel("Groupe principal").selectOption({ label: "Camp e2e16" });
+  await expect(card).toContainText("Groupes : Camp e2e16, Amis proches");
+  await expect(page.getByRole("status").filter({ hasText: "placée avec « Camp e2e16 »" })).toBeVisible();
+  await expect(carte()).toContainText("Camp e2e16");
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) {
+    await carte().scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/v7-reseau-groupe-carte.png` });
+  }
+  // Sortir du groupe depuis la bulle, puis annuler.
+  const members = async () =>
+    (await pool.query(`SELECT count(*)::int AS n FROM crm_list_members m JOIN crm_lists l ON l.id = m.list_id WHERE l.name = 'Camp e2e16'`))
+      .rows[0].n;
+  await card.getByLabel("Camp e2e16", { exact: true }).click();
+  await expect.poll(members).toBe(1);
+  await page.getByRole("status").getByRole("button", { name: "Annuler" }).first().click();
+  await expect.poll(members).toBe(2);
+  await page.keyboard.press("Escape");
+  await page.getByLabel("Cercle ou groupe").selectOption({ label: "Camp e2e16" });
+
+  // Téléphone, thème sombre.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await panel.scrollIntoViewIfNeeded();
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await panel.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/v7-reseau-groupes-telephone.png` });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  const rename = panel.getByRole("form", { name: "Renommer Camp e2e16" });
+  await rename.getByRole("textbox").fill("Anciens e2e16");
+  await rename.getByRole("button", { name: "Renommer" }).click();
+  await panel.getByRole("button", { name: "Retirer de la carte" }).click();
+  await expect(page.getByLabel("Cercle ou groupe").getByRole("option", { name: "Anciens e2e16" })).toHaveCount(0);
+  // Le filtre du groupe retiré ne laisse pas la carte grisée.
+  await expect(page.getByLabel("Cercle ou groupe")).toHaveValue("");
+  const existing = panel.getByRole("form", { name: "Montrer une liste de l'annuaire" });
+  await existing.getByRole("combobox").selectOption({ label: "Anciens e2e16 (2 personnes)" });
+  await existing.getByRole("button", { name: "Montrer sur la carte" }).click();
+  await expect(panel.getByRole("list", { name: "Tes groupes" })).toContainText("Anciens e2e16");
+  await panel.getByRole("button", { name: "Supprimer", exact: true }).click();
+  await panel.getByRole("button", { name: "Oui, supprimer" }).click();
+  await expect(panel.getByRole("status")).toContainText("Aucune fiche n'a changé.");
+  expect((await pool.query(`SELECT 1 FROM crm_lists WHERE name LIKE '%e2e16'`)).rowCount).toBe(0);
+  await expect(carte().getByRole("button", { name: /^Jade Réseau e2e09/ })).toBeVisible();
+});
+
 test("vue Relationnelle : centrée sur la fiche, toi identifiable, degré suivant sur demande", async () => {
   await page.goto(`/contacts/${ids.iris}?fiche=relationnelle`);
   const panel = page.getByRole("region", { name: /Carte des relations/ });
@@ -230,6 +306,8 @@ test("vue Relationnelle : centrée sur la fiche, toi identifiable, degré suivan
   await expect(map.getByRole("img", { name: /Pour toi : Partenaire/ })).toHaveCount(1);
   await map.getByRole("button", { name: /^Jade Réseau e2e09/ }).click();
   const card = page.getByRole("region", { name: "Fiche compacte : Jade Réseau e2e09" });
+  // Le nom du cercle, jamais sa clé.
+  await expect(card).toContainText("Groupes : Amis proches");
   await card.getByRole("button", { name: "Montrer ses relations" }).click();
   await expect(page.getByRole("status").filter({ hasText: "1 relation de Jade Réseau e2e09 ajoutée" })).toBeVisible();
   await expect(map.getByRole("button", { name: /^Noé Réseau e2e09/ })).toBeVisible();

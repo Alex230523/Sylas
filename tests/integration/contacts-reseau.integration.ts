@@ -11,8 +11,10 @@ import {
   personNetwork,
   refreshSuggestions,
   setGroupImportance,
+  setMainGroup,
   setProximity,
 } from "@/domains/crm/network";
+import { changeListMembers, createContactList, deleteContactList, listContactLists, updateContactList } from "@/domains/crm/directory";
 import { createPerson } from "@/domains/crm/people";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 
@@ -185,6 +187,95 @@ describe("Organiser et questions (16C)", () => {
     const events = (await listEvents(db.pool, { type: "crm.network_changed" })).map((e) => (e.payload as { what: string }).what);
     expect(events).toEqual(expect.arrayContaining(["arranged", "arrangement_reset", "question_answered"]));
     expect((await db.pool.query(`SELECT count(*)::int AS n FROM crm_links`)).rows[0].n).toBe(0);
+  });
+});
+
+describe("Groupes d'Alex (16E)", () => {
+  const nodeOf = async (key: string) => (await myNetwork(db.pool, NOW)).nodes.find((n) => n.id === ids[key])!;
+  let id = "";
+  let key = "";
+
+  it("un groupe est une liste de l'annuaire : mêmes membres, sa zone, aucune proximité ni lien changés", async () => {
+    const before = { sam: await nodeOf("sam"), lea: await nodeOf("lea") };
+    id = (
+      await createContactList(
+        db.pool,
+        { name: "Anciens du camp", kind: "manual", onNetwork: true, personIds: [ids.sam!, ids.lea!, ids.lou!] },
+        owner,
+      )
+    ).id;
+    key = `liste:${id}`;
+    const view = await myNetwork(db.pool, NOW);
+    // Sam (ami) rejoint la zone du groupe ; Léa reste avec le couple, Lou n'est pas dessinée.
+    expect(view.zones.find((z) => z.key === key)).toMatchObject({ label: "Anciens du camp", count: 1 });
+    const sam = await nodeOf("sam");
+    expect(sam).toMatchObject({ groups: [key, "amis"], mainGroup: null, level: before.sam.level, reasons: before.sam.reasons });
+    expect(await nodeOf("lea")).toMatchObject({ groups: ["couple", key], level: before.lea.level });
+    expect(view.circles).toEqual([
+      {
+        key,
+        listId: id,
+        name: "Anciens du camp",
+        members: [
+          { id: ids.lea, label: "Léa Couple", shown: true },
+          { id: ids.lou, label: "Lou Inconnue", shown: false },
+          { id: ids.sam, label: "Sam Ami", shown: true },
+        ],
+      },
+    ]);
+    expect(view.periphery).toEqual([expect.objectContaining({ id: ids.lou, level: null, group: key })]);
+    expect(view.edges).toEqual([]);
+    expect((await listContactLists(db.pool)).find((l) => l.id === id)).toMatchObject({ count: 3, onNetwork: true });
+    expect((await db.pool.query(`SELECT count(*)::int AS n FROM crm_links`)).rows[0].n).toBe(0);
+    expect((await personNetwork(db.pool, ids.sam!, NOW))!.groups.map((g) => g.label)).toEqual(["Anciens du camp", "Amis"]);
+  });
+
+  it("le groupe principal se choisit, se défait, et tombe quand la personne quitte le groupe", async () => {
+    expect(await setMainGroup(db.pool, { personId: ids.lea!, group: key }, owner)).toEqual({ previous: null });
+    expect(await nodeOf("lea")).toMatchObject({ groups: [key, "couple"], mainGroup: key, level: 1 });
+    await expect(setMainGroup(db.pool, { personId: ids.pro!, group: key }, owner)).rejects.toThrow("n'est pas dans ce groupe");
+    await changeListMembers(db.pool, { listId: id, personIds: [ids.lea!], remove: true }, owner);
+    expect(await nodeOf("lea")).toMatchObject({ groups: ["couple"], mainGroup: null });
+    await changeListMembers(db.pool, { listId: id, personIds: [ids.lea!] }, owner);
+    expect(await setMainGroup(db.pool, { personId: ids.lea!, group: null }, owner)).toEqual({ previous: key });
+    const events = await listEvents(db.pool, { type: "crm.network_changed" });
+    expect(events.map((e) => (e.payload as { what: string }).what)).toContain("main_group");
+    expect(JSON.stringify(events.map((e) => e.payload))).not.toContain(id);
+  });
+
+  it("retiré de la carte, il reste dans l'annuaire et retrouve ses réglages", async () => {
+    await setGroupImportance(db.pool, { group: key, dimension: "personnelle", importance: "majeur" }, owner);
+    await updateContactList(db.pool, { id, onNetwork: false }, owner);
+    let view = await myNetwork(db.pool, NOW);
+    expect(view.circles).toEqual([]);
+    expect(view.otherLists).toEqual([{ id, name: "Anciens du camp", count: 3 }]);
+    expect(view.groups.some((g) => g.key === key)).toBe(false);
+    await updateContactList(db.pool, { id, onNetwork: true, name: "Camp 2015" }, owner);
+    view = await myNetwork(db.pool, NOW);
+    expect(view.groups.find((g) => g.key === key)).toMatchObject({ label: "Camp 2015", importance: { personnelle: "majeur" } });
+  });
+
+  it("ni liste dynamique, ni nom d'un cercle de SYLAS", async () => {
+    const rule = { match: "all" as const, conditions: [{ field: "favorite" as const, value: true as const }] };
+    const smart = await createContactList(db.pool, { name: "Favoris", kind: "dynamic", rule }, owner);
+    await expect(updateContactList(db.pool, { id: smart.id, onNetwork: true }, owner)).rejects.toThrow("Seule une liste manuelle");
+    await expect(createContactList(db.pool, { name: "amis proches", kind: "manual", onNetwork: true }, owner)).rejects.toThrow(
+      "existe déjà",
+    );
+    await expect(updateContactList(db.pool, { id, name: "Famille proche" }, owner)).rejects.toThrow("existe déjà");
+    await expect(db.pool.query(`UPDATE crm_lists SET on_network = true WHERE id = $1`, [smart.id])).rejects.toThrow();
+    expect((await myNetwork(db.pool, NOW)).otherLists).toEqual([]);
+    await deleteContactList(db.pool, smart.id, owner);
+  });
+
+  it("supprimé, il emporte ses réglages et aucune fiche", async () => {
+    await setMainGroup(db.pool, { personId: ids.sam!, group: key }, owner);
+    const people = (await db.pool.query(`SELECT count(*)::int AS n FROM crm_people`)).rows[0].n;
+    await deleteContactList(db.pool, id, owner);
+    expect(await nodeOf("sam")).toMatchObject({ groups: ["amis"], mainGroup: null });
+    expect((await db.pool.query(`SELECT 1 FROM crm_network_groups WHERE group_key = $1`, [key])).rowCount).toBe(0);
+    expect((await db.pool.query(`SELECT 1 FROM crm_network_people WHERE main_group IS NOT NULL`)).rowCount).toBe(0);
+    expect((await db.pool.query(`SELECT count(*)::int AS n FROM crm_people`)).rows[0].n).toBe(people);
   });
 });
 

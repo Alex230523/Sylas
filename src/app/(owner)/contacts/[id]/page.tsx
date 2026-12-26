@@ -1171,7 +1171,7 @@ export default async function PersonPage({
               ]}
               zones={[]}
               rings={[]}
-              groups={[]}
+              groups={network.graph.groups}
               projects={contexts.filter(isProjectContext).map((c) => ({ id: c.id, label: c.label, color: c.color }))}
               people={network.people}
             />

@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { boundedPlace, fanOut, layoutNetwork, RING_RADIUS, ringAt, sectorPath } from "@/domains/crm/network-layout";
 import {
+  circleLabel,
+  circleNamed,
   circleOfTag,
   circleOfType,
   groupRank,
+  listGroupKey,
+  orderGroups,
   placedLevel,
   placementQuestion,
   suggestProximity,
@@ -40,6 +44,27 @@ describe("cercles", () => {
     expect(circleOfTag("tigerstorm")).toBeNull();
     expect(groupRank("couple")).toBeLessThan(groupRank("pro"));
     expect(groupRank("pro")).toBeLessThan(groupRank("projet:tigerstorm"));
+  });
+});
+
+describe("groupes d'Alex (16E)", () => {
+  const camp = listGroupKey("camp");
+  it("après les cercles intimes, avant les autres : un groupe d'amis a sa zone, un proche garde la sienne", () => {
+    expect(orderGroups(["amis", camp, "projet:x"])).toEqual([camp, "amis", "projet:x"]);
+    expect(orderGroups([camp, "amis-proches"])).toEqual(["amis-proches", camp]);
+  });
+
+  it("le groupe principal choisi l'emporte ; un groupe quitté depuis ne compte plus", () => {
+    expect(orderGroups([camp, "couple", "amis"], "amis")).toEqual(["amis", "couple", camp]);
+    expect(orderGroups(["couple", "amis"], camp)).toEqual(["couple", "amis"]);
+  });
+
+  it("son nom vient de la liste ; il ne double pas un cercle de SYLAS et ne pèse pas dans la suggestion", () => {
+    expect(circleLabel(camp, new Map(), new Map([[camp, "Anciens du camp"]]))).toBe("Anciens du camp");
+    expect(circleLabel(camp, new Map())).toBe("Groupe retiré");
+    expect(circleNamed(" amis PROCHES ")).toBe("Amis proches");
+    expect(circleNamed("Anciens du camp")).toBeNull();
+    expect(suggestProximity({ ...none, groups: [camp] })).toEqual(suggestProximity(none));
   });
 });
 

@@ -88,16 +88,36 @@ export function circleOfTag(tag: string): CircleKey | null {
   return TAG_CIRCLE[matchName(tag)] ?? null;
 }
 
-export function circleLabel(key: string, projects: ReadonlyMap<string, string>): string {
+/** Un groupe d'Alex : une liste manuelle de l'annuaire montrée sur la carte (16E). */
+export const listGroupKey = (listId: string) => `liste:${listId}`;
+export const isListGroup = (key: string) => key.startsWith("liste:");
+
+/** Le cercle de SYLAS qui porte déjà ce nom : un groupe d'Alex ne le double pas. */
+export function circleNamed(name: string): string | null {
+  return CIRCLES.find((c) => matchName(c.label) === matchName(name))?.label ?? null;
+}
+
+export function circleLabel(key: string, projects: ReadonlyMap<string, string>, lists?: ReadonlyMap<string, string>): string {
+  if (isListGroup(key)) return lists?.get(key) ?? "Groupe retiré";
   if (key.startsWith("projet:")) return `Projet : ${projects.get(key.slice(7)) ?? key.slice(7)}`;
   return CIRCLE.get(key)?.label ?? "Sans cercle";
 }
 
-/** Ordre d'affichage et groupe privilégié d'une personne de plusieurs groupes : le plus personnel d'abord. */
+/**
+ * Ordre d'affichage et groupe privilégié d'une personne de plusieurs groupes : le plus personnel d'abord. Un groupe créé
+ * par Alex passe juste après les cercles intimes (couple, famille proche, amis proches) : sans cela, un groupe d'amis
+ * resterait invisible, tous ses membres étant déjà dans la zone « Amis ».
+ */
 export function groupRank(key: string): number {
+  if (isListGroup(key)) return CIRCLES.filter((c) => c.close).length - 0.5;
   const index = CIRCLES.findIndex((c) => c.key === key);
   if (index >= 0) return index;
   return key.startsWith("projet:") ? 50 : 99;
+}
+
+/** Les groupes d'une personne, le privilégié d'abord : le choix d'Alex s'il tient encore, sinon le plus personnel. */
+export function orderGroups(groups: Iterable<string>, main: string | null = null): string[] {
+  return [...groups].sort((a, b) => Number(b === main) - Number(a === main) || groupRank(a) - groupRank(b) || a.localeCompare(b));
 }
 
 // ── Suggestion ───────────────────────────────────────────────────────────────────────────────

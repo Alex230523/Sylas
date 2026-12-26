@@ -6,6 +6,7 @@ import { emitEvent } from "../../lib/events/events";
 import { isProjectContext } from "../../lib/contexts/projects";
 import { localDate } from "../../lib/time";
 import { matchName, nextBirthday } from "./format";
+import { circleNamed, listGroupKey } from "./network-proximity";
 import { touchDueDates } from "./touch";
 import {
   CARD_FIELDS,
@@ -439,12 +440,20 @@ export const ruleCondition = z.discriminatedUnion("field", [
 export const listRule = z.strictObject({ match: z.enum(["all", "any"]), conditions: z.array(ruleCondition).min(1).max(12) });
 export type ListRule = z.infer<typeof listRule>;
 
-export type ContactList = { id: string; name: string; kind: "manual" | "dynamic"; rule: ListRule | null; count: number };
+export type ContactList = {
+  id: string;
+  name: string;
+  kind: "manual" | "dynamic";
+  rule: ListRule | null;
+  count: number;
+  /** Montrée comme un groupe dans « Mon réseau » (16E). */
+  onNetwork: boolean;
+};
 
 export async function listContactLists(db: Queryable): Promise<ContactList[]> {
   const rows = (
-    await db.query<{ id: string; name: string; kind: "manual" | "dynamic"; rule: ListRule | null; members: number }>(
-      `SELECT l.id, l.name, l.kind, l.rule,
+    await db.query<{ id: string; name: string; kind: "manual" | "dynamic"; rule: ListRule | null; on_network: boolean; members: number }>(
+      `SELECT l.id, l.name, l.kind, l.rule, l.on_network,
               (SELECT count(*)::int FROM crm_list_members m JOIN items i ON i.id = m.person_id
                 WHERE m.list_id = l.id AND i.archived_at IS NULL) AS members
          FROM crm_lists l ORDER BY lower(l.name)`,
@@ -453,7 +462,7 @@ export async function listContactLists(db: Queryable): Promise<ContactList[]> {
   const lists: ContactList[] = [];
   for (const r of rows) {
     const count = r.kind === "dynamic" && r.rule ? (await ruleMembers(db, r.rule)).length : r.members;
-    lists.push({ id: r.id, name: r.name, kind: r.kind, rule: r.rule, count });
+    lists.push({ id: r.id, name: r.name, kind: r.kind, rule: r.rule, count, onNetwork: r.on_network });
   }
   return lists;
 }
@@ -496,20 +505,31 @@ export const createListInput = z.strictObject({
   kind: z.enum(["manual", "dynamic"]),
   rule: listRule.optional(),
   personIds: z.array(z.uuid()).max(5000).optional(),
+  /** La montrer comme un groupe dans « Mon réseau » (liste manuelle seulement). */
+  onNetwork: z.boolean().optional(),
 });
+
+/** Un groupe de « Mon réseau » est une liste manuelle, et ne porte pas le nom d'un cercle de SYLAS. */
+function assertNetworkGroup(name: string, kind: string) {
+  if (kind !== "manual") throw new AppError("INVALID_INPUT", "Seule une liste manuelle devient un groupe de Mon réseau.");
+  const circle = circleNamed(name);
+  if (circle) throw new AppError("CONFLICT", `Le cercle « ${circle} » existe déjà dans Mon réseau : choisis un autre nom.`);
+}
 
 export async function createContactList(db: Queryable, input: z.input<typeof createListInput>, actor: Actor) {
   const data = createListInput.parse(input);
   if ((data.kind === "dynamic") !== Boolean(data.rule))
     throw new AppError("INVALID_INPUT", "Une liste dynamique a une règle, une liste manuelle n'en a pas.");
+  if (data.onNetwork) assertNetworkGroup(data.name, data.kind);
   return withTransaction(db, async (client) => {
     const exists = await client.query("SELECT 1 FROM crm_lists WHERE lower(btrim(name)) = lower(btrim($1))", [data.name]);
     if (exists.rowCount) throw new AppError("CONFLICT", "Une liste porte déjà ce nom.");
     const id = (
-      await client.query<{ id: string }>("INSERT INTO crm_lists (name, kind, rule) VALUES ($1, $2, $3) RETURNING id", [
+      await client.query<{ id: string }>("INSERT INTO crm_lists (name, kind, rule, on_network) VALUES ($1, $2, $3, $4) RETURNING id", [
         data.name,
         data.kind,
         data.rule ? JSON.stringify(data.rule) : null,
+        data.onNetwork ?? false,
       ])
     ).rows[0]!.id;
     if (data.kind === "manual" && data.personIds?.length) await insertMembers(client, id, data.personIds);
@@ -553,19 +573,28 @@ export const updateListInput = z.strictObject({
   id: z.uuid(),
   name: z.string().trim().min(1).max(80).optional(),
   rule: listRule.optional(),
+  onNetwork: z.boolean().optional(),
 });
 
 export async function updateContactList(db: Queryable, input: z.input<typeof updateListInput>, actor: Actor) {
-  const { id, name, rule } = updateListInput.parse(input);
+  const { id, name, rule, onNetwork } = updateListInput.parse(input);
   return withTransaction(db, async (client) => {
-    const list = (await client.query<{ kind: string }>("SELECT kind FROM crm_lists WHERE id = $1 FOR UPDATE", [id])).rows[0];
+    const list = (
+      await client.query<{ name: string; kind: string; on_network: boolean }>(
+        "SELECT name, kind, on_network FROM crm_lists WHERE id = $1 FOR UPDATE",
+        [id],
+      )
+    ).rows[0];
     if (!list) throw new AppError("NOT_FOUND", "liste introuvable");
+    if (onNetwork ?? list.on_network) assertNetworkGroup(name ?? list.name, list.kind);
     if (rule && list.kind !== "dynamic") throw new AppError("INVALID_INPUT", "Seule une liste dynamique a une règle.");
     if (name) {
       const clash = await client.query("SELECT 1 FROM crm_lists WHERE lower(btrim(name)) = lower(btrim($1)) AND id <> $2", [name, id]);
       if (clash.rowCount) throw new AppError("CONFLICT", "Une liste porte déjà ce nom.");
       await client.query("UPDATE crm_lists SET name = $2 WHERE id = $1", [id, name]);
     }
+    // Retirée de la carte, elle garde ses membres et ses réglages : la remontrer retrouve tout.
+    if (onNetwork !== undefined) await client.query("UPDATE crm_lists SET on_network = $2 WHERE id = $1", [id, onNetwork]);
     if (rule) await client.query("UPDATE crm_lists SET rule = $2 WHERE id = $1", [id, JSON.stringify(rule)]);
     await emitEvent(client, { type: "crm.directory_changed", actor, payload: { what: "list" } });
     return { id };
@@ -577,6 +606,9 @@ export async function deleteContactList(db: Queryable, id: string, actor: Actor)
   return withTransaction(db, async (client) => {
     const removed = await client.query("DELETE FROM crm_lists WHERE id = $1", [id]);
     if (!removed.rowCount) throw new AppError("NOT_FOUND", "liste introuvable");
+    // Ses réglages de groupe dans « Mon réseau » partent avec elle.
+    await client.query("DELETE FROM crm_network_groups WHERE group_key = $1", [listGroupKey(id)]);
+    await client.query("UPDATE crm_network_people SET main_group = NULL WHERE main_group = $1", [listGroupKey(id)]);
     await emitEvent(client, { type: "crm.directory_changed", actor, payload: { what: "list" } });
     return { removed: true };
   });

@@ -356,6 +356,7 @@ export const EVENT_SCHEMAS = {
       "arranged",
       "arrangement_reset",
       "question_answered",
+      "main_group",
     ]),
   }),
   "crm.person_merged": z.object({ remoteDelete: z.boolean(), interactions: count, relationships: count, links: count }),
