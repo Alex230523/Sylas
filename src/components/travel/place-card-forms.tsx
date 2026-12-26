@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
+import { useInstantValue } from "../use-instant";
 
 /**
  * Fiche d'une destination (atlas, lot 15) : favori et note d'Alex, visite
@@ -12,10 +13,26 @@ import { api } from "../use-api";
 const text = (value: FormDataEntryValue | null) => String(value ?? "").trim();
 
 /** Favori (oui ou non) et note de 1 à 5 : ce qu'Alex pense du lieu, rien que SYLAS déduise. */
-export function PlaceOpinion({ id, name, favorite, rating }: { id: string; name: string; favorite: boolean; rating: number | null }) {
+export function PlaceOpinion({
+  id,
+  name,
+  favorite: savedFavorite,
+  rating: savedRating,
+}: {
+  id: string;
+  name: string;
+  favorite: boolean;
+  rating: number | null;
+}) {
   const { busy, error, errorCode, run } = useAction();
-  const patch = (body: { favorite?: boolean; rating?: number | null }) =>
+  // L'étoile et la note répondent au clic ; le serveur confirme derrière, un échec les remet.
+  const [favorite, showFavorite] = useInstantValue(savedFavorite, busy);
+  const [rating, showRating] = useInstantValue(savedRating, busy);
+  const patch = (body: { favorite?: boolean; rating?: number | null }) => {
+    if (body.favorite !== undefined) showFavorite(body.favorite);
+    if (body.rating !== undefined) showRating(body.rating);
     void run(() => api(`/api/voyages/lieux/${id}`, { method: "PATCH", body }));
+  };
   return (
     <div className="stack" style={{ gap: 6 }}>
       <div className="cluster" style={{ alignItems: "flex-end" }}>

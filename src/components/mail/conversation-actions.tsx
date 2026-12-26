@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useAction, Feedback } from "../use-action";
 import { api } from "../use-api";
 import { useInstant } from "../use-instant";
+import { useLeavingRow } from "../use-leaving-row";
 import { SnoozeDialog, type SnoozeChoiceView } from "./snooze-dialog";
 
 /**
@@ -21,6 +22,7 @@ export function ConversationActions({
   inTrash,
   snooze,
   snoozeChoices,
+  archiveLeaves = false,
 }: {
   latestId: string;
   mailIds: string[];
@@ -30,6 +32,8 @@ export function ConversationActions({
   inTrash: boolean;
   snooze: string | null;
   snoozeChoices: SnoozeChoiceView[];
+  /** Dans la boîte, archiver fait partir la conversation de la liste. */
+  archiveLeaves?: boolean;
 }) {
   const { busy, error, notice, run } = useAction();
   const [snoozing, setSnoozing] = useState(false);
@@ -39,6 +43,10 @@ export function ConversationActions({
   const starred = star.value("fil", starredIds.length > 0);
   const unread = unreadNow.value("fil", unreadIds.length > 0);
   const act = (action: string, ids: string[]) => run(() => api("/api/mails/gerer", { body: { mailIds: ids, action } }));
+  // Archiver, corbeille, restaurer : la ligne de la conversation quitte la liste au clic ; elle revient si le
+  // serveur la garde ou refuse (use-leaving-row.ts).
+  const leave = useLeavingRow(busy);
+  const leaveList = () => leave(document.querySelector('.conv-row[aria-current="true"]'));
   return (
     <div className="cluster" role="group" aria-label="Actions du fil">
       <button
@@ -65,16 +73,40 @@ export function ConversationActions({
         {unread ? "Marquer lu" : "Marquer non lu"}
       </button>
       {inboxIds.length > 0 && (
-        <button type="button" className="btn small" disabled={busy} onClick={() => void act("archive", inboxIds)}>
+        <button
+          type="button"
+          className="btn small"
+          disabled={busy}
+          onClick={() => {
+            if (archiveLeaves) leaveList();
+            void act("archive", inboxIds);
+          }}
+        >
           Archiver
         </button>
       )}
       {inTrash ? (
-        <button type="button" className="btn small" disabled={busy} onClick={() => void act("restore", mailIds)}>
+        <button
+          type="button"
+          className="btn small"
+          disabled={busy}
+          onClick={() => {
+            leaveList();
+            void act("restore", mailIds);
+          }}
+        >
           Restaurer
         </button>
       ) : (
-        <button type="button" className="btn small" disabled={busy} onClick={() => void act("trash", mailIds)}>
+        <button
+          type="button"
+          className="btn small"
+          disabled={busy}
+          onClick={() => {
+            leaveList();
+            void act("trash", mailIds);
+          }}
+        >
           Corbeille
         </button>
       )}

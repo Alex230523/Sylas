@@ -6,6 +6,7 @@ import { PROJECT_STATUS_LABELS, PROJECT_STATUSES, type ProjectStatus } from "@/d
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
+import { useLeavingRow } from "../use-leaving-row";
 
 const value = (data: FormData, name: string) => String(data.get(name) ?? "").trim();
 const optional = (data: FormData, name: string) => value(data, name) || null;
@@ -297,14 +298,18 @@ export function FundingForm({
 /** Retirer une ligne (journée, sponsor, versement) après confirmation. */
 export function RemoveButton({ path, label, question }: { path: string; label: string; question: string }) {
   const { busy, error, run } = useAction();
+  // Une fois confirmé, la ligne part au clic ; elle revient si le serveur refuse.
+  const leave = useLeavingRow(busy);
   return (
     <>
       <button
         type="button"
         className="btn small danger"
         disabled={busy}
-        onClick={() => {
-          if (window.confirm(question)) void run(() => api(path, { method: "DELETE" }));
+        onClick={(event) => {
+          if (!window.confirm(question)) return;
+          leave(event.currentTarget);
+          void run(() => api(path, { method: "DELETE" }));
         }}
       >
         Retirer<span className="sr"> {label}</span>
@@ -334,12 +339,16 @@ export function ProjectSettingsControls({
   const [favorite, setFavorite] = useState(initialFavorite);
   const [status, setStatus] = useState(initialStatus);
   const save = async (patch: { favorite?: boolean; status?: ProjectStatus }, message: string) => {
+    // L'étoile et le statut changent au clic ; un refus du serveur les remet.
+    const before = { favorite, status };
+    if (patch.favorite !== undefined) setFavorite(patch.favorite);
+    if (patch.status !== undefined) setStatus(patch.status);
     const ok = await run(() => api(`/api/projets/${encodeURIComponent(contextId)}`, { method: "PATCH", body: patch }), message, {
       refresh: asPage,
     });
-    if (ok) {
-      if (patch.favorite !== undefined) setFavorite(patch.favorite);
-      if (patch.status !== undefined) setStatus(patch.status);
+    if (!ok) {
+      setFavorite(before.favorite);
+      setStatus(before.status);
     }
   };
   return (
