@@ -60,6 +60,18 @@ test.beforeAll(async ({ browser }) => {
     { ts: root, user: FAKE_SLACK_ME, text: "Je réserve la salle fictive" },
     { ts: ago(9000), user: "U0ZOE", text: "Bonjour", files: [{ name: "plan-salle.pdf", mimetype: "application/pdf", size: 900 }] },
   ];
+  // 18A : un canal animé et une mention à l'intérieur.
+  slack.users.U0NOE = "Noé Canal (e2e-18a)";
+  slack.scopes.add("channels:read").add("groups:read");
+  slack.channels.push({ id: "C0EQU", name: "equipe-e2e-18a" });
+  const asked = { ts: ago(3000), user: "U0NOE", text: `<@${FAKE_SLACK_ME}> tu confirmes le terrain ?` };
+  slack.history.C0EQU = [
+    { ts: ago(2000), user: "U0NOE", text: "À samedi" },
+    asked,
+    { ts: ago(3500), user: "U0NOE", text: "Je préviens <@U0ZOE>" },
+    { ts: ago(4000), user: "U0NOE", text: "Bonjour l'équipe" },
+  ];
+  slack.mentions.push({ ...asked, channel: { id: "C0EQU", name: "equipe-e2e-18a" } });
   slack.replyInThread("D0ZOE", root, "U0ZOE", "Super, pour 10 h ?", 5000);
   slack.replyInThread("D0ZOE", root, "U0ALEX", "Oui, 10 h", 4000);
   await slack.start();
@@ -133,6 +145,38 @@ test("le fil de réponses : l'origine, les réponses, et le retour à la convers
   await expect(target).toContainText("Super, pour 10 h ?");
   await target.getByRole("button", { name: /^Voir le message cité/ }).click();
   await expect(log().locator('.msg-row[data-target="true"]')).toContainText("Je réserve la salle fictive");
+});
+
+test("un canal s'ouvre comme une conversation ; sa mention y mène, au bon message", async () => {
+  await page.goto("/messages");
+  const list = page.getByRole("region", { name: "Conversations" });
+  await expect(list.getByRole("button", { name: /#equipe-e2e-18a.*Canal/ })).toHaveCount(1);
+  await list
+    .getByRole("button", { name: /Noé Canal/ })
+    .filter({ hasText: "tu confirmes" })
+    .click();
+  await page.getByRole("link", { name: "Voir dans #equipe-e2e-18a" }).click();
+  const channel = page.getByRole("log", { name: "Messages de #equipe-e2e-18a" });
+  await expect(channel.locator('.msg-row[data-target="true"]')).toContainText("tu confirmes le terrain ?");
+  await expect(channel).toContainText(`Je préviens @${ZOE}`);
+  await capture("canal");
+  await expectNoA11yViolations(page);
+});
+
+test("Réglages dit quels canaux manquent, et comment les ajouter", async () => {
+  const set = (channels: string) =>
+    pool.query("UPDATE connectors SET config = config || jsonb_build_object('channels', $1::jsonb) WHERE id = 'slack'", [channels]);
+  const panel = page.locator("#slack");
+  await set('{"count":0,"missing":["public_channel","private_channel"]}');
+  await page.goto("/reglages/messages");
+  await expect(panel).toContainText("Canaux publics et privés non relevés : ajoute channels:read et groups:read à l'application Slack");
+  await capture("reglages");
+  await set('{"count":3,"missing":[]}');
+  await page.reload();
+  await expect(panel).toContainText("3 canaux dont tu es membre");
+  await expect(panel).not.toContainText("non relevés");
+  await expectNoA11yViolations(page);
+  await pool.query("UPDATE connectors SET config = config - 'channels' WHERE id = 'slack'");
 });
 
 test("répondue dans Slack, elle reste dans Messages sans plus rien attendre ; téléphone en sombre", async () => {

@@ -7,6 +7,7 @@ import {
   E2E_FAKE_IRAIL_URL,
   E2E_FAKE_OPENLIBRARY_URL,
   E2E_FAKE_SLACK_URL,
+  E2E_FAKE_TRANSLATOR_URL,
   E2E_FAKE_WEATHER_URL,
   E2E_PORT,
   E2E_SETUP_TOKEN,
@@ -225,6 +226,13 @@ export default defineConfig({
       dependencies: ["socle"],
       use: { ...devices["Desktop Chrome"] },
     },
+    // Étape 17D : traduire un message, un fil, une réponse.
+    {
+      name: "v7-messages-traduction",
+      testMatch: "v7-messages-traduction.spec.ts",
+      dependencies: ["socle"],
+      use: { ...devices["Desktop Chrome"] },
+    },
     // Étape 15A : messages enregistrés, citations, filtres d'un groupe, projets secondaires.
     {
       name: "v7-messages-enregistres",
@@ -297,6 +305,8 @@ export default defineConfig({
       SYLAS_ANTHROPIC_BASE_URL: E2E_FAKE_AI_URL,
       SYLAS_WEATHER_BASE_URL: E2E_FAKE_WEATHER_URL,
       ANTHROPIC_API_KEY: "",
+      // Étape 17B : le web dit seulement qu'un moteur est réglé ; le test joue le worker contre un faux moteur.
+      SYLAS_TRANSCRIPTION_URL: "http://127.0.0.1:9",
       // Lot 6 : sans fond de carte, Voyages › Carte montre la liste des lieux ; avec
       // SYLAS_E2E_MAP_DIR=<dossier> (runbook carte-sur-le-nas.md), le parcours vérifie la carte elle-même.
       SYLAS_MAP_DIR: process.env.SYLAS_E2E_MAP_DIR ?? "",
@@ -308,6 +318,8 @@ export default defineConfig({
       SYLAS_SLACK_API_URL: `${E2E_FAKE_SLACK_URL}/api`,
       // Lot 20 : Body Battery et VFC par une fausse API personnelle de Garmin.
       SYLAS_GARMIN_API_URL: E2E_FAKE_GARMIN_URL,
+      // V7, étape 17D : le traducteur local est « installé » ; seul son parcours le démarre.
+      SYLAS_TRANSLATION_URL: E2E_FAKE_TRANSLATOR_URL,
       LOG_LEVEL: "warn",
     },
   },

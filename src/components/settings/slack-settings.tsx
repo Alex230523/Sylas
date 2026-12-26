@@ -4,6 +4,35 @@ import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
 
+const TYPES = {
+  public_channel: { label: "publics", scope: "channels:read" },
+  private_channel: { label: "privés", scope: "groups:read" },
+} as const;
+
+/** Les canaux relevés, ou l'autorisation qui leur manque (18A). */
+export function SlackChannels({ channels }: { channels?: { count: number; missing: (keyof typeof TYPES)[] } }) {
+  if (!channels) return null;
+  const missing = channels.missing.map((m) => TYPES[m]);
+  return (
+    <p>
+      {missing.length < 2 &&
+        `${channels.count} ${channels.count > 1 ? "canaux dont tu es membre" : "canal dont tu es membre"} : choisis lesquels relever dans « Conversations relevées ». `}
+      {missing.length > 0 && (
+        <>
+          Canaux {missing.map((m) => m.label).join(" et ")} non relevés : ajoute{" "}
+          {missing.map((m, i) => (
+            <span key={m.scope}>
+              {i > 0 && " et "}
+              <code>{m.scope}</code>
+            </span>
+          ))}{" "}
+          à l&apos;application Slack, réinstalle-la, puis remplace le jeton ici.
+        </>
+      )}
+    </p>
+  );
+}
+
 /**
  * Réglages › Messages › Slack (lot 20) : coller le jeton utilisateur de
  * l'application interne créée dans l'espace Slack. SYLAS l'essaie avant de le

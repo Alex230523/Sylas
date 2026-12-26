@@ -39,8 +39,10 @@ export type RecapView = {
     authors: string[];
     context: string | null;
     categories: string[];
-    excerpts: { entryId: string; author: string | null; at: string; text: string; media: number }[];
+    excerpts: { entryId: string; author: string | null; at: string; text: string; media: number; voice: "lu" | "non-lu" | null }[];
     answered: boolean | null;
+    /** Un canal n'attend pas de réponse, sauf mention. */
+    channel: boolean;
     mention: boolean;
     decision: { entryId: string; text: string } | null;
     /** 17A : ce qui a changé et ce qui est demandé, chacun avec son message. */
@@ -296,19 +298,21 @@ export function MessageRecap({
                     {when.format(new Date(c.lastAt))}
                   </time>
                 </div>
-                <p>
-                  {c.answered === false ? (
-                    <Tag kind="status" tone="warning">
-                      En attente de ta réponse
-                    </Tag>
-                  ) : c.answered ? (
-                    <Tag kind="status" tone="ok">
-                      Répondu ensuite
-                    </Tag>
-                  ) : (
-                    <Tag kind="status">Réponse à vérifier</Tag>
-                  )}
-                </p>
+                {(!c.channel || c.answered === false) && (
+                  <p>
+                    {c.answered === false ? (
+                      <Tag kind="status" tone="warning">
+                        En attente de ta réponse
+                      </Tag>
+                    ) : c.answered ? (
+                      <Tag kind="status" tone="ok">
+                        Répondu ensuite
+                      </Tag>
+                    ) : (
+                      <Tag kind="status">Réponse à vérifier</Tag>
+                    )}
+                  </p>
+                )}
                 {c.changes.length + c.demands.length > 0 && (
                   <ul className={styles.points} aria-label={`À retenir de ${c.title}`}>
                     {c.changes.slice(-2).map((x) => (
@@ -349,8 +353,11 @@ export function MessageRecap({
                     <li key={x.entryId}>
                       <span className="tiny muted">
                         {x.author ?? c.title} · {hour.format(new Date(x.at))}
+                        {x.voice === "lu" && " · d'après un vocal"}
                       </span>
-                      <span className="recap-excerpt-text">{x.text || (x.media ? "Pièce jointe" : "Message sans texte")}</span>
+                      <span className="recap-excerpt-text">
+                        {x.text || (x.voice ? "Vocal non transcrit" : x.media ? "Pièce jointe" : "Message sans texte")}
+                      </span>
                     </li>
                   ))}
                 </ul>
