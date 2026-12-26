@@ -264,10 +264,11 @@ jobs:
         run: |
           if $COMPOSE exec -T traduction node -e "fetch('https://www.mozilla.org',{signal:AbortSignal.timeout(10000)}).then(()=>process.exit(0),()=>process.exit(1))"; then echo "le traducteur a accès à Internet"; exit 1; fi
           if $COMPOSE logs traduction | grep -qi "samedi\|zaterdag\|thomas"; then echo "un texte est dans les journaux"; exit 1; fi
-          # Le disque refuse toute écriture ; Docker y a seulement créé le point de montage des modèles.
+          # Le disque refuse toute écriture ; Docker y pose lui-même le point de montage des modèles et son
+          # `docker-init` (`init: true`) : ces lignes exactes, et aucune autre.
           for ou in /tmp /app /modeles; do if $COMPOSE exec -T traduction sh -c "echo x > $ou/essai" 2> /dev/null; then echo "$ou accepte une écriture"; exit 1; fi; done
           docker diff "$($COMPOSE ps -q traduction)" | tee ../ecrits.txt
-          if grep -v " /modeles$" ../ecrits.txt; then echo "le traducteur a écrit sur son disque"; exit 1; fi
+          if grep -vxE "A /modeles|C /usr|C /usr/sbin|A /usr/sbin/docker-init" ../ecrits.txt; then echo "le traducteur a écrit sur son disque"; exit 1; fi
       - name: Au second démarrage, rien n'est retéléchargé
         working-directory: deploy
         run: |
