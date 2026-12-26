@@ -10,6 +10,7 @@ import {
   requestMedia,
   storeMedia,
 } from "../domains/messages/medias";
+import { retryTranscript, transcriptRetryInput } from "../domains/messages/transcripts";
 import { fileMedia, filingInput } from "../domains/messages/media-filing";
 import { linkInput, saveLinks } from "../domains/messages/links";
 import { associateInput, associateThread } from "../domains/messages/project-suggest";
@@ -277,6 +278,16 @@ export const mediaRequestAction = defineAction({
   agents: "forbidden",
   input: mediaRequestInput,
   run: (ctx, input) => requestMedia(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+
+export const transcriptRetryAction = defineAction({
+  name: "messages.transcript.retry",
+  module: "messages",
+  summary: "Réessayer la transcription locale d'un vocal déjà apporté",
+  effect: "update",
+  agents: "forbidden",
+  input: transcriptRetryInput,
+  run: (ctx, input) => retryTranscript(ctx.db, input, ctx.actor),
 });
 
 export const mediaFileAction = defineAction({

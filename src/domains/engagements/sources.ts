@@ -2,6 +2,7 @@ import { decryptField, sha256, type Keyring } from "../../lib/crypto/field-encry
 import type { Queryable } from "../../lib/db";
 import { isModuleEnabled } from "../../lib/modules/settings";
 import { stripQuotedReply } from "../mail/html";
+import { heardVoices } from "../messages/transcripts";
 
 /**
  * Les textes relus pour repérer promesses et changements (Communication V7, étape 12C) : messages et mails récents déjà
@@ -13,7 +14,7 @@ export type SourceText = {
   mine: boolean;
   at: Date;
   text: string;
-  /** « Mails » ou la plateforme. */
+  /** « Mails » ou la plateforme ; « … · vocal » quand le texte vient d'une transcription. */
   place: string;
   href: string;
   /** La conversation d'où vient le texte : un fil de messagerie, ou un fil de mails. */
@@ -70,10 +71,17 @@ export async function messageTexts(
       [options.since, options.threadId ?? null],
     )
   ).rows;
+  const heard = await heardVoices(
+    db,
+    keys,
+    rows.map((r) => r.id),
+  );
   const titles = new Map<string, string>();
   const texts = rows.flatMap((r): SourceText[] => {
     const content = JSON.parse(decryptField(keys, r.content, `message_entries/${r.id}`)) as { author: string | null; text: string };
-    if (!content.text.trim()) return [];
+    const spoken = content.text.trim() ? "" : (heard.get(r.id)?.text ?? "");
+    const text = spoken || content.text;
+    if (!text.trim()) return [];
     if (!titles.has(r.thread_id))
       titles.set(r.thread_id, r.title ? decryptField(keys, r.title, `message_threads/${r.thread_id}`) : (r.person ?? "Conversation"));
     const title = titles.get(r.thread_id)!;
@@ -84,8 +92,8 @@ export async function messageTexts(
         ref: { type: "message", id: r.id },
         mine,
         at: r.sent_at,
-        text: content.text,
-        place: r.platform,
+        text,
+        place: spoken ? `${r.platform} · vocal` : r.platform,
         href: `/messages?fil=${r.thread_id}#bulle-${r.id}`,
         thread: r.thread_id,
         threadTitle: title,
