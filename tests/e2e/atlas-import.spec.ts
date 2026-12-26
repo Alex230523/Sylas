@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { createPool, type Pool } from "../../src/lib/db";
-import { createPerson } from "../../src/domains/crm/people";
+import { createPerson, deletePerson } from "../../src/domains/crm/people";
 import { createPlace, getPlace, removePlace } from "../../src/domains/travel/places";
 import { createTrip, removeTrip } from "../../src/domains/travel/trips";
 import { archiveItem, createItem } from "../../src/lib/items/items";
@@ -600,6 +600,76 @@ test("souhaits : ajouter, comparer, détailler, en faire un voyage", async () =>
       const place = second ?? first;
       if (place) await removePlace(pool, place, "owner");
     }
+  }
+});
+
+test("souhait : un lien et un compagnon gardés sur la fiche, le compagnon suit le voyage", async () => {
+  const errors: string[] = [];
+  const onError = (error: Error) => errors.push(error.message);
+  page.on("pageerror", onError);
+  const person = await createPerson(pool, { givenName: "Lin", familyName: "Fictive", inICloud: false }, "owner");
+  const ids = async () =>
+    (
+      await pool.query<{ id: string }>(
+        `SELECT id::text FROM items WHERE title = 'Lisbonne Fictive' AND kind IN ('place', 'trip') AND archived_at IS NULL ORDER BY kind DESC`,
+      )
+    ).rows.map((r) => r.id);
+  try {
+    await page.goto("/voyages/souhaits");
+    const form = page.getByRole("form", { name: "Ajouter un souhait" });
+    await form.getByLabel("Lieu").fill("Lisbonne Fictive");
+    await form.getByRole("button", { name: "Ajouter le souhait" }).click();
+    await page.locator("#comparer").getByRole("link", { name: "Lisbonne Fictive" }).click();
+    await expect(page.getByRole("heading", { name: "Lisbonne Fictive", level: 1 })).toBeVisible();
+
+    // Un lien : il s'ouvre ailleurs, sans donner la page d'origine au site.
+    const links = page.getByRole("region", { name: "Liens du souhait" });
+    const addLink = page.getByRole("form", { name: "Ajouter un lien" });
+    await addLink.getByLabel("Adresse (https://…)").fill("https://voyage.example.test/lisbonne");
+    await addLink.getByLabel("Libellé (facultatif)").fill("Le guide");
+    await addLink.getByRole("button", { name: "Garder le lien" }).click();
+    const link = links.getByRole("link", { name: "Le guide" });
+    await expect(link).toHaveAttribute("href", "https://voyage.example.test/lisbonne");
+    await expect(link).toHaveAttribute("rel", /noopener/);
+    await expect(link).toHaveAttribute("rel", /noreferrer/);
+    await expect(links).toContainText("voyage.example.test");
+    await expect(addLink.getByLabel("Adresse (https://…)")).toHaveValue("");
+    // Le même lien une seconde fois : refusé, avec une phrase.
+    await addLink.getByLabel("Adresse (https://…)").fill("https://voyage.example.test/lisbonne");
+    await addLink.getByRole("button", { name: "Garder le lien" }).click();
+    await expect(page.getByText(/déjà gardé/)).toBeVisible();
+    await expect(links.getByRole("listitem")).toHaveCount(1);
+
+    // Un compagnon, choisi dans le carnet.
+    const who = page.getByRole("region", { name: "Compagnons du souhait" });
+    const addWho = page.getByRole("form", { name: "Ajouter un compagnon" });
+    await addWho.getByLabel("Personne du carnet").selectOption({ label: "Lin Fictive" });
+    await addWho.getByRole("button", { name: "Noter ce compagnon" }).click();
+    await expect(who.getByRole("link", { name: "Lin Fictive" })).toBeVisible();
+    await expectNoA11yViolations(page);
+
+    await page.goto("/voyages/souhaits");
+    await expect(page.locator("#comparer table").getByRole("columnheader", { name: "Avec" })).toBeVisible();
+    await expect(page.locator("#comparer table").getByRole("row", { name: /Lisbonne Fictive/ })).toContainText("Lin Fictive");
+    await expectNoA11yViolations(page);
+
+    // Retirer le lien, puis faire du souhait un voyage : Lin en est l'accompagnante.
+    await page.locator("#comparer").getByRole("link", { name: "Lisbonne Fictive" }).click();
+    await links.getByRole("button", { name: /Retirer le lien Le guide/ }).click();
+    await expect(links.getByRole("link", { name: "Le guide" })).toHaveCount(0);
+    await page.getByRole("form", { name: "En faire un voyage" }).getByRole("button", { name: "En faire un voyage" }).click();
+    await expect(page).toHaveURL(/\/voyages\/[0-9a-f-]{36}$/);
+    await expect(page.locator("#accompagnants")).toContainText("Lin Fictive");
+    await expect(page.locator("#accompagnants")).toContainText("tout le voyage");
+    expect(errors).toEqual([]);
+  } finally {
+    page.off("pageerror", onError);
+    // Les spécifications suivantes comptent les voyages, les lieux et les personnes : on ne leur laisse rien.
+    const [first, second] = await ids();
+    if (second) await removeTrip(pool, first!, "owner");
+    const place = second ?? first;
+    if (place) await removePlace(pool, place, "owner");
+    await deletePerson(pool, person.id, "owner");
   }
 });
 

@@ -18,6 +18,7 @@ import {
   wishHistory,
   wishTotals,
 } from "@/domains/travel/wish-compare";
+import { wishCompanionNames } from "@/domains/travel/wish-extras";
 import { listWishes } from "@/domains/travel/wishes";
 import { localDate } from "@/lib/time";
 import { getPool } from "@/server/runtime";
@@ -36,6 +37,9 @@ export default async function WishesPage({ searchParams }: { searchParams: Promi
   const today = localDate();
   const sort = readWishSort((await searchParams).tri);
   const wishes = await listWishes(getPool(), today);
+  // Avec qui : seulement si le module Contacts est allumé, et seulement si quelqu'un est noté.
+  const withWhom = (await wishCompanionNames(getPool())) ?? {};
+  const showWith = wishes.some((w) => w.stage === "wish" && withWhom[w.placeId]?.length);
   const open = sortWishes(
     wishes.filter((w) => w.stage === "wish"),
     sort,
@@ -88,6 +92,7 @@ export default async function WishesPage({ searchParams }: { searchParams: Promi
                       <th scope="col">Budget</th>
                       <th scope="col">Par jour</th>
                       <th scope="col">Mis de côté</th>
+                      {showWith && <th scope="col">Avec</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -115,6 +120,7 @@ export default async function WishesPage({ searchParams }: { searchParams: Promi
                               </span>
                             )}
                           </td>
+                          {showWith && <td>{withWhom[w.placeId]?.join(", ") ?? dash}</td>}
                         </tr>
                       );
                     })}

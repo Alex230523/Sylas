@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { WISH_PRIORITIES, WISH_PRIORITY_LABELS, WISH_SEASONS, WISH_SEASON_LABELS, type WishDetails } from "@/domains/travel/wish-compare";
@@ -238,5 +239,134 @@ export function WishPlanForm({ placeId, today }: { placeId: string; today: strin
       </p>
       <Feedback error={error} notice="" code={errorCode} />
     </form>
+  );
+}
+
+type WishLinkView = { id: string; url: string; label: string | null; host: string };
+type WishCompanionView = { personId: string; name: string };
+
+/**
+ * Liens et compagnons d'un souhait. Un lien est seulement un lien à cliquer : SYLAS ne va jamais le lire.
+ * `companions` à null : module Contacts éteint, rien n'est montré.
+ */
+export function WishExtrasForms({
+  placeId,
+  links,
+  companions,
+  people,
+}: {
+  placeId: string;
+  links: WishLinkView[];
+  companions: WishCompanionView[] | null;
+  people: { id: string; name: string }[];
+}) {
+  const { busy, error, errorCode, run } = useAction();
+  const base = `/api/voyages/lieux/${placeId}/souhait`;
+  const noted = new Set((companions ?? []).map((c) => c.personId));
+  const free = people.filter((p) => !noted.has(p.id));
+  return (
+    <div className="stack" style={{ gap: 12 }}>
+      <section aria-label="Liens du souhait" className="stack" style={{ gap: 6 }}>
+        <h3 className="tiny" style={{ margin: 0 }}>
+          Liens
+        </h3>
+        {links.length > 0 && (
+          <ul className="list" style={{ gap: 4 }}>
+            {links.map((link) => (
+              <li key={link.id} className="row" style={{ flexWrap: "wrap" }}>
+                <span style={{ overflowWrap: "anywhere" }}>
+                  <a href={link.url} target="_blank" rel="noopener noreferrer nofollow">
+                    {link.label ?? link.host}
+                  </a>
+                  {link.label && <span className="tiny soft"> · {link.host}</span>}
+                </span>
+                <button
+                  type="button"
+                  className="btn small"
+                  disabled={busy}
+                  onClick={() => void run(() => api(`${base}/liens/${link.id}`, { method: "DELETE" }))}
+                >
+                  Retirer<span className="sr"> le lien {link.label ?? link.host}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form
+          className="cluster"
+          style={{ alignItems: "flex-end" }}
+          aria-label="Ajouter un lien"
+          onSubmit={submitHandler(async (data, form) => {
+            const body = { url: text(data.get("url")), label: text(data.get("label")) || null };
+            if (await run(() => api(`${base}/liens`, { body }))) form.reset();
+          })}
+        >
+          <label className="field">
+            <span>Adresse (https://…)</span>
+            <input className="input mono" name="url" type="url" required maxLength={2000} pattern="https?://.+" />
+          </label>
+          <label className="field">
+            <span>Libellé (facultatif)</span>
+            <input className="input" name="label" maxLength={200} />
+          </label>
+          <button type="submit" className="btn" disabled={busy}>
+            Garder le lien
+          </button>
+        </form>
+      </section>
+      {companions && (
+        <section aria-label="Compagnons du souhait" className="stack" style={{ gap: 6 }}>
+          <h3 className="tiny" style={{ margin: 0 }}>
+            Avec qui
+          </h3>
+          {companions.length > 0 && (
+            <ul className="list" style={{ gap: 4 }}>
+              {companions.map((c) => (
+                <li key={c.personId} className="row" style={{ flexWrap: "wrap" }}>
+                  <Link href={`/contacts/${c.personId}`}>{c.name}</Link>
+                  <button
+                    type="button"
+                    className="btn small"
+                    disabled={busy}
+                    onClick={() => void run(() => api(`${base}/compagnons/${c.personId}`, { method: "DELETE" }))}
+                  >
+                    Retirer<span className="sr"> {c.name}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {free.length > 0 && (
+            <form
+              className="cluster"
+              style={{ alignItems: "flex-end" }}
+              aria-label="Ajouter un compagnon"
+              onSubmit={submitHandler(async (data, form) => {
+                if (await run(() => api(`${base}/compagnons`, { body: { personId: text(data.get("personId")) } }))) form.reset();
+              })}
+            >
+              <label className="field">
+                <span>Personne du carnet</span>
+                <select className="select" name="personId" required defaultValue="">
+                  <option value="">—</option>
+                  {free.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button type="submit" className="btn" disabled={busy}>
+                Noter ce compagnon
+              </button>
+            </form>
+          )}
+          <p className="tiny soft" style={{ margin: 0 }}>
+            Notés par toi seulement. Quand ce souhait devient un voyage, ils deviennent ses accompagnants.
+          </p>
+        </section>
+      )}
+      <Feedback error={error} notice="" code={errorCode} />
+    </div>
   );
 }
