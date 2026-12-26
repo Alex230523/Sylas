@@ -370,3 +370,34 @@ export function WishExtrasForms({
     </div>
   );
 }
+
+/** Ajouter une tâche qui prépare ce souhait. La tâche vit ensuite dans Tâches : c'est là qu'elle se coche et se modifie. */
+export function WishTaskForm({ placeId }: { placeId: string }) {
+  const { busy, error, errorCode, run } = useAction();
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      <form
+        className="cluster"
+        style={{ alignItems: "flex-end" }}
+        aria-label="Ajouter une tâche au souhait"
+        onSubmit={submitHandler(async (data, form) => {
+          const body = { title: text(data.get("title")), dueOn: text(data.get("dueOn")) || null };
+          if (await run(() => api(`/api/voyages/lieux/${placeId}/souhait/taches`, { body }))) form.reset();
+        })}
+      >
+        <label className="field">
+          <span>À faire pour ce souhait</span>
+          <input className="input" name="title" required maxLength={200} />
+        </label>
+        <label className="field">
+          <span>Pour le (facultatif)</span>
+          <input className="input" name="dueOn" type="date" />
+        </label>
+        <button type="submit" className="btn" disabled={busy}>
+          Ajouter la tâche
+        </button>
+      </form>
+      <Feedback error={error} notice="" code={errorCode} />
+    </div>
+  );
+}

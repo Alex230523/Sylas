@@ -42,10 +42,12 @@ import { createWish, planWish, removeWish, saveWish, wishCreateSchema, wishInput
 import {
   addWishCompanion,
   addWishLink,
+  addWishTask,
   removeWishCompanion,
   removeWishLink,
   wishCompanionSchema,
   wishLinkSchema,
+  wishTaskSchema,
 } from "../domains/travel/wish-extras";
 import { defineAction } from "./action";
 
@@ -459,6 +461,17 @@ export const addWishLinkAction = defineAction({
   agents: "autonomous",
   input: z.object({ id, link: wishLinkSchema }),
   run: async ({ db, actor }, input) => ({ id: await addWishLink(db, input.id, input.link, actor) }),
+});
+
+/** Atlas : une tâche qui prépare un souhait. C'est « préparer » : une IA le fait seule ; la tâche se gère ensuite dans Tâches. */
+export const addWishTaskAction = defineAction({
+  name: "travel.wish.task.add",
+  module: "voyages",
+  summary: "Créer une tâche qui prépare un souhait de voyage",
+  effect: "create",
+  agents: "autonomous",
+  input: z.object({ id, task: wishTaskSchema }),
+  run: async ({ db, actor }, input) => ({ id: await addWishTask(db, input.id, input.task, actor) }),
 });
 
 export const removeWishLinkAction = defineAction({

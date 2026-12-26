@@ -4,7 +4,7 @@ import { formatDayYear } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { PlaceActions, PlacePresenceActions } from "@/components/memory/place-forms";
 import { MergeButton, PlaceOpinion, PlaceVisitForm } from "@/components/travel/place-card-forms";
-import { WishExtrasForms, WishForm, WishPlanForm } from "@/components/travel/wish-forms";
+import { WishExtrasForms, WishForm, WishPlanForm, WishTaskForm } from "@/components/travel/wish-forms";
 import { localDate } from "@/lib/time";
 import { countriesByName, countryName } from "@/domains/travel/countries";
 import { PLACE_KIND_LABELS } from "@/domains/travel/format";
@@ -17,7 +17,7 @@ import { immichStatus } from "@/connectors/photos-accounts";
 import { listPlaces } from "@/domains/travel/places";
 import { WISH_STAGE_LABELS, wishHistory } from "@/domains/travel/wish-compare";
 import { companionCandidates } from "@/domains/travel/companions";
-import { wishExtras } from "@/domains/travel/wish-extras";
+import { wishExtras, wishTasks } from "@/domains/travel/wish-extras";
 import { getWish, wishesCalendar } from "@/domains/travel/wishes";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -81,6 +81,8 @@ export default async function PlacePage({
   // Liens et compagnons du souhait ; le carnet n'est lu que si le module Contacts est allumé (`companions` non nul).
   const extras = wish ? await wishExtras(pool, place.id) : { links: [], companions: null };
   const carnet = extras.companions ? await companionCandidates(pool) : [];
+  // Les tâches qui préparent ce souhait ; null : module Tâches éteint, rien n'est lu ni montré.
+  const tasks = wish ? await wishTasks(pool, place.id) : null;
   // Un lieu sans visite peut devenir un souhait ; un lieu visité ne garde que le fil de son ancien souhait.
   const wishable = !dated && place.presence !== "confirmed";
   const emptyWish = { priority: null, season: null, year: null, days: null, budgetCents: null, savedCents: null, activities: null };
@@ -289,6 +291,28 @@ export default async function PlacePage({
               <>
                 <WishForm placeId={place.id} wish={wish ?? emptyWish} year={Number(today.slice(0, 4))} removable={Boolean(wish)} />
                 {wish && <WishExtrasForms placeId={place.id} links={extras.links} companions={extras.companions} people={carnet} />}
+                {wish && tasks && (
+                  <section aria-label="Tâches du souhait" className="stack" style={{ gap: 6 }}>
+                    <h3 className="tiny" style={{ margin: 0 }}>
+                      À faire
+                    </h3>
+                    {tasks.length > 0 && (
+                      <ul className="list" style={{ gap: 4 }}>
+                        {tasks.map((task) => (
+                          <li key={task.id} className="row">
+                            <Link href={`/taches/${task.id}`}>{task.done ? <s>{task.title}</s> : task.title}</Link>
+                            <span className="mono tiny">{task.done ? "Fait" : task.dueOn ? formatDayYear(task.dueOn) : ""}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <WishTaskForm placeId={place.id} />
+                    <p className="tiny soft" style={{ margin: 0 }}>
+                      De vraies tâches : elles se cochent dans Tâches. Quand ce souhait devient un voyage, celles qui restent ouvertes
+                      rejoignent sa checklist.
+                    </p>
+                  </section>
+                )}
                 {wish && !wish.trip && wish.stage === "wish" && <WishPlanForm placeId={place.id} today={today} />}
               </>
             ) : (
@@ -426,7 +450,8 @@ export default async function PlacePage({
                 <ul className="list tiny" style={{ gap: 4 }}>
                   <li>
                     Passent sur la fiche gardée : {plural(preview.stops, "étape de voyage", "étapes de voyage")},{" "}
-                    {plural(preview.tickets, "billet", "billets")}, {plural(preview.mentions, "mention", "mentions")}.
+                    {plural(preview.tickets, "billet", "billets")}, {plural(preview.mentions, "mention", "mentions")}
+                    {preview.tasks > 0 ? `, ${plural(preview.tasks, "tâche", "tâches")}` : ""}.
                   </li>
                   <li>
                     Visites après la fusion :{" "}

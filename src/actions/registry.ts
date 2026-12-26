@@ -360,6 +360,7 @@ const ACTIONS = {
   "travel.place.merge": travel.mergePlacesAction,
   "travel.wish.create": travel.createWishAction,
   "travel.wish.link.add": travel.addWishLinkAction,
+  "travel.wish.task.add": travel.addWishTaskAction,
   "travel.wish.link.remove": travel.removeWishLinkAction,
   "travel.wish.companion.add": travel.addWishCompanionAction,
   "travel.wish.companion.remove": travel.removeWishCompanionAction,

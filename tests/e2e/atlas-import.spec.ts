@@ -722,6 +722,50 @@ test("souhaits : la colonne Agenda dit si la durée voulue tient dans la périod
   }
 });
 
+test("souhait : une tâche créée sur la fiche rejoint la checklist du voyage", async () => {
+  const errors: string[] = [];
+  const onError = (error: Error) => errors.push(error.message);
+  page.on("pageerror", onError);
+  const ids = async (kinds: string[]) =>
+    (
+      await pool.query<{ id: string }>(
+        `SELECT id::text FROM items
+          WHERE title = ANY($1::text[]) AND kind = ANY($2::text[]) AND archived_at IS NULL ORDER BY kind DESC`,
+        [["Naxos Fictive", "Réserver le ferry fictif"], kinds],
+      )
+    ).rows.map((r) => r.id);
+  try {
+    await page.goto("/voyages/souhaits");
+    const form = page.getByRole("form", { name: "Ajouter un souhait" });
+    await form.getByLabel("Lieu").fill("Naxos Fictive");
+    await form.getByRole("button", { name: "Ajouter le souhait" }).click();
+    await page.locator("#comparer").getByRole("link", { name: "Naxos Fictive" }).click();
+    await expect(page.getByRole("heading", { name: "Naxos Fictive", level: 1 })).toBeVisible();
+
+    // Une vraie tâche : elle mène à sa fiche dans Tâches.
+    const tasks = page.getByRole("region", { name: "Tâches du souhait" });
+    const addTask = page.getByRole("form", { name: "Ajouter une tâche au souhait" });
+    await addTask.getByLabel("À faire pour ce souhait").fill("Réserver le ferry fictif");
+    await addTask.getByRole("button", { name: "Ajouter la tâche" }).click();
+    const task = tasks.getByRole("link", { name: "Réserver le ferry fictif" });
+    await expect(task).toHaveAttribute("href", /^\/taches\/[0-9a-f-]{36}$/);
+    await expect(addTask.getByLabel("À faire pour ce souhait")).toHaveValue("");
+    await expectNoA11yViolations(page);
+
+    // Le souhait devient un voyage : la tâche est dans sa checklist.
+    await page.getByRole("form", { name: "En faire un voyage" }).getByRole("button", { name: "En faire un voyage" }).click();
+    await expect(page).toHaveURL(/\/voyages\/[0-9a-f-]{36}$/);
+    await expect(page.locator("#checklist").getByRole("link", { name: "Réserver le ferry fictif" })).toBeVisible();
+    expect(errors).toEqual([]);
+  } finally {
+    page.off("pageerror", onError);
+    // Les spécifications suivantes comptent les tâches, les voyages et les lieux : on ne leur laisse rien.
+    for (const id of await ids(["task"])) await archiveItem(pool, id, "owner");
+    for (const id of await ids(["trip"])) await removeTrip(pool, id, "owner");
+    for (const id of await ids(["place"])) await removePlace(pool, id, "owner");
+  }
+});
+
 test("fiche d'un lieu : favori, note, visite à la main, puis fusion de deux fiches après aperçu", async () => {
   const errors: string[] = [];
   const onError = (error: Error) => errors.push(error.message);

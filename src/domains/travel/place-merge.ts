@@ -44,6 +44,8 @@ export type MergePreview = {
   stops: number;
   tickets: number;
   mentions: number;
+  /** Tâches qui préparent la fiche absorbée (ses tâches de souhait) : elles suivent toujours, ce sont de vraies tâches. */
+  tasks: number;
   /** Cases vides de la fiche gardée que l'autre remplit, par leur nom en français. */
   filled: string[];
   /** Cases où les deux fiches disent autre chose : celle de la fiche gardée reste. */
@@ -116,12 +118,15 @@ function plan(keep: Side, other: Side) {
 
 async function counts(db: Queryable, keepId: string, otherId: string) {
   const row = (
-    await db.query<{ stops: number; tickets: number; mentions: number; keep_wish: boolean; other_wish: boolean }>(
+    await db.query<{ stops: number; tickets: number; mentions: number; tasks: number; keep_wish: boolean; other_wish: boolean }>(
       `SELECT (SELECT count(*)::int FROM trip_stops s JOIN items ti ON ti.id = s.trip_id WHERE s.place_id = $2 AND ti.archived_at IS NULL) AS stops,
               (SELECT count(*)::int FROM tickets t JOIN items i ON i.id = t.item_id WHERE t.place_id = $2 AND i.archived_at IS NULL) AS tickets,
               (SELECT count(*)::int FROM item_links l JOIN items f ON f.id = l.from_item_id
                 WHERE l.to_item_id = $2 AND l.relation = 'mentions' AND f.archived_at IS NULL
                   AND NOT EXISTS (SELECT 1 FROM item_links k WHERE k.from_item_id = l.from_item_id AND k.to_item_id = $1 AND k.relation = 'mentions')) AS mentions,
+              (SELECT count(*)::int FROM item_links l JOIN items f ON f.id = l.from_item_id
+                WHERE l.to_item_id = $2 AND l.relation = 'prepares' AND f.kind = 'task' AND f.archived_at IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM item_links k WHERE k.from_item_id = l.from_item_id AND k.to_item_id = $1 AND k.relation = 'prepares')) AS tasks,
               EXISTS (SELECT 1 FROM travel_wishes WHERE place_id = $1) AS keep_wish,
               EXISTS (SELECT 1 FROM travel_wishes WHERE place_id = $2) AS other_wish`,
       [keepId, otherId],
@@ -148,6 +153,7 @@ async function build(db: Queryable, keepId: string, otherId: string, lock: boole
     stops: c.stops,
     tickets: c.tickets,
     mentions: c.mentions,
+    tasks: c.tasks,
     filled,
     kept,
     firstVisitedOn: next.firstVisitedOn,
@@ -183,6 +189,14 @@ export async function mergePlaces(db: Queryable, keepId: string, otherId: string
       `UPDATE item_links l SET to_item_id = $1
         WHERE l.to_item_id = $2 AND l.relation = 'mentions'
           AND NOT EXISTS (SELECT 1 FROM item_links k WHERE k.from_item_id = l.from_item_id AND k.to_item_id = $1 AND k.relation = 'mentions')`,
+      [keep, other],
+    );
+    // Les tâches qui préparaient la fiche absorbée préparent la fiche gardée, que son souhait soit repris ou non.
+    await client.query(
+      `UPDATE item_links l SET to_item_id = $1
+         FROM items f
+        WHERE f.id = l.from_item_id AND f.kind = 'task' AND l.to_item_id = $2 AND l.relation = 'prepares'
+          AND NOT EXISTS (SELECT 1 FROM item_links k WHERE k.from_item_id = l.from_item_id AND k.to_item_id = $1 AND k.relation = 'prepares')`,
       [keep, other],
     );
     if (preview.wish === "moved") await client.query(`UPDATE travel_wishes SET place_id = $1 WHERE place_id = $2`, [keep, other]);

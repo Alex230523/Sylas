@@ -8,6 +8,7 @@ import { isLocalDate, localDate, TIME_ZONE } from "../../lib/time";
 import { countryName } from "./countries";
 import { countryCodeSchema, createPlace } from "./places";
 import { addStop, createTrip } from "./trips";
+import { carryWishTasks } from "./wish-extras";
 import { compareWithCalendar, wishWindow, type DayRange, type WishCalendar } from "./wish-calendar";
 import { WISH_SEASONS, type WishPriority, type WishRow, type WishSeason, type WishStage } from "./wish-compare";
 
@@ -208,6 +209,8 @@ export async function planWish(
     );
     if (companions.rowCount)
       await emitEvent(client, { type: "travel.companion_changed", actor, itemId: tripId, payload: { action: "added" } });
+    // Les tâches encore ouvertes du souhait préparent aussi le voyage : elles arrivent dans sa checklist.
+    await carryWishTasks(client, placeId, tripId, actor);
     await client.query(`UPDATE travel_wishes SET trip_id = $2, planned_on = $3 WHERE place_id = $1`, [placeId, tripId, today]);
     await emitEvent(client, { type: "travel.wish_planned", actor, itemId: placeId, payload: { dated: Boolean(data.startsOn) } });
     return tripId;
