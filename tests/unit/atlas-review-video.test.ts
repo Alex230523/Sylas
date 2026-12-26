@@ -22,6 +22,18 @@ const sequence = (extra: Partial<ReviewSequence> = {}): ReviewSequence => ({
 });
 
 describe("diapositives de la vidéo", () => {
+  it("avec une photo de couverture, la vidéo ouvre sur elle, puis la carte, puis les séquences", () => {
+    const sequences = [{ id: "ouverture" as const, number: "01", title: "Ouverture", lines: ["Une ligne."], items: [] }];
+    const plain = reviewSlides("Mon année fictive", sequences);
+    const withPhoto = reviewSlides("Mon année fictive", sequences, { caption: "Grand tour fictif" });
+    expect(plain.map((s) => s.kind)).toEqual(["cover", "sequence"]);
+    expect(withPhoto.map((s) => s.kind)).toEqual(["photo", "cover", "sequence"]);
+    expect(withPhoto[0]).toMatchObject({ title: "Mon année fictive", lines: ["Grand tour fictif"] });
+    // Une diapositive de plus : trois secondes et demie de plus.
+    expect(videoDurationMs(withPhoto.length) - videoDurationMs(plain.length)).toBe(VIDEO.slideMs);
+    expect(reviewSlides("Mon année fictive", sequences, null)).toEqual(plain);
+  });
+
   it("une couverture, puis une diapositive par séquence, dans l'ordre du bilan", () => {
     const slides = reviewSlides("Mon année 2025", [sequence(), sequence({ id: "decouvertes", number: "02", title: "Découvertes" })]);
     expect(slides.map((s) => [s.kind, s.number, s.title])).toEqual([

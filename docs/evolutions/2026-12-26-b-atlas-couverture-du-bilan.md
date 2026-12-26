@@ -7,6 +7,7 @@ Suite de « Mon année en voyages ». Branche `claude/atlas-couverture-bilan`.
 - **Voyages › Mon année** : sous le titre, une photo de couverture. C'est la couverture d'un voyage de l'année (celle qu'Alex voit déjà sur la fiche du voyage), avec le nom du voyage en légende et un lien vers ses photos.
 - **Régler le bilan** : « Photo de couverture » — Automatique, Aucune, ou celle d'un voyage de l'année au choix.
 - La photo part aussi dans le PDF (impression du navigateur) de la version privée.
+- **Vidéo du bilan** : quand il y a une couverture, la vidéo ouvre sur elle (plein cadre, titre du bilan et nom du voyage en bas), puis la carte de l'année, puis les séquences — une diapositive de plus, soit trois secondes et demie. Si la photo ne se lit pas au moment d'enregistrer (Immich éteint), la vidéo commence par la carte, comme avant.
 
 ## Règles
 
@@ -20,11 +21,11 @@ Suite de « Mon année en voyages ». Branche `claude/atlas-couverture-bilan`.
 ## Comment
 
 - Migration `202612261015_bilan_couverture.sql` : colonnes `travel_year_reviews.cover_trip_id` et `cover_hidden`. Additive ; non appliquée en production.
-- `year-review.ts` : `pickReviewCover` (pur), `YearReview.cover`. `year-review-store.ts` : `yearCoverCandidates`, couverture dans `saveReviewCustomization`.
+- `year-review.ts` : `pickReviewCover` (pur), `YearReview.cover`. `review-video.ts` : diapositive « photo » ; `review-video.tsx` la charge par la route privée (même origine) et la dessine. `year-review-store.ts` : `yearCoverCandidates`, couverture dans `saveReviewCustomization`.
 - Pas de nouvelle action (`travel.year_review.save` porte le choix), de route ni de dépendance.
 
 ## Ce que ce lot ne fait pas
 
-- La photo dans la vidéo du bilan (sa couverture reste la carte de l'année) et dans la carte en image.
+- La photo dans la carte en image (SVG, PNG).
 - Choisir une photo précise pour le bilan : on choisit un voyage, et c'est sa couverture qui sert (elle se change sur la fiche du voyage).
 - Une couverture pour un lieu.
