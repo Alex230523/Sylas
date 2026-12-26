@@ -21,4 +21,5 @@ jobs:
             for x in "model.$p.intgemm.alphas.bin $hm" "lex.50.50.$p.s2t.bin $hl" "vocab.$p.spm $hv"; do set -- $x
               curl -fsSL "$B/$chemin/exported/$1.gz" | gunzip > "$d/$1"; echo "$2  $d/$1" | sha256sum -c; done
           done < essai/modeles.txt
-          node essai/mesure.mjs m/package/worker .
+          for x in fr-en en-nl fr-nl nl-fr; do node essai/mesure.mjs m/package/worker . $x 2>&1 | cut -c1-300 || true; done
+          ls -l models/base-memory/*

@@ -12,12 +12,14 @@ const M = await moteur(process.argv[2]);
 console.log(`moteur prêt en ${Math.round(performance.now() - t0)} ms`);
 for (const genre of ["base-memory"]) {
   const service = new M.BlockingService({ cacheSize: 0 }), m = {};
-  for (const p of ["nlen", "enfr", "deen", "fren", "ennl"]) {
+  const chemins = { "nl-fr": ["nlen", "enfr"], "en-fr": ["enfr"], "de-fr": ["deen", "enfr"], "fr-nl": ["fren", "ennl"], "fr-en": ["fren"], "en-nl": ["ennl"] };
+  T.en2 = T.en;
+  for (const p of chemins[process.argv[4]]) {
     const d = `${process.argv[3]}/models/${genre}/${p}`, f = (x) => readFileSync(`${d}/${readdirSync(d).find((n) => n.startsWith(x))}`);
     const t = performance.now(); m[p] = modele(M, { model: f("model"), lex: f("lex"), vocab: f("vocab") });
     console.log(`${genre} ${p} chargé en ${Math.round(performance.now() - t)} ms`);
   }
-  for (const [de, vers, chemin] of [["nl", "fr", ["nlen", "enfr"]], ["en", "fr", ["enfr"]], ["de", "fr", ["deen", "enfr"]], ["fr", "nl", ["fren", "ennl"]], ["fr", "en", ["fren"]]]) {
+  { const [de, vers] = process.argv[4].split("-"), chemin = chemins[process.argv[4]];
     console.log(`== ${genre} ${de} vers ${vers}`);
     for (const x of T[de]) { const t = performance.now(); const [y] = traduire(M, service, chemin.map((c) => m[c]), [x]); console.log(`${String(Math.round(performance.now() - t)).padStart(5)} ms | ${x}\n         | ${y}`); }
   }
