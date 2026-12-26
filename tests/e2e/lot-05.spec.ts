@@ -1529,7 +1529,13 @@ test("plan 44 : conseils coupés par défaut, semaine proposée et expliquée, m
   await expect
     .poll(async () => (await pool.query(`SELECT count(*)::int AS n FROM workouts WHERE status = 'planned'`)).rows[0].n)
     .toBe(before + count);
-  await expect(page.getByRole("region", { name: /^Déjà prévu cette semaine/ }).getByText(/à 14:00/)).toBeVisible();
+  // Même raison que plus haut : entre 14 h et 15 h, deux séances inscrites portent cette heure.
+  await expect(
+    page
+      .getByRole("region", { name: /^Déjà prévu cette semaine/ })
+      .getByText(/à 14:00/)
+      .first(),
+  ).toBeVisible();
   // Page relue : la confirmation reste, même quand la proposition n'a plus rien à proposer.
   await expect(proposal.getByText(new RegExp(`${count} séances? inscrites? dans l'agenda`))).toBeVisible();
   expect((await pool.query(`SELECT count(*)::int AS n FROM ai_calls`)).rows[0].n).toBe(calls);
