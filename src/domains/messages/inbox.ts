@@ -51,6 +51,7 @@ export type Conversation = {
   favorite?: boolean;
   pinned?: boolean;
   archived?: boolean;
+  translate?: boolean;
   categories?: string[];
   /** Le dernier message vient d'Alex : rien n'attend sa réponse. */
   lastFromMe?: boolean;
@@ -118,6 +119,7 @@ export function fromThread(thread: ThreadSummary): Conversation {
     favorite: thread.favorite,
     pinned: thread.pinned,
     archived: thread.archived,
+    translate: thread.translate,
     categories: thread.categories,
     lastFromMe: thread.last?.direction === "out",
     privateMode: thread.privateMode,

@@ -3,6 +3,7 @@ import { listContexts } from "@/lib/contexts/contexts";
 import { localDate } from "@/lib/time";
 import Link from "next/link";
 import { Empty } from "@/components/hud";
+import { translationService } from "@/lib/env";
 import { isModuleEnabled } from "@/lib/modules/settings";
 import { requireOwnerPage } from "@/server/session";
 import { ShareMessage } from "@/components/messages/share";
@@ -331,6 +332,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
             rules.filter((r) => r.scope === "conversation").map((r) => [r.target, r.throughQuiet ? "always" : r.mode]),
           )}
           replyFirst={params.repondre === "1"}
+          translator={translationService() !== undefined}
           paneSizes={{ large: appearance.paneSizes["messages@large"], bureau: appearance.paneSizes["messages@bureau"] }}
         />
       </MessagesLayout>

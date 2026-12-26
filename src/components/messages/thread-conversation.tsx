@@ -11,6 +11,7 @@ import { api } from "../use-api";
 import type { Gestures } from "@/domains/messages/alert-rules";
 import { ThreadAlertChoice, type AlertChoice } from "./alert-mode";
 import type { MediaFile } from "@/domains/messages/medias";
+import type { VoiceState } from "@/domains/messages/transcripts";
 import type { Quoted } from "@/domains/messages/quotes";
 import { SubThread } from "./sub-thread";
 import { CatchUp } from "./catch-up";
@@ -20,6 +21,9 @@ import { ThreadProjects } from "./thread-projects";
 import { MediaGallery } from "./media-gallery";
 import { mediaLabel, MediaPiece, type Media } from "./media-piece";
 import { SWIPE_DISTANCE, useGestures } from "./gestures";
+import { BubbleText } from "./translation";
+import translationStyles from "./translation.module.css";
+import { useTranslations } from "./use-translations";
 
 /**
  * Une conversation ouverte (Communication V7, MSG7 et MSG8) : les messages du plus ancien au plus récent, rangés
@@ -39,6 +43,8 @@ type Entry = {
   media: Media[];
   /** Les pièces déjà demandées à la relève du Mac, et où elles en sont. */
   files: MediaFile[];
+  /** Le texte des vocaux, ou pourquoi il manque. */
+  voices: VoiceState[];
   kind: string;
   sentAt: string;
   editedAt: string | null;
@@ -66,10 +72,14 @@ const SEEN_DELAY_MS = 700;
 /** À partir de dix non-lus, SYLAS propose de les résumer (V7, choix 31). */
 const MANY_UNREAD = 10;
 
-/** Les liens d'un message deviennent cliquables (http et https seulement) ; le reste est du texte. */
-function withLinks(text: string): ReactNode[] {
+/**
+ * Les liens d'un message deviennent cliquables (http et https seulement) ; le reste est du texte. Dans une traduction, seuls
+ * les liens de l'original le sont.
+ */
+function withLinks(text: string, original = text): ReactNode[] {
+  const allowed: string[] = original.match(/https?:\/\/[^\s<>"]+/g) ?? [];
   return text.split(/(https?:\/\/[^\s<>"]+)/g).map((part, i) =>
-    /^https?:\/\//.test(part) ? (
+    allowed.includes(part) ? (
       <a key={i} href={part} target="_blank" rel="noopener noreferrer nofollow">
         {part}
       </a>
@@ -96,6 +106,7 @@ export function ThreadConversation({
   otherProjects,
   projects,
   archived,
+  translate,
   privateMode,
   alert,
   gestures,
@@ -122,6 +133,8 @@ export function ThreadConversation({
   otherProjects: string[];
   projects: { id: string; label: string }[];
   archived: boolean;
+  /** Le traducteur local (17D) : pas installé, installé, ou « Traduire ce fil ». */
+  translate: "absent" | "sur-demande" | "fil";
   privateMode: boolean;
   alert: AlertChoice;
   gestures: Gestures;
@@ -156,6 +169,7 @@ export function ThreadConversation({
   const sentUpTo = useRef<string | null>(null);
   const { busy, error, notice, run } = useAction();
   const router = useRouter();
+  const translations = useTranslations(threadId, entries, translate === "fil");
 
   const fetchPage = useCallback(
     (before?: Entry) =>
@@ -212,7 +226,7 @@ export function ThreadConversation({
       node.scrollTop = node.scrollHeight - keepFrom.current;
       keepFrom.current = null;
     } else if (atBottom.current) node.scrollTop = node.scrollHeight;
-  }, [entries]);
+  }, [entries, translations.shown]);
 
   // Un lien vers un message précis (`#bulle-…`, étape 10B) : on remonte jusqu'à lui, cinquante pages au plus, puis on le montre.
   const wanted = useRef("");
@@ -434,6 +448,19 @@ export function ThreadConversation({
           >
             {archived ? "Sortir des archives" : "Archiver"}
           </button>
+          {translate !== "absent" && (
+            <button
+              type="button"
+              className={`btn small ${translationStyles.choice}`}
+              aria-pressed={translate === "fil"}
+              disabled={busy}
+              onClick={() =>
+                void run(() => api("/api/messages/fils/classement", { body: { threadId, flag: "translate", value: translate !== "fil" } }))
+              }
+            >
+              Traduire ce fil
+            </button>
+          )}
           <button type="button" className="btn small" onClick={() => setCatching(true)} aria-haspopup="dialog">
             Rattraper
           </button>
@@ -451,6 +478,14 @@ export function ThreadConversation({
         </span>
       </div>
       <Feedback error={error} notice={notice} />
+      {translations.failed && (
+        <p className="tiny" role="alert">
+          {translations.failed}{" "}
+          <button type="button" className="btn small" onClick={translations.retry}>
+            Réessayer
+          </button>
+        </p>
+      )}
       {seeking && (
         <p className="tiny" role="status">
           {seeking === "oui" ? "Recherche du message…" : "Ce message est trop ancien pour être montré ici : remonte la conversation."}
@@ -538,7 +573,15 @@ export function ThreadConversation({
                   ) : (
                     <>
                       {e.replyTo && <QuotedMessage quoted={e.quoted} title={title} onShow={(id) => reveal(id, e.id)} />}
-                      {e.text && <span className="msg-text">{withLinks(e.text)}</span>}
+                      {e.text && (
+                        <BubbleText
+                          text={e.text}
+                          translation={translations.of(e.id)}
+                          links={withLinks}
+                          onToggle={() => translations.toggle(e.id)}
+                          onChoose={(from) => translations.translate(e, from)}
+                        />
+                      )}
                       {e.media.map((m, j) => (
                         <MediaPiece
                           key={j}
@@ -546,6 +589,7 @@ export function ThreadConversation({
                           index={j}
                           media={m}
                           file={e.files.find((f) => f.index === j) ?? null}
+                          voice={e.voices.find((v) => v.index === j) ?? null}
                           platform={platform}
                           about={`de ${e.direction === "out" ? "vous" : (e.author ?? title)}, ${time.format(new Date(e.sentAt))}`}
                           available={platform !== "Slack"}
@@ -602,6 +646,15 @@ export function ThreadConversation({
             setMenu(null);
             void save(chosen);
           }}
+          onTranslate={
+            translate === "absent" || !menu.text.trim()
+              ? undefined
+              : () => {
+                  const chosen = menu;
+                  setMenu(null);
+                  translations.translate(chosen);
+                }
+          }
           onTransform={() => {
             setTransforming(menu.id);
             setMenu(null);
@@ -744,6 +797,7 @@ function BubbleMenu({
   appLink,
   onReply,
   onSave,
+  onTranslate,
   onTransform,
   onClose,
 }: {
@@ -752,6 +806,8 @@ function BubbleMenu({
   appLink: string;
   onReply: () => void;
   onSave: () => void;
+  /** Absent quand il n'y a pas de traducteur local, ou pas de texte. */
+  onTranslate?: () => void;
   onTransform: () => void;
   onClose: () => void;
 }) {
@@ -767,6 +823,11 @@ function BubbleMenu({
           <button type="button" className="btn" onClick={onSave}>
             {entry.saved ? "Retirer des enregistrés" : "Enregistrer"}
           </button>
+          {onTranslate && (
+            <button type="button" className="btn" onClick={onTranslate}>
+              Traduire
+            </button>
+          )}
           <button type="button" className="btn" onClick={onTransform}>
             Transformer en…
           </button>

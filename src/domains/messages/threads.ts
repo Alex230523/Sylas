@@ -414,8 +414,9 @@ async function applyEntry(
       `UPDATE message_entries SET content_encrypted = $2, deleted_at = now(), revision = revision + 1, text_length = 0 WHERE id = $1`,
       [row.id, encryptField(keys, JSON.stringify(content), `message_entries/${row.id}`)],
     );
-    // Un fichier déjà apporté dans SYLAS part avec le message.
+    // Un fichier déjà apporté dans SYLAS, et le texte d'un vocal, partent avec le message.
     await db.query(`DELETE FROM message_media_files WHERE entry_id = $1`, [row.id]);
+    await db.query(`DELETE FROM message_transcripts WHERE entry_id = $1`, [row.id]);
     return "updated";
   }
   const previous = JSON.parse(decryptField(keys, row.content_encrypted, `message_entries/${row.id}`)) as StoredContent;
@@ -519,6 +520,8 @@ export type ThreadSummary = {
   pinned: boolean;
   /** Rangée dans SYLAS (09E) ; revient au prochain message reçu. */
   archived: boolean;
+  /** « Traduire ce fil » (17D). */
+  translate: boolean;
   categories: string[];
   /** Projets secondaires encore ouverts, sans le principal (15A). */
   otherProjects: string[];
@@ -548,6 +551,7 @@ type ThreadRow = {
   favorite: boolean;
   pinned: boolean;
   archived: boolean;
+  translate: boolean;
   unread: number;
   categories: string[];
   other_projects: string[];
@@ -560,6 +564,7 @@ const THREAD_SELECT = `SELECT t.id, a.id AS account_id, a.platform, a.source, t.
     (a.history_complete_at IS NOT NULL OR t.history_complete_at IS NOT NULL) AS history_complete,
     (SELECT min(sent_at) FROM message_entries o WHERE o.thread_id = t.id) AS oldest_seen_at,
     t.read_sort_key, t.favorite_at IS NOT NULL AS favorite, t.pinned_at IS NOT NULL AS pinned, t.archived_at IS NOT NULL AS archived,
+    t.translate_at IS NOT NULL AS translate,
     (SELECT count(*)::int FROM message_entries u WHERE u.thread_id = t.id AND u.direction = 'in' AND u.deleted_at IS NULL
         AND (t.read_sort_key IS NULL OR u.sort_key > t.read_sort_key)) AS unread,
     coalesce((SELECT array_agg(c.category_id ORDER BY c.category_id) FROM message_thread_categories c WHERE c.thread_id = t.id), '{}') AS categories,
@@ -599,6 +604,7 @@ function toSummary(keys: Keyring, row: ThreadRow): ThreadSummary {
     favorite: row.favorite,
     pinned: row.pinned,
     archived: row.archived,
+    translate: row.translate,
     categories: row.categories,
     otherProjects: row.other_projects,
   };
