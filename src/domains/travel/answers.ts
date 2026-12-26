@@ -1,3 +1,5 @@
+import { formatMoney } from "./money";
+import { sortWishes, whenLabel, WISH_PRIORITY_LABELS, type WishRow } from "./wish-compare";
 import { addDays } from "../../lib/time";
 import { countryCodeFromName, countryName } from "./countries";
 import { normName } from "./pin-traveler";
@@ -162,7 +164,7 @@ function year(facts: AtlasFacts, today: string, y: number): AtlasAnswer {
   };
 }
 
-function wishlist(facts: AtlasFacts): AtlasAnswer {
+function wishlist(facts: AtlasFacts, details: readonly WishRow[] = []): AtlasAnswer {
   const wishes = facts.places.filter((p) => !p.firstVisitedOn && p.presence === "wishlist");
   if (!wishes.length) return { text: "Aucun souhait dans l'atlas d'Alex.", sensitive: false };
   const by = new Map<string, string[]>();
@@ -170,10 +172,35 @@ function wishlist(facts: AtlasFacts): AtlasAnswer {
   const lines = [...by.entries()]
     .sort((a, b) => countryName(a[0] || null).localeCompare(countryName(b[0] || null), "fr"))
     .map(([code, list]) => `- ${code ? countryName(code) : "Sans pays"} : ${names(list.sort((a, b) => a.localeCompare(b, "fr")))}`);
-  return { text: [`${plural(wishes.length, "souhait")} :`, ...lines].join("\n"), sensitive: true };
+  // Le détail noté par Alex (Voyages › Souhaits), pour les souhaits qui en ont un, du plus prioritaire au moins.
+  const open = new Set(wishes.map((p) => p.id));
+  const detailed = sortWishes(
+    details.filter((w) => open.has(w.placeId) && wishDetail(w) !== null),
+    "priorite",
+  );
+  const extra = detailed.length ? ["Détail noté par Alex :", ...detailed.map((w) => `- ${w.name} : ${wishDetail(w)}`)] : [];
+  return { text: [`${plural(wishes.length, "souhait")} :`, ...lines, ...extra].join("\n"), sensitive: true };
 }
 
-export function answerAtlas(facts: AtlasFacts, question: AtlasQuestion, today: string): AtlasAnswer {
+/** « priorité haute, été 2027, 8 jours, budget 1 200 €, 300 € mis de côté » ; null si rien n'est noté. */
+function wishDetail(w: WishRow): string | null {
+  const parts = [
+    w.priority ? `priorité ${WISH_PRIORITY_LABELS[w.priority].toLowerCase()}` : null,
+    whenLabel(w)?.toLowerCase() ?? null,
+    w.days ? plural(w.days, "jour") : null,
+    w.budgetCents !== null ? `budget ${formatMoney(w.budgetCents, "EUR")}` : null,
+    w.savedCents !== null ? `${formatMoney(w.savedCents, "EUR")} mis de côté` : null,
+  ].filter(Boolean);
+  return parts.length ? parts.join(", ") : null;
+}
+
+/** `extras.wishes` : le détail des souhaits, quand l'appelant l'a lu (`listWishes`). Sans lui, la liste reste nue. */
+export function answerAtlas(
+  facts: AtlasFacts,
+  question: AtlasQuestion,
+  today: string,
+  extras: { wishes?: readonly WishRow[] } = {},
+): AtlasAnswer {
   switch (question.about) {
     case "summary":
       return summary(facts, today);
@@ -184,6 +211,6 @@ export function answerAtlas(facts: AtlasFacts, question: AtlasQuestion, today: s
     case "year":
       return year(facts, today, question.year);
     case "wishlist":
-      return wishlist(facts);
+      return wishlist(facts, extras.wishes);
   }
 }

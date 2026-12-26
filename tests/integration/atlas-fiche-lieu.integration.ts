@@ -4,6 +4,9 @@ import { createItem } from "@/lib/items/items";
 import { linkItems } from "@/lib/items/links";
 import { listPlaces, getPlace } from "@/domains/travel/places";
 import { mergePreview } from "@/domains/travel/place-merge";
+import { buildExport, loadExportData } from "@/domains/travel/export";
+import { mapData } from "@/domains/travel/map";
+import { filterPins, parseMapFilter } from "@/domains/travel/map-filter";
 import { placeCard } from "@/domains/travel/place-card";
 import { getWish } from "@/domains/travel/wishes";
 import { createTestDatabase, type TestDatabase } from "../support/database";
@@ -176,6 +179,64 @@ describe("fusionner deux fiches du même lieu", () => {
     const a = await place({ name: "Valdor", countryCode: "BE" });
     const b = await place({ name: "Valdor", countryCode: "FR" });
     expect(await mergePreview(db.pool, a, b)).toMatchObject({ otherCountry: true, kept: ["pays"] });
+  });
+});
+
+describe("favori, note et souhait sur la carte et dans l'export", () => {
+  let star = "";
+  let wish = "";
+
+  beforeAll(async () => {
+    star = await place({ name: "Belvédère Fictif", countryCode: "IT", latitude: 45.1, longitude: 7.6, visitedOn: "2021-07-01" });
+    await runAction(db.pool, owner, "travel.place.update", { id: star, patch: { favorite: true, rating: 5 } });
+    wish = (
+      await runAction(db.pool, owner, "travel.wish.create", {
+        name: "Lagune Fictive",
+        countryCode: "IT",
+        priority: 2,
+        season: "spring",
+        year: 2028,
+        days: 6,
+        budget: 950.5,
+        saved: 100,
+        activities: "Canoë au lever du jour",
+      })
+    ).id;
+  });
+
+  it("la carte sait quels lieux sont favoris, et le filtre ne garde qu'eux", async () => {
+    const { pins } = await mapData(db.pool, TODAY);
+    expect(pins.find((p) => p.id === star)).toMatchObject({ favorite: true, status: "visited" });
+    // « Port-Azur », gardé par la fusion plus haut, est favori lui aussi.
+    const kept = filterPins(pins, parseMapFilter({ favoris: "1" }));
+    expect(kept.map((p) => p.id)).toContain(star);
+    expect(kept.every((p) => p.favorite)).toBe(true);
+    const plain = await place({ name: "Halte Fictive", countryCode: "IT", latitude: 45.2, longitude: 7.7, visitedOn: "2021-07-02" });
+    const again = (await mapData(db.pool, TODAY)).pins;
+    expect(again.find((p) => p.id === plain)).toMatchObject({ favorite: false });
+    expect(filterPins(again, parseMapFilter({ favoris: "1" })).map((p) => p.id)).not.toContain(plain);
+  });
+
+  it("l'export complet porte favori, note et détail du souhait ; la version à partager, rien de cela", async () => {
+    const data = await loadExportData(db.pool, TODAY);
+    expect(data.places.find((p) => p.id === star)).toMatchObject({ favorite: true, rating: 5, wish: null });
+    expect(data.places.find((p) => p.id === wish)).toMatchObject({
+      favorite: false,
+      rating: null,
+      status: "wishlist",
+      wish: { priority: 2, season: "spring", year: 2028, days: 6, budgetCents: 95_050, savedCents: 10_000 },
+    });
+    const full = buildExport(data, "csv", { today: TODAY }).body;
+    expect(full).toMatch(/Lagune Fictive.*,Moyenne,Printemps 2028,6,950\.5,100/);
+    expect(full).toMatch(/Belvédère Fictif.*,oui,5,/);
+    // Les envies écrites ne sortent dans aucun export.
+    for (const format of ["csv", "json", "geojson", "kml"] as const)
+      expect(buildExport(data, format, { today: TODAY }).body).not.toContain("Canoë");
+    for (const format of ["csv", "json"] as const) {
+      const shared = buildExport(data, format, { today: TODAY, shared: true }).body;
+      expect(shared).toContain("Belvédère Fictif");
+      expect(shared).not.toMatch(/Favori|favorite|rating|Souhait|wish|950|Lagune/);
+    }
   });
 });
 

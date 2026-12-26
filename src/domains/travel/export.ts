@@ -7,6 +7,7 @@ import type { Queryable } from "../../lib/db";
 import { localDate } from "../../lib/time";
 import { countryName } from "./countries";
 import { PLACE_KIND_LABELS, type PlaceKind } from "./format";
+import { whenLabel, WISH_PRIORITY_LABELS, type WishPriority, type WishSeason } from "./wish-compare";
 
 /**
  * Exports ouverts de l'atlas : CSV, JSON, GeoJSON et KML. Les données d'Alex
@@ -40,6 +41,18 @@ export type ExportPlace = {
   alias: string | null;
   description: string | null;
   distanceFromHomeM: number | null;
+  /** Ce qu'Alex pense du lieu et ce qu'il en projette : jamais dans la version à partager. */
+  favorite?: boolean;
+  rating?: number | null;
+  wish?: ExportWish | null;
+};
+export type ExportWish = {
+  priority: number | null;
+  season: string | null;
+  year: number | null;
+  days: number | null;
+  budgetCents: number | null;
+  savedCents: number | null;
 };
 export type ExportStop = { placeId: string; name: string; arriveOn: string | null; leaveOn: string | null; notes: string | null };
 export type ExportTrip = {
@@ -73,6 +86,8 @@ const csv = (header: string[], rows: (string | number | null)[][]) =>
   `\uFEFF${[header, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n")}\r\n`;
 const xml = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const round = (value: number, digits: number) => Number(value.toFixed(digits));
+/** Centimes → euros pour un tableur : un nombre, pas un texte avec son symbole. */
+const euros = (cents: number | null | undefined) => (cents === null || cents === undefined ? null : cents / 100);
 
 /** La version expurgée : lieux visités seulement, positions arrondies, ni note ni provenance. Pur. */
 export function redact(data: ExportData): ExportData {
@@ -86,6 +101,9 @@ export function redact(data: ExportData): ExportData {
       description: null,
       distanceFromHomeM: null,
       source: "",
+      favorite: undefined,
+      rating: undefined,
+      wish: undefined,
     }));
   const kept = new Set(places.map((p) => p.id));
   return {
@@ -150,13 +168,45 @@ export function buildExport(
       STATUS_LABELS[p.status],
       p.firstVisitedOn,
       p.lastVisitedOn,
-      ...(shared ? [] : [p.source, p.alias, p.description, p.distanceFromHomeM]),
+      ...(shared
+        ? []
+        : [
+            p.source,
+            p.alias,
+            p.description,
+            p.distanceFromHomeM,
+            p.favorite ? "oui" : null,
+            p.rating ?? null,
+            p.wish?.priority ? WISH_PRIORITY_LABELS[p.wish.priority as WishPriority] : null,
+            p.wish ? whenLabel({ season: p.wish.season as WishSeason | null, year: p.wish.year }) : null,
+            p.wish?.days ?? null,
+            euros(p.wish?.budgetCents),
+            euros(p.wish?.savedCents),
+          ]),
     ]);
     return {
       ...counts,
       fileName: `${stem}-lieux.csv`,
       contentType: "text/csv; charset=utf-8",
-      body: csv(shared ? header : [...header, "Source", "Alias", "Description", "Distance au domicile indiquée par la source (m)"], rows),
+      body: csv(
+        shared
+          ? header
+          : [
+              ...header,
+              "Source",
+              "Alias",
+              "Description",
+              "Distance au domicile indiquée par la source (m)",
+              "Favori",
+              "Note (sur 5)",
+              "Souhait : priorité",
+              "Souhait : quand",
+              "Souhait : jours",
+              "Souhait : budget (€)",
+              "Souhait : mis de côté (€)",
+            ],
+        rows,
+      ),
     };
   }
   if (format === "csv-voyages") {
@@ -300,12 +350,26 @@ export async function loadExportData(db: Queryable, today: string): Promise<Expo
       presence: string | null;
       planned: boolean;
       source: string;
+      favorite: boolean;
+      rating: number | null;
+      wish: {
+        priority: number | null;
+        season: string | null;
+        year: number | null;
+        days: number | null;
+        budget: string | null;
+        saved: string | null;
+      } | null;
       fields: { alias?: string | null; description?: string | null; distanceFromHomeM?: number | null } | null;
     }>(
       `SELECT p.item_id::text AS id, i.title AS name, p.kind, p.city, p.region, p.country_code, p.latitude, p.longitude,
               p.first_visited_on::text, p.last_visited_on::text, p.presence, p.source,
               EXISTS (SELECT 1 FROM trip_stops s JOIN trips t ON t.item_id = s.trip_id JOIN items ti ON ti.id = t.item_id
                        WHERE s.place_id = p.item_id AND ti.archived_at IS NULL AND (t.ends_on IS NULL OR t.ends_on >= $1::date)) AS planned,
+              p.favorite, p.rating,
+              (SELECT jsonb_build_object('priority', w.priority, 'season', w.season, 'year', w.target_year, 'days', w.days,
+                                         'budget', w.budget_cents::text, 'saved', w.saved_cents::text)
+                 FROM travel_wishes w WHERE w.place_id = p.item_id) AS wish,
               (SELECT r.source_fields FROM travel_import_refs r WHERE r.entity = 'place' AND r.entity_id = p.item_id
                  AND r.outcome = 'created' ORDER BY r.id DESC LIMIT 1) AS fields
          FROM places p JOIN items i ON i.id = p.item_id
@@ -338,6 +402,16 @@ export async function loadExportData(db: Queryable, today: string): Promise<Expo
     alias: r.fields?.alias ?? null,
     description: r.fields?.description ?? null,
     distanceFromHomeM: r.fields?.distanceFromHomeM ?? null,
+    favorite: r.favorite,
+    rating: r.rating,
+    wish: r.wish && {
+      priority: r.wish.priority,
+      season: r.wish.season,
+      year: r.wish.year,
+      days: r.wish.days,
+      budgetCents: r.wish.budget === null ? null : Number(r.wish.budget),
+      savedCents: r.wish.saved === null ? null : Number(r.wish.saved),
+    },
   }));
   const trips = (
     await db.query<ExportTrip>(

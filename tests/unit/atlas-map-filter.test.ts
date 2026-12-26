@@ -42,6 +42,23 @@ const PINS = [
 ];
 const ids = (params: Record<string, string | string[]>) => filterPins(PINS, parseMapFilter(params)).map((p) => p.id);
 
+describe("filtre des favoris", () => {
+  const starred = [pin("a", { favorite: true, status: "visited", visited: true }), pin("b", { favorite: false }), pin("c", {})];
+
+  it("« favoris=1 » ne garde que les lieux favoris, et se combine aux autres filtres", () => {
+    expect(filterPins(starred, parseMapFilter({ favoris: "1" })).map((p) => p.id)).toEqual(["a"]);
+    expect(filterPins(starred, parseMapFilter({ favoris: "1", statut: "to_confirm" }))).toEqual([]);
+    expect(filterPins(starred, parseMapFilter({})).map((p) => p.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("compte comme un filtre, s'écrit dans l'adresse, et toute autre valeur l'ignore", () => {
+    expect(mapFilterActive(parseMapFilter({ favoris: "1" }))).toBe(true);
+    expect(mapFilterQuery(parseMapFilter({ favoris: "1", annee: "2025" }))).toBe("/voyages/carte?annee=2025&favoris=1");
+    expect(parseMapFilter({ favoris: "oui" }).favorites).toBe(false);
+    expect(mapFilterQuery(parseMapFilter({ favoris: "0" }))).toBe("/voyages/carte");
+  });
+});
+
 describe("filtres de la carte", () => {
   it("sans filtre, tout ; le globe n'est pas un filtre", () => {
     expect(ids({})).toEqual(["a", "b", "c", "d", "e", "f"]);
@@ -66,7 +83,7 @@ describe("filtres de la carte", () => {
 
   it("une valeur inconnue est ignorée ; tous les statuts cochés ne filtrent rien", () => {
     const f = parseMapFilter({ annee: "deux mille", pays: "ZZ", sorte: "chateau", statut: ["inconnu"], vue: "cube" });
-    expect(f).toEqual({ year: null, country: null, kind: null, statuses: [], globe: false });
+    expect(f).toEqual({ year: null, country: null, kind: null, statuses: [], favorites: false, globe: false });
     expect(mapFilterActive(parseMapFilter({ statut: ["visited", "confirmed", "planned", "to_confirm", "wishlist"] }))).toBe(false);
     expect(parseMapFilter({ annee: ["2025", "2024"] }).year).toBe(2025);
     expect(parseMapFilter({ annee: "1200" }).year).toBeNull();

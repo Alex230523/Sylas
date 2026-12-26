@@ -604,7 +604,7 @@ test("fiche d'un lieu : favori, note, visite à la main, puis fusion de deux fic
   const errors: string[] = [];
   const onError = (error: Error) => errors.push(error.message);
   page.on("pageerror", onError);
-  const keep = await createPlace(pool, { name: "Rade Fictive", countryCode: "PT" }, "owner");
+  const keep = await createPlace(pool, { name: "Rade Fictive", countryCode: "PT", latitude: 37.02, longitude: -7.93 }, "owner");
   const other = await createPlace(pool, { name: "Rade Fictive", countryCode: "PT", city: "Ville Fictive" }, "owner");
   try {
     await page.goto(`/voyages/lieux/${keep}`);
@@ -642,6 +642,16 @@ test("fiche d'un lieu : favori, note, visite à la main, puis fusion de deux fic
 
     await page.goto(`/voyages/lieux#lieu-${keep}`);
     await expect(page.locator(`#lieu-${keep}`)).toContainText("favori");
+
+    // Sur la carte : la case « Favoris seulement » ne garde que lui, et le filtre tient dans l'adresse.
+    await page.goto("/voyages/carte");
+    await page.getByLabel("Favoris seulement").check();
+    await page.getByRole("button", { name: "Afficher", exact: true }).click();
+    await expect(page).toHaveURL(/favoris=1/);
+    await expect(page.locator("#carte-compte")).toContainText(/^1 lieu sur \d+ avec ce filtre/);
+    await expect(page.getByRole("link", { name: "Rade Fictive" }).first()).toBeVisible();
+    await expect(page.getByLabel("Favoris seulement")).toBeChecked();
+    await expectNoA11yViolations(page);
     expect(errors).toEqual([]);
   } finally {
     page.off("pageerror", onError);

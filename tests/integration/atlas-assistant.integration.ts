@@ -1,3 +1,4 @@
+import { createWish } from "@/domains/travel/wishes";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runAction } from "@/actions/run";
 import { executeTool } from "@/domains/assistant/tools";
@@ -103,6 +104,29 @@ describe("outil « voyages » de l'assistant", () => {
     await ask({ sujet: "resume" });
     await ask({ sujet: "pays", pays: "TR", detail: true });
     expect((await db.pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM events`)).rows[0]!.n).toBe(before);
+  });
+
+  it("les souhaits viennent avec le détail noté (priorité, moment, budget), jamais avec les envies écrites", async () => {
+    await createWish(
+      db.pool,
+      {
+        name: "Phare Fictif",
+        countryCode: "PT",
+        priority: 1,
+        season: "autumn",
+        year: 2028,
+        days: 4,
+        budget: 800,
+        activities: "Dormir au pied du phare",
+      },
+      "owner",
+    );
+    const wishes = await ask({ sujet: "souhaits" });
+    // Des noms de lieux : une donnée externe, la conversation est marquée.
+    expect(wishes.external).toBe(true);
+    const text = wishes.content.replace(/\s/g, " ");
+    expect(text).toContain("- Phare Fictif : priorité haute, automne 2028, 4 jours, budget 800 €");
+    expect(text).not.toContain("Dormir");
   });
 
   it("module Voyages éteint : rien n'est lu", async () => {

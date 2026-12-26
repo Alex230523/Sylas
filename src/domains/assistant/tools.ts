@@ -21,6 +21,7 @@ import { searchDocumentInsights } from "../documents/reading";
 import { isModuleEnabled } from "../../lib/modules/settings";
 import { answerAtlas, type AtlasQuestion } from "../travel/answers";
 import { loadAtlasFacts } from "../travel/atlas";
+import { listWishes } from "../travel/wishes";
 
 /**
  * Exécution des outils de l'assistant (définitions et consignes :
@@ -178,7 +179,9 @@ async function readTool(name: string, input: Record<string, unknown>, ctx: ToolC
         if (!p.annee) return { content: "Erreur : « annee » attendue.", isError: true };
         question = { about: "year", year: p.annee };
       } else question = { about: p.sujet === "souhaits" ? "wishlist" : "summary" };
-      const answer = answerAtlas(await loadAtlasFacts(ctx.pool), question, today);
+      // Les souhaits viennent avec le détail noté par Alex (priorité, moment, durée, budget) ; les envies écrites, non.
+      const extras = question.about === "wishlist" ? { wishes: await listWishes(ctx.pool, today) } : {};
+      const answer = answerAtlas(await loadAtlasFacts(ctx.pool), question, today, extras);
       // Les noms de lieux et de voyages peuvent venir d'un import : une donnée, jamais un ordre (la conversation est marquée).
       // Les chiffres, les dates et les noms de pays du référentiel sont calculés par SYLAS : ils ne marquent rien.
       return answer.sensitive ? { content: untrusted("donnees_externes", answer.text), external: true } : { content: answer.text };
