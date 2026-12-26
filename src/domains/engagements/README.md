@@ -2,18 +2,19 @@
 
 Ce que les Mails et les Messages annoncent (Communication V7, MSG9, étape 12C). SYLAS repère par des règles, Alex tranche.
 
-| Fichier          | Rôle                                                                                                    | Base |
-| ---------------- | ------------------------------------------------------------------------------------------------------- | ---- |
-| `detect.ts`      | Règles sur des phrases : promesse, « c'est fait », changement, décision, jour et sujet                  | non  |
-| `sources.ts`     | Les textes relus : messages et mails des 45 derniers jours, avec leur interlocuteur                     | oui  |
-| `commitments.ts` | `listCommitments`, `saveCommitment`, `restoreCommitment`, `commitmentTask`                              | oui  |
-| `changes.ts`     | `listChanges` (rapproche d'un événement des 60 prochains jours), `answerChange` (agenda ou « Ignorer ») | oui  |
-| `decisions.ts`   | `threadDecisions` (un an, une conversation), `markDecision`                                             | oui  |
+| Fichier          | Rôle                                                                                                        | Base |
+| ---------------- | ----------------------------------------------------------------------------------------------------------- | ---- |
+| `detect.ts`      | Règles sur des phrases : promesse, « c'est fait », changement, décision, jour et sujet                      | non  |
+| `points.ts`      | Étape 17A : demandes, changements suivis d'une valeur à l'autre, décisions et dates d'une suite de messages | non  |
+| `sources.ts`     | Les textes relus : messages et mails des 45 derniers jours, avec leur interlocuteur                         | oui  |
+| `commitments.ts` | `listCommitments`, `saveCommitment`, `restoreCommitment`, `commitmentTask`                                  | oui  |
+| `changes.ts`     | `listChanges` (rapproche d'un événement des 60 prochains jours), `answerChange` (agenda ou « Ignorer »)     | oui  |
+| `decisions.ts`   | `threadDecisions` (un an, une conversation), `markDecision`                                                 | oui  |
 
 - **Tables** : `commitments` (texte chiffré, vide si ignorée), `commitment_sources` (empreinte de la phrase),
   `message_change_answers`, `message_decision_marks`. Seules les réponses d'Alex s'enregistrent ; le reste est relu.
 - **Émis** : `engagements.changed` (quoi, quel état ; jamais le texte ni la personne). **Écoutés** : aucun.
-- **Écrans** : `/engagements`, Messages › Infos › Décisions, « Décidé » dans le résumé des messages.
+- **Écrans** : `/engagements`, Messages › Infos › Décisions, « Décidé » dans le résumé des messages ; `points.ts` sert aux cartes du résumé et à « Rattraper ».
 
 ## Règles
 

@@ -154,7 +154,7 @@ export type ChangeSignal = {
   words: string[];
 };
 
-function clocks(sentence: string) {
+export function clocks(sentence: string) {
   const folded = foldText(sentence);
   let fresh: string | null = null;
   let old: string | null = null;
@@ -171,7 +171,7 @@ function clocks(sentence: string) {
   return { fresh, old };
 }
 
-function placeOf(sentence: string): string | null {
+export function placeOf(sentence: string): string | null {
   // foldText garde la place de chaque lettre : l'extrait se lit dans la phrase d'origine.
   const folded = foldText(sentence).replace(/(?:au lieu de|et non)[^,.;!?]*/g, (m) => " ".repeat(m.length));
   const m = PLACE.exec(folded);

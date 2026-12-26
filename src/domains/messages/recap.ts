@@ -5,7 +5,9 @@ import { withTransaction, type Queryable } from "../../lib/db";
 import { emitEvent } from "../../lib/events/events";
 import { decisionMarks } from "../engagements/decisions";
 import { decisionsOf } from "../engagements/detect";
+import { pointsOf, type Demand, type Shift } from "../engagements/points";
 import type { SlackWaiting } from "../mail/slack";
+import { readForPoints } from "./catch-up";
 import { setThreadRead } from "./reading";
 
 /**
@@ -13,8 +15,8 @@ import { setThreadRead } from "./reading";
  * consultation effective du résumé — l'heure d'arrivée, pas l'heure d'envoi : un message livré tard après une panne
  * reste une nouveauté —, regroupé par conversation, une carte par fil.
  *
- * Sans service d'IA autorisé pour ce module, le résumé est fait d'extraits chronologiques regroupés et de compteurs
- * — jamais d'une synthèse inventée. Un fil en mode privé, exclu ou effacé n'y entre pas. Le résumé ne marque rien
+ * Sans service d'IA autorisé pour ce module, le résumé est fait d'extraits, de compteurs et, depuis 17A, de ce que des
+ * règles y lisent (changements, demandes), chaque fois avec le message d'origine — jamais d'une synthèse inventée. Un fil en mode privé, exclu ou effacé n'y entre pas. Le résumé ne marque rien
  * lu ; seule la commande explicite « Marquer les messages résumés comme lus » le fait, pour ce lot-là seulement.
  */
 export const RECAP_PERIODS = ["depuis", "24h", "7j", "precedent"] as const;
@@ -53,6 +55,9 @@ export type RecapCard = {
   mention: boolean;
   /** La dernière décision encore confirmée de ce lot (étape 12C) ; son historique est dans Infos → Décisions. */
   decision: { entryId: string; text: string } | null;
+  /** Ce qui a changé et ce qui est demandé dans ce lot (17A) ; une demande réglée depuis n'y est plus. */
+  changes: Shift[];
+  demands: Demand[];
   /** Les messages de ce lot, pour « Marquer les messages résumés comme lus » (jamais un message arrivé depuis). */
   entryIds: string[];
 };
@@ -69,6 +74,8 @@ export type Recap = {
   conversations: number;
   incoming: number;
   awaitingReply: number;
+  demands: number;
+  changes: number;
 };
 
 async function anchor(db: Queryable): Promise<{ seenUntil: Date; previous: Date | null } | null> {
@@ -162,6 +169,8 @@ export async function buildRecap(
         answered: r.answered,
         mention: false,
         decision: null,
+        changes: [],
+        demands: [],
         entryIds: [],
       } satisfies RecapCard);
     card.incoming++;
@@ -182,6 +191,27 @@ export async function buildRecap(
       marks,
     ).findLast((d) => d.state === "confirmee");
     if (said) card.decision = { entryId: said.entryId, text: said.text };
+  }
+  // Tes réponses depuis le premier message du lot : elles disent quelle demande est réglée.
+  const replies = (
+    await db.query<{ thread_id: string; id: string; direction: "in" | "out"; content: string; sent_at: Date; sort_key: string }>(
+      `SELECT e.thread_id, e.id, e.direction, e.content_encrypted AS content, e.sent_at, e.sort_key FROM message_entries e
+        WHERE e.id = ANY($1) OR (e.direction = 'out' AND e.deleted_at IS NULL AND e.thread_id = ANY($2)
+          AND e.sort_key > (SELECT min(f.sort_key) FROM message_entries f WHERE f.thread_id = e.thread_id AND f.id = ANY($1)))
+        ORDER BY e.sort_key, e.id`,
+      [rows.map((r) => r.id), [...byThread.keys()]],
+    )
+  ).rows;
+  for (const card of cards) {
+    const entries = await readForPoints(
+      db,
+      keys,
+      card.threadId!,
+      replies.filter((r) => r.thread_id === card.threadId),
+    );
+    const points = pointsOf(entries, { group: card.group, marks });
+    card.changes = points.changes;
+    card.demands = points.demands.filter((d) => d.state !== "repondu");
   }
   for (const s of options.slack ?? []) {
     // Un message privé a déjà la carte de sa conversation : elle attend ta réponse, sans seconde carte (16A).
@@ -206,11 +236,16 @@ export async function buildRecap(
       answered: false,
       mention: s.kind === "mention",
       decision: null,
+      changes: [],
+      demands: [],
       entryIds: [],
     });
   }
-  // Ce qui attend Alex d'abord, puis le plus récent ; une seule carte par fil, déjà dédoublonnée.
-  cards.sort((a, b) => Number(a.answered !== false) - Number(b.answered !== false) || b.lastAt.getTime() - a.lastAt.getTime());
+  // Ce qu'on demande à Alex, puis ce qui attend une réponse, puis le plus récent ; une seule carte par fil, déjà dédoublonnée.
+  const asks = (c: RecapCard) => Number(c.demands.some((d) => d.to === "toi" && d.state === "attend"));
+  cards.sort(
+    (a, b) => asks(b) - asks(a) || Number(a.answered !== false) - Number(b.answered !== false) || b.lastAt.getTime() - a.lastAt.getTime(),
+  );
   return {
     period: firstVisit ? "24h" : options.period,
     from,
@@ -221,6 +256,8 @@ export async function buildRecap(
     conversations: cards.length,
     incoming: cards.reduce((n, c) => n + c.incoming, 0),
     awaitingReply: cards.filter((c) => c.answered === false).length,
+    demands: cards.reduce((n, c) => n + c.demands.length, 0),
+    changes: cards.reduce((n, c) => n + c.changes.length, 0),
   };
 }
 
