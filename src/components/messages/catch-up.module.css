@@ -1,0 +1,38 @@
+/* « Rattraper » (V7 17A), en jetons du socle (ADR 0057). */
+.body {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.body section {
+  display: grid;
+  gap: 8px;
+}
+.body h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.body p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.period {
+  grid-column: 1 / -1;
+}
+.marker {
+  display: flex;
+  justify-content: center;
+}
+.points {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.points a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
