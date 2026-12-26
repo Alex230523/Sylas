@@ -12,6 +12,8 @@ import { LINK_KIND_LABELS, travelNetwork } from "@/domains/travel/network";
 import { normName } from "@/domains/travel/pin-traveler";
 import { placeCard } from "@/domains/travel/place-card";
 import { mergeCandidates, mergePreview } from "@/domains/travel/place-merge";
+import { PLACE_PHOTO_KM, placePhotos } from "@/domains/travel/place-photos";
+import { immichStatus } from "@/connectors/photos-accounts";
 import { listPlaces } from "@/domains/travel/places";
 import { WISH_STAGE_LABELS, wishHistory } from "@/domains/travel/wish-compare";
 import { getWish } from "@/domains/travel/wishes";
@@ -78,6 +80,9 @@ export default async function PlacePage({
   const candidates = mergeCandidates(place, card.superposed, card.nearby, await listPlaces(pool));
   const chosen = typeof asked.fusion === "string" ? asked.fusion : "";
   const preview = chosen ? await mergePreview(pool, place.id, chosen) : null;
+  // Photos prises ici, relues dans les voyages ; l'image ne s'affiche que si Immich peut la servir.
+  const [photos, immich] = await Promise.all([placePhotos(pool, place), immichStatus(pool)]);
+  const photosReady = immich.connected && immich.enabled;
   const located = place.latitude !== null && place.longitude !== null;
   const query = located ? `${place.latitude},${place.longitude}` : "";
 
@@ -95,6 +100,35 @@ export default async function PlacePage({
           {place.favorite ? " · ★ favori" : ""}
           {place.rating ? ` · ${place.rating} sur 5` : ""}
         </p>
+        {photos.cover && photosReady && (
+          <figure id="couverture" style={{ margin: "12px 0 0" }}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- photo d'Immich par une route privée */}
+            <img
+              src={`/api/voyages/photos/${photos.cover.assetId}?taille=apercu`}
+              alt={`Photo prise à ${place.name}`}
+              style={{ width: "100%", maxHeight: 360, objectFit: "cover", borderRadius: 12, display: "block" }}
+            />
+            <figcaption className="tiny soft">
+              {photos.total} photo{photos.total > 1 ? "s" : ""} prise{photos.total > 1 ? "s" : ""} ici
+              {photos.by === "position" ? ` (à moins de ${PLACE_PHOTO_KM} km)` : " (même ville, d'après Immich)"}, dans{" "}
+              {photos.trips.slice(0, 3).map((trip, index) => (
+                <span key={trip.id}>
+                  {index > 0 && ", "}
+                  <Link href={`/voyages/${trip.id}#photos`}>{trip.title}</Link>
+                </span>
+              ))}
+              {photos.trips.length > 3 ? ` et ${photos.trips.length - 3} autre${photos.trips.length > 4 ? "s" : ""}` : ""}. Celle-ci date du{" "}
+              {formatDayYear(photos.cover.day)}
+              {photos.cover.favorite ? " ; c'est une favorite" : ""}.
+            </figcaption>
+          </figure>
+        )}
+        {photos.total > 0 && !photosReady && (
+          <p className="tiny soft" style={{ margin: "8px 0 0" }}>
+            {photos.total} photo{photos.total > 1 ? "s" : ""} prise{photos.total > 1 ? "s" : ""} ici, mais Immich n&apos;est pas branché :{" "}
+            <Link href="/reglages/photos">le brancher</Link> pour les voir.
+          </p>
+        )}
         {asked.fusionne && (
           <p role="status" className="tiny" style={{ margin: 0 }}>
             Les deux fiches n&apos;en font plus qu&apos;une.

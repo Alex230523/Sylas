@@ -372,6 +372,24 @@ test("réservation : un mail de billet lu par Claude, rangé d'un clic", async (
   await expect(ticket).toContainText("Amsterdam, Pays-Bas");
 });
 
+test("fiche d'un lieu : la couverture est une photo prise sur place", async () => {
+  // Immich est branché au faux serveur depuis le test des photos ; « Lisbon » est né de ces photos.
+  const lisbon = (
+    await pool.query<{ id: string }>(
+      `SELECT p.item_id::text AS id FROM places p JOIN items i ON i.id = p.item_id WHERE i.title = 'Lisbon' AND i.archived_at IS NULL`,
+    )
+  ).rows[0]!.id;
+  await page.goto(`/voyages/lieux/${lisbon}`);
+  await expect(page.getByRole("heading", { name: "Lisbon", level: 1 })).toBeVisible();
+  const cover = page.locator("#couverture");
+  // L'image passe par SYLAS et s'affiche ; la favorite a été choisie.
+  await expect(cover.getByRole("img", { name: "Photo prise à Lisbon" })).toHaveJSProperty("naturalWidth", 2);
+  await expect(cover).toContainText(/3 photos prises ici \(à moins de 10 km\)/);
+  await expect(cover).toContainText("c'est une favorite");
+  await expect(cover.getByRole("link", { name: "Lisbonne (e2e)" })).toBeVisible();
+  await expectNoA11yViolations(page);
+});
+
 test("trains : un trajet habituel, ses prochains trains ici et dans Aujourd'hui (lot 20)", async () => {
   await page.goto("/voyages");
   const trains = page.getByRole("region", { name: /Trains \(SNCB\)/ });
