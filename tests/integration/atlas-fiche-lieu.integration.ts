@@ -235,7 +235,9 @@ describe("favori, note et souhait sur la carte et dans l'export", () => {
     for (const format of ["csv", "json"] as const) {
       const shared = buildExport(data, format, { today: TODAY, shared: true }).body;
       expect(shared).toContain("Belvédère Fictif");
-      expect(shared).not.toMatch(/Favori|favorite|rating|Souhait|wish|950|Lagune/);
+      // Le budget se cherche avec sa virgule : l'export à partager garde les identifiants des lieux, et « 950 » tout
+      // seul peut se trouver par hasard dans l'un d'eux.
+      expect(shared).not.toMatch(/Favori|favorite|rating|Souhait|wish|budgetCents|950\.5|95050|Lagune/);
     }
   });
 });
