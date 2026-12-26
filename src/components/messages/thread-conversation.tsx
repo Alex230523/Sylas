@@ -11,6 +11,7 @@ import { api } from "../use-api";
 import type { Gestures } from "@/domains/messages/alert-rules";
 import { ThreadAlertChoice, type AlertChoice } from "./alert-mode";
 import type { MediaFile } from "@/domains/messages/medias";
+import type { VoiceState } from "@/domains/messages/transcripts";
 import type { Quoted } from "@/domains/messages/quotes";
 import { SubThread } from "./sub-thread";
 import { ThreadFilter } from "./thread-filter";
@@ -37,6 +38,8 @@ type Entry = {
   media: Media[];
   /** Les pièces déjà demandées à la relève du Mac, et où elles en sont. */
   files: MediaFile[];
+  /** Le texte des vocaux, ou pourquoi il manque. */
+  voices: VoiceState[];
   kind: string;
   sentAt: string;
   editedAt: string | null;
@@ -527,6 +530,7 @@ export function ThreadConversation({
                           index={j}
                           media={m}
                           file={e.files.find((f) => f.index === j) ?? null}
+                          voice={e.voices.find((v) => v.index === j) ?? null}
                           platform={platform}
                           about={`de ${e.direction === "out" ? "vous" : (e.author ?? title)}, ${time.format(new Date(e.sentAt))}`}
                           available={platform !== "Slack"}

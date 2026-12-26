@@ -216,6 +216,8 @@ export const EVENT_SCHEMAS = {
   "messages.read_reported": z.object({ marks: count }),
   // Étape 12A : une pièce demandée, reçue ou manquée ; jamais son nom ni sa conversation.
   "messages.media_changed": z.object({ status: z.enum(["pending", "ready", "failed"]), files: count }),
+  // Étape 17B : un vocal transcrit ou non ; jamais son texte, sa langue ni sa conversation.
+  "messages.transcript_changed": z.object({ status: z.enum(["asked", "ready", "empty", "failed"]) }),
   "messages.recap_seen": z.object({}),
   // Étape 12C : la réponse d'Alex à une promesse, un changement ou une décision ; jamais le texte, la personne ni la date.
   "engagements.changed": z.object({
@@ -700,6 +702,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "messages.read_changed": "Messages : lu ou non lu",
   "messages.read_reported": "Messages : lectures reportées par le Mac",
   "messages.media_changed": "Messages : pièce demandée ou reçue",
+  "messages.transcript_changed": "Messages : vocal transcrit",
   "messages.recap_seen": "Messages : résumé consulté",
   "engagements.changed": "Engagements : promesse, changement ou décision traité",
   "messages.alerts_changed": "Messages : alertes ou gestes réglés",

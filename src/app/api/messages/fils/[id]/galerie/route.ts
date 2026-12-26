@@ -1,4 +1,6 @@
 import { galleryQuery, threadGallery } from "@/domains/messages/medias";
+import { voiceStates } from "@/domains/messages/transcripts";
+import { transcriptionService } from "@/lib/env";
 import { isModuleEnabled } from "@/lib/modules/settings";
 import { AppError } from "@/lib/errors";
 import { failure, json, uuidParam } from "@/server/http";
@@ -28,7 +30,15 @@ export async function GET(request: Request, { params }: Context) {
       to: p.get("au") || undefined,
       before: match ? { sortKey: match[1]!, id: match[2]! } : undefined,
     });
-    return json(await threadGallery(pool, getKeyring(), id, input));
+    const gallery = await threadGallery(pool, getKeyring(), id, input);
+    const voices =
+      input.tab === "vocaux"
+        ? await voiceStates(pool, getKeyring(), [...new Set(gallery.items.map((i) => i.entryId))], transcriptionService() !== undefined)
+        : null;
+    return json(
+      { ...gallery, items: gallery.items.map((i) => ({ ...i, voice: voices?.get(i.entryId)?.find((v) => v.index === i.index) ?? null })) },
+      { headers: { "cache-control": "no-store" } },
+    );
   } catch (error) {
     return failure(error);
   }

@@ -261,6 +261,24 @@ export function embeddingsService(env: EnvSource = process.env): { url: string; 
   return { url: url.replace(/\/+$/, ""), model: readSetting(env, "SYLAS_EMBEDDINGS_MODEL") ?? "intfloat/multilingual-e5-small" };
 }
 
+/** Les modèles que l'image `deploy/transcription` sait télécharger et vérifier (ADR 0066). */
+export const TRANSCRIPTION_MODELS = ["large-v3-turbo-q5_0", "medium-q5_0", "small-q5_1"] as const;
+
+/**
+ * Transcription locale des vocaux (V7, étape 17B, ADR 0066) : whisper.cpp, profil Docker « vocaux ». Absent : un vocal
+ * s'écoute, il ne se lit pas. L'adresse ne mène jamais hors de la machine : pas de service distant par simple réglage.
+ */
+export function transcriptionService(env: EnvSource = process.env): { url: string; model: string } | undefined {
+  const url = readSetting(env, "SYLAS_TRANSCRIPTION_URL");
+  if (!url) return undefined;
+  const parsed = URL.canParse(url) ? new URL(url) : null;
+  // Un nom de service Docker n'a pas de point ; le reste est la machine elle-même.
+  const local = parsed && (/^[a-z0-9-]+$/i.test(parsed.hostname) || parsed.hostname === "127.0.0.1");
+  if (!parsed || parsed.protocol !== "http:" || !local || parsed.username || parsed.password)
+    throw new ConfigError("SYLAS_TRANSCRIPTION_URL doit désigner le moteur local, par exemple http://transcription:8080.");
+  return { url: url.replace(/\/+$/, ""), model: readSetting(env, "SYLAS_TRANSCRIPTION_MODEL") ?? TRANSCRIPTION_MODELS[0] };
+}
+
 /**
  * Lot 8 : Open Library, pour la fiche et la couverture d'un livre scanné
  * (ADR 0034). Par défaut le service public ; « off » coupe la recherche (la

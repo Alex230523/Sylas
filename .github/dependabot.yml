@@ -38,6 +38,7 @@ updates:
     directories:
       - /
       - /deploy/backup
+      - /deploy/transcription
     schedule:
       interval: monthly
     ignore:

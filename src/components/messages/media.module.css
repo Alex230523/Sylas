@@ -64,6 +64,63 @@
   background: var(--text);
   color: var(--panel);
 }
+/* Le texte d'un vocal (17B) : dans la bulle, séparé du son par un filet. */
+.transcript {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  max-width: 100%;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid currentColor;
+}
+.transcript p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.unsure {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.passages {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.passages li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+/* Couleur de la bulle : lisible aussi sur le bleu d'un vocal envoyé. */
+.more {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.instant {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
 .tabs {
   flex-wrap: wrap;
 }
