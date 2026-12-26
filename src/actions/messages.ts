@@ -198,7 +198,7 @@ export const threadReadAction = defineAction({
 export const threadFlagAction = defineAction({
   name: "messages.thread.flag",
   module: "messages",
-  summary: "Mettre ou retirer une conversation des favoris, des épinglées ou des archives (dans SYLAS seulement)",
+  summary: "Mettre ou retirer une conversation des favoris, des épinglées ou des archives, ou la traduire (dans SYLAS seulement)",
   effect: "update",
   agents: "forbidden",
   input: threadFlagInput,

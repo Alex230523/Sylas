@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { api, ApiError } from "@/components/use-api";
 import { useTextAssistant } from "@/components/writing/text-assistant";
+import { ReplyTranslator } from "./translation";
 import styles from "./inbox.module.css";
 
 /**
@@ -43,6 +44,7 @@ export function MessageComposer({
   link,
   precise,
   autoFocus = false,
+  translator = false,
   handle,
 }: {
   conversationKey: string;
@@ -54,6 +56,8 @@ export function MessageComposer({
   precise: boolean;
   /** Ouvert depuis « Répondre » du résumé : le curseur va dans le champ, rien n'est transmis. */
   autoFocus?: boolean;
+  /** Le traducteur local est installé (17D). */
+  translator?: boolean;
   /** « Répondre » sur un message (geste ou menu) : le cite dans le brouillon et place le curseur. */
   handle?: Ref<ComposerHandle>;
 }) {
@@ -65,6 +69,9 @@ export function MessageComposer({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [emoji, setEmoji] = useState(false);
+  const [translating, setTranslating] = useState(false);
+  /** Le texte d'avant la version traduite : un bouton y revient. */
+  const [before, setBefore] = useState<{ mine: string; used: string } | null>(null);
   const [loaded, setLoaded] = useState(false);
   const field = useRef<HTMLTextAreaElement | null>(null);
   const revision = useRef(0);
@@ -321,6 +328,23 @@ export function MessageComposer({
                 </>
               ) : null}
             </button>
+            {translator && (
+              <button type="button" className="btn small" aria-expanded={translating} onClick={() => setTranslating((v) => !v)}>
+                Traduire
+              </button>
+            )}
+            {before && text === before.used && (
+              <button
+                type="button"
+                className="btn small"
+                onClick={() => {
+                  change(before.mine);
+                  setBefore(null);
+                }}
+              >
+                Revenir à mon texte
+              </button>
+            )}
             {text && (
               <button
                 type="button"
@@ -369,6 +393,19 @@ export function MessageComposer({
             </div>
           )}
         </div>
+        {translating && (
+          <ReplyTranslator
+            conversationKey={conversationKey}
+            text={text}
+            onUse={(translated) => {
+              setBefore({ mine: text, used: translated });
+              change(translated);
+              setTranslating(false);
+              field.current?.focus();
+            }}
+            onClose={() => setTranslating(false)}
+          />
+        )}
         {emoji && (
           <div className={styles.emojis} role="group" aria-label="Emoji">
             {EMOJIS.map((e) => (

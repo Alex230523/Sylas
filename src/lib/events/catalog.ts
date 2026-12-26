@@ -207,6 +207,7 @@ export const EVENT_SCHEMAS = {
       "favorite",
       "pinned",
       "archived",
+      "translate",
       "categories",
       "saved",
       "projects",

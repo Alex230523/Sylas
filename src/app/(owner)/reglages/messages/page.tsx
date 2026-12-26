@@ -11,12 +11,14 @@ import { listThreads } from "@/domains/messages/threads";
 import { ThreadInventory } from "@/components/messages/thread-inventory";
 import { requireOwnerPage } from "@/server/session";
 import { AlertPreview, AlertRules, AlertSettingsForm, GestureSettings, QuietPeriods } from "@/components/settings/message-alerts";
+import { TranslationTry } from "@/components/settings/message-translation";
 import { MessageDiagnostic } from "@/components/settings/message-diagnostic";
 import type { RuleScope } from "@/domains/messages/alert-rules";
 import { alertSettings, listAlertRules, listQuietPeriods, quietNow } from "@/domains/messages/alerts";
 import { messagesDiagnostic } from "@/domains/messages/diagnostic";
 import { contactOptions } from "@/domains/messages/links";
 import { THREAD_PLATFORMS } from "@/domains/messages/threads";
+import { translationService } from "@/lib/env";
 import { listContexts } from "@/lib/contexts/contexts";
 import { isProjectContext } from "@/lib/contexts/projects";
 
@@ -123,6 +125,23 @@ export default async function MessageSettings() {
       </Panel>
       <Panel id="gestes" title="Gestes" span={12}>
         <GestureSettings gestures={alerts.gestures} />
+      </Panel>
+      <Panel id="traduction" title="Traduction" span={12}>
+        {translationService() ? (
+          <>
+            <p>
+              Le traducteur local lit le néerlandais, l&apos;anglais et l&apos;allemand. Dans une conversation, « Traduire ce fil » ou «
+              Traduire » sur un message montre le français, avec l&apos;original à un appui. Rien ne sort de cette machine, et aucune
+              traduction n&apos;est enregistrée.
+            </p>
+            <TranslationTry />
+          </>
+        ) : (
+          <p className="soft">
+            Pas installé. SYLAS peut traduire les messages sur cette machine, gratuitement et sans Internet : voir{" "}
+            <code>docs/runbooks/traduction-des-messages.md</code>.
+          </p>
+        )}
       </Panel>
       <Panel id="slack" title="Slack" span={12}>
         {slack && (

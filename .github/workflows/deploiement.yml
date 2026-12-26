@@ -186,6 +186,49 @@ jobs:
         working-directory: deploy
         run: $COMPOSE logs --no-color --tail=200
 
+  traduction:
+    # Le vrai moteur et les vrais modèles, sur des messages inventés : la seule preuve que l'image, le téléchargement
+    # vérifié, le réseau fermé et le client de SYLAS marchent ensemble (ADR 0067).
+    name: Traduction locale des messages
+    # arm64, comme le Mac d'Alex.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    env:
+      COMPOSE: docker compose -f compose.yaml -f compose.ci.yaml --profile traduction
+    steps:
+      - uses: actions/checkout@v7
+      - name: Configuration de test
+        run: |
+          cp deploy/.env.example deploy/.env
+          mkdir -p deploy/secrets
+          for s in database_password better_auth_secret sylas_encryption_keys sylas_setup_token vapid_private_key restic_password storagebox_ssh_key rclone_config paperless_db_password paperless_secret_key immich_db_password; do : > "deploy/secrets/$s"; done
+      - name: Construire le traducteur et le worker
+        working-directory: deploy
+        run: $COMPOSE build traduction worker
+      - name: Télécharger les modèles, démarrer, traduire
+        working-directory: deploy
+        run: |
+          $COMPOSE up -d --wait traduction
+          reseau=$(docker network ls --format '{{.Name}}' | grep '_traduction$')
+          docker run --rm --network "$reseau" -e SYLAS_TRANSLATION_URL=http://traduction:8080 sylas-worker:local node --import tsx scripts/measure-translation.ts
+          docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
+      - name: Le traducteur n'a pas Internet, et ne garde aucun texte
+        working-directory: deploy
+        run: |
+          if $COMPOSE exec -T traduction node -e "fetch('https://www.mozilla.org',{signal:AbortSignal.timeout(10000)}).then(()=>process.exit(0),()=>process.exit(1))"; then echo "le traducteur a accès à Internet"; exit 1; fi
+          if $COMPOSE logs traduction | grep -qi "samedi\|zaterdag\|thomas"; then echo "un texte est dans les journaux"; exit 1; fi
+          test -z "$(docker diff "$($COMPOSE ps -q traduction)")"
+      - name: Au second démarrage, rien n'est retéléchargé
+        working-directory: deploy
+        run: |
+          sortie=$($COMPOSE run --rm -T traduction-modeles)
+          echo "$sortie"
+          if echo "$sortie" | grep -q "téléchargement"; then exit 1; fi
+      - name: Journaux du traducteur
+        if: failure()
+        working-directory: deploy
+        run: $COMPOSE logs --no-color --tail=100
+
   mise-a-jour-base:
     # Une nouvelle image de PostgreSQL ou de pgvector apporte la bibliothèque, pas
     # le schéma de l'extension dans une base existante : ce contrôle crée une base
