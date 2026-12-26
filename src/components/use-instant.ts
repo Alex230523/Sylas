@@ -51,5 +51,13 @@ export function useInstant<V>(basis: unknown) {
  */
 export function useInstantValue<V>(real: V, busy: boolean): [V, (value: V) => void] {
   const [chosen, setChosen] = useState<{ value: V } | null>(null);
+  // Le choix s'oublie quand l'action finit : sinon il reparaîtrait, périmé, pendant une action suivante du même
+  // composant (un choix refusé, puis un autre bouton). Mise à jour pendant le rendu, comme React le recommande
+  // pour un état qui dépend du rendu précédent.
+  const [wasBusy, setWasBusy] = useState(busy);
+  if (busy !== wasBusy) {
+    setWasBusy(busy);
+    if (!busy && chosen) setChosen(null);
+  }
   return [busy && chosen ? chosen.value : real, (value: V) => setChosen({ value })];
 }
