@@ -673,6 +673,99 @@ test("souhait : un lien et un compagnon gardés sur la fiche, le compagnon suit 
   }
 });
 
+test("souhaits : la colonne Agenda dit si la durée voulue tient dans la période visée", async () => {
+  const errors: string[] = [];
+  const onError = (error: Error) => errors.push(error.message);
+  page.on("pageerror", onError);
+  // Une année loin devant : aucun autre parcours n'y pose de voyage.
+  const year = new Date().getFullYear() + 4;
+  let tripId: string | null = null;
+  try {
+    await page.goto("/voyages/souhaits");
+    const form = page.getByRole("form", { name: "Ajouter un souhait" });
+    await form.getByLabel("Lieu").fill("Madère Fictive");
+    await form.getByLabel("Saison").selectOption("summer");
+    await form.getByLabel("Année visée").fill(String(year));
+    await form.getByLabel("Durée (jours)").fill("10");
+    await form.getByRole("button", { name: "Ajouter le souhait" }).click();
+    const table = page.locator("#comparer table");
+    const row = table.getByRole("row", { name: /Madère Fictive/ });
+    await expect(table.getByRole("columnheader", { name: "Agenda" })).toBeVisible();
+    // Rien de pris : les 92 jours de l'été sont libres.
+    await expect(row).toContainText("tient · 92 j libres d'affilée");
+    await expect(page.locator("#comparer")).toContainText("Agenda (estimation)");
+    await expectNoA11yViolations(page);
+
+    // Un autre voyage prend presque tout l'été : il ne reste que six jours d'affilée.
+    tripId = await createTrip(pool, { title: "Grand tour fictif", startsOn: `${year}-06-01`, endsOn: `${year}-08-25` }, "owner");
+    await page.reload();
+    await expect(row).toContainText("ne tient pas · 6 j libres d'affilée");
+    await expect(row).toContainText(`26 août au 31 août ${year}`);
+
+    // La fiche du lieu le dit en toutes lettres.
+    await row.getByRole("link", { name: "Madère Fictive" }).click();
+    const sentence = page.locator("[data-wish-calendar]");
+    await expect(sentence).toContainText("86 jours déjà pris (86 par d'autres voyages, 0 par l'agenda)");
+    await expect(sentence).toContainText("Plus longue suite libre : 6 jours");
+    await expect(sentence).toContainText("Les 10 jours voulus n'y tiennent pas.");
+    await expectNoA11yViolations(page);
+    expect(errors).toEqual([]);
+  } finally {
+    page.off("pageerror", onError);
+    if (tripId) await removeTrip(pool, tripId, "owner");
+    const place = (
+      await pool.query<{ id: string }>(
+        `SELECT id::text FROM items WHERE title = 'Madère Fictive' AND kind = 'place' AND archived_at IS NULL`,
+      )
+    ).rows[0];
+    if (place) await removePlace(pool, place.id, "owner");
+  }
+});
+
+test("souhait : une tâche créée sur la fiche rejoint la checklist du voyage", async () => {
+  const errors: string[] = [];
+  const onError = (error: Error) => errors.push(error.message);
+  page.on("pageerror", onError);
+  const ids = async (kinds: string[]) =>
+    (
+      await pool.query<{ id: string }>(
+        `SELECT id::text FROM items
+          WHERE title = ANY($1::text[]) AND kind = ANY($2::text[]) AND archived_at IS NULL ORDER BY kind DESC`,
+        [["Naxos Fictive", "Réserver le ferry fictif"], kinds],
+      )
+    ).rows.map((r) => r.id);
+  try {
+    await page.goto("/voyages/souhaits");
+    const form = page.getByRole("form", { name: "Ajouter un souhait" });
+    await form.getByLabel("Lieu").fill("Naxos Fictive");
+    await form.getByRole("button", { name: "Ajouter le souhait" }).click();
+    await page.locator("#comparer").getByRole("link", { name: "Naxos Fictive" }).click();
+    await expect(page.getByRole("heading", { name: "Naxos Fictive", level: 1 })).toBeVisible();
+
+    // Une vraie tâche : elle mène à sa fiche dans Tâches.
+    const tasks = page.getByRole("region", { name: "Tâches du souhait" });
+    const addTask = page.getByRole("form", { name: "Ajouter une tâche au souhait" });
+    await addTask.getByLabel("À faire pour ce souhait").fill("Réserver le ferry fictif");
+    await addTask.getByRole("button", { name: "Ajouter la tâche" }).click();
+    const task = tasks.getByRole("link", { name: "Réserver le ferry fictif" });
+    await expect(task).toHaveAttribute("href", /^\/taches\/[0-9a-f-]{36}$/);
+    await expect(addTask.getByLabel("À faire pour ce souhait")).toHaveValue("");
+    await expectNoA11yViolations(page);
+
+    // Le souhait devient un voyage : la tâche est dans sa checklist.
+    await page.getByRole("form", { name: "En faire un voyage" }).getByRole("button", { name: "En faire un voyage" }).click();
+    await expect(page).toHaveURL(/\/voyages\/[0-9a-f-]{36}$/);
+    await expect(page.locator("#checklist").getByRole("link", { name: "Réserver le ferry fictif" })).toBeVisible();
+    expect(errors).toEqual([]);
+  } finally {
+    page.off("pageerror", onError);
+    // Les spécifications suivantes comptent les tâches, les voyages et les lieux : on ne leur laisse rien.
+    for (const id of await ids(["task"])) await archiveItem(pool, id, "owner");
+    for (const id of await ids(["trip"])) await removeTrip(pool, id, "owner");
+    for (const id of await ids(["place"])) await removePlace(pool, id, "owner");
+  }
+});
+
 test("fiche d'un lieu : favori, note, visite à la main, puis fusion de deux fiches après aperçu", async () => {
   const errors: string[] = [];
   const onError = (error: Error) => errors.push(error.message);

@@ -4,7 +4,10 @@ import { withTransaction, type Queryable } from "../../lib/db";
 import type { Actor } from "../../lib/audit/audit";
 import { emitEvent } from "../../lib/events/events";
 import { isModuleEnabled } from "../../lib/modules/settings";
-import { localDate } from "../../lib/time";
+import { linkItems } from "../../lib/items/links";
+import { isLocalDate, localDate } from "../../lib/time";
+import { createTaskLinkedTo, isClosed } from "../tasks/tasks";
+import { personalContextId } from "./places";
 
 /**
  * Atlas : les liens et les compagnons d'un souhait de voyage.
@@ -17,10 +20,18 @@ import { localDate } from "../../lib/time";
  *   souhait devient un voyage, les compagnons deviennent ses accompagnants
  *   (`wishes.ts`, `planWish`).
  *
+ * - Une TÂCHE est une vraie tâche du module Tâches, reliée au lieu souhaité
+ *   (lien « Prépare »). Elle se coche et se modifie dans Tâches ; ici on la
+ *   crée et on la liste. Module Tâches éteint : rien n'est lu. Quand le
+ *   souhait devient un voyage, ses tâches encore ouvertes préparent aussi le
+ *   voyage : elles apparaissent dans sa checklist.
+ *
  * Les événements disent qu'une liste a bougé, jamais l'adresse ni la personne.
  */
 export const MAX_WISH_LINKS = 20;
 export const MAX_WISH_COMPANIONS = 20;
+/** Tâches encore ouvertes sur un même souhait. */
+export const MAX_WISH_TASKS = 30;
 
 /** http ou https seulement, sans identifiants dans l'adresse : jamais `javascript:`, `data:` ni un mot de passe gardé en clair. */
 const url = z
@@ -181,4 +192,58 @@ export async function removeWishCompanion(db: Queryable, placeId: string, person
       payload: { list: "companions", action: "removed" },
     });
   });
+}
+
+// ── Tâches ─────────────────────────────────────────────────────────────
+
+export const wishTaskSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  dueOn: z
+    .string()
+    .refine(isLocalDate, "date invalide")
+    .nullish()
+    .transform((v) => v || null),
+});
+export type WishTask = { id: string; title: string; dueOn: string | null; done: boolean };
+
+/** Les tâches qui préparent ce souhait : ouvertes d'abord, par échéance. `null` : module Tâches éteint, rien n'est lu. */
+export async function wishTasks(db: Queryable, placeId: string): Promise<WishTask[] | null> {
+  if (!(await isModuleEnabled(db, "taches"))) return null;
+  const rows = await db.query<{ id: string; title: string; due_on: string | null; status: string }>(
+    `SELECT i.id::text, i.title, t.due_on::text, t.status
+       FROM item_links l
+       JOIN items i ON i.id = l.from_item_id AND i.kind = 'task' AND i.archived_at IS NULL
+       JOIN tasks t ON t.item_id = i.id
+      WHERE l.to_item_id = $1 AND l.relation = 'prepares'
+      ORDER BY i.created_at, i.id`,
+    [placeId],
+  );
+  return rows.rows
+    .map((r) => ({ id: r.id, title: r.title, dueOn: r.due_on, done: isClosed(r.status) }))
+    .sort((a, b) => Number(a.done) - Number(b.done) || (a.dueOn ?? "9999").localeCompare(b.dueOn ?? "9999"));
+}
+
+/** Crée une tâche (contexte personnel) qui prépare ce souhait. Elle vit ensuite dans Tâches. */
+export async function addWishTask(db: Queryable, placeId: string, input: z.input<typeof wishTaskSchema>, actor: Actor): Promise<string> {
+  const data = wishTaskSchema.parse(input);
+  return withTransaction(db, async (client) => {
+    if (!(await isModuleEnabled(client, "taches"))) throw new AppError("INVALID_INPUT", "Le module Tâches est éteint.");
+    await ensureWish(client, placeId);
+    const open = ((await wishTasks(client, placeId)) ?? []).filter((t) => !t.done).length;
+    if (open >= MAX_WISH_TASKS) throw new AppError("INVALID_INPUT", `Pas plus de ${MAX_WISH_TASKS} tâches ouvertes par souhait.`);
+    const task = await createTaskLinkedTo(
+      client,
+      { title: data.title, contextId: await personalContextId(client), dueOn: data.dueOn },
+      { itemId: placeId, relation: "prepares" },
+      actor,
+    );
+    return task.id;
+  });
+}
+
+/** Le souhait devient un voyage : ses tâches encore ouvertes préparent aussi le voyage (elles restent reliées au lieu). */
+export async function carryWishTasks(db: Queryable, placeId: string, tripId: string, actor: Actor): Promise<number> {
+  const open = ((await wishTasks(db, placeId)) ?? []).filter((t) => !t.done);
+  for (const task of open) await linkItems(db, { fromItemId: task.id, toItemId: tripId, relation: "prepares" }, actor);
+  return open.length;
 }
