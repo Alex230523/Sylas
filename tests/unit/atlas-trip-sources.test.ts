@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { distinctSport, sportSummary } from "@/domains/travel/sport-totals";
-import { sportTotals, tripSources, type TripSourceFacts, type TripWorkout } from "@/domains/travel/trip-sources";
+import {
+  SPORT_PLACE_KM,
+  sportTotals,
+  tripSources,
+  workoutPlace,
+  type TripSourceFacts,
+  type TripWorkout,
+} from "@/domains/travel/trip-sources";
 
 /** Sources d'un voyage et sport pendant le voyage, lot 16. Pur, données fictives. */
 const workout = (id: string, day: string, extra: Partial<TripWorkout> = {}): TripWorkout => ({
@@ -38,11 +45,11 @@ describe("sport pendant le voyage : totaux", () => {
         workout("b", "2025-09-15", { durationSeconds: 1800, indoor: true }),
         workout("c", "2025-09-17", { distanceM: 5_500, hasTrack: true }),
       ]),
-    ).toEqual({ count: 3, days: 2, durationSeconds: 5400, distanceM: 15_500, elevationGainM: 120, outdoor: 2 });
+    ).toEqual({ count: 3, days: 2, durationSeconds: 5400, distanceM: 15_500, elevationGainM: 120, outdoor: 2, onSite: null });
   });
 
   it("aucune séance : des zéros", () => {
-    expect(sportTotals([])).toEqual({ count: 0, days: 0, durationSeconds: 0, distanceM: 0, elevationGainM: 0, outdoor: 0 });
+    expect(sportTotals([])).toEqual({ count: 0, days: 0, durationSeconds: 0, distanceM: 0, elevationGainM: 0, outdoor: 0, onSite: null });
   });
 });
 
@@ -147,5 +154,54 @@ describe("sources d'un voyage", () => {
       state: "ready",
       detail: "Rien à rapprocher avant le départ.",
     });
+  });
+});
+
+describe("une séance sur place ou non", () => {
+  // Une étape fictive, et des points à des distances connues vers le nord (1 degré de latitude ≈ 111 km).
+  const stop = { name: "Étape fictive", latitude: 40, longitude: 5 };
+  const at = (km: number) => ({ lat: 40 + km / 111.195, lon: 5 });
+
+  it("sur place : un point de la trace à moins de la limite d'une étape, avec la distance arrondie", () => {
+    expect(workoutPlace([at(60), at(12.4), at(40)], [stop])).toEqual({ state: "on_site", stop: "Étape fictive", km: 12 });
+    expect(workoutPlace([at(0.2)], [stop])).toEqual({ state: "on_site", stop: "Étape fictive", km: 0 });
+    expect(workoutPlace([at(SPORT_PLACE_KM - 0.5)], [stop]).state).toBe("on_site");
+  });
+
+  it("hors des étapes : toute la trace est plus loin", () => {
+    expect(workoutPlace([at(SPORT_PLACE_KM + 1), at(300)], [stop])).toEqual({ state: "elsewhere" });
+  });
+
+  it("l'étape la plus proche l'emporte", () => {
+    const far = { name: "Étape lointaine", latitude: 40.15, longitude: 5 };
+    expect(workoutPlace([at(2)], [far, stop])).toMatchObject({ state: "on_site", stop: "Étape fictive" });
+  });
+
+  it("on ne sait pas : pas de trace, trace vide, aucune étape située", () => {
+    expect(workoutPlace(null, [stop])).toEqual({ state: "unknown" });
+    expect(workoutPlace([], [stop])).toEqual({ state: "unknown" });
+    expect(workoutPlace([at(1)], [])).toEqual({ state: "unknown" });
+  });
+
+  it("le total « sur place » n'existe que si la question a été posée", () => {
+    const base: TripWorkout = {
+      id: "a",
+      day: "2025-09-15",
+      sport: "running",
+      title: "Sortie fictive",
+      durationSeconds: null,
+      distanceM: null,
+      elevationGainM: null,
+      indoor: null,
+      hasTrack: true,
+    };
+    expect(sportTotals([base]).onSite).toBeNull();
+    expect(
+      sportTotals([
+        { ...base, place: { state: "on_site", stop: "Étape fictive", km: 3 } },
+        { ...base, id: "b", place: { state: "elsewhere" } },
+        { ...base, id: "c", place: { state: "unknown" } },
+      ]).onSite,
+    ).toBe(1);
   });
 });

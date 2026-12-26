@@ -3,9 +3,11 @@ import { expect, test, type Page } from "@playwright/test";
 import { createPool, type Pool } from "../../src/lib/db";
 import { createPerson, deletePerson } from "../../src/domains/crm/people";
 import { createPlace, getPlace, removePlace } from "../../src/domains/travel/places";
-import { createTrip, removeTrip } from "../../src/domains/travel/trips";
+import { addStop, createTrip, removeTrip } from "../../src/domains/travel/trips";
+import { saveTrack } from "../../src/domains/sport/treks";
+import { parseKeyring } from "../../src/lib/crypto/field-encryption";
 import { archiveItem, createItem } from "../../src/lib/items/items";
-import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
+import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
 
 /**
@@ -738,6 +740,7 @@ test("voyage : le sport pendant les dates et l'état de chaque source", async ()
   const onError = (error: Error) => errors.push(error.message);
   page.on("pageerror", onError);
   const tripId = await createTrip(pool, { title: "Escale Fictive 2023", startsOn: "2023-04-10", endsOn: "2023-04-13" }, "owner");
+  let sportPlace: string | null = null;
   // Une séance posée telle quelle : ce parcours ne doit déclencher ni record ni trophée pour les spécifications suivantes.
   const workout = await createItem(pool, { kind: "workout", title: "Randonnée fictive" }, "owner");
   await pool.query(
@@ -755,7 +758,12 @@ test("voyage : le sport pendant les dates et l'état de chaque source", async ()
     await expect(sport).toContainText("2 h 30");
     await expect(sport).toContainText("12,4 km");
     await expect(sport).toContainText("350 m de dénivelé");
-    await expect(sport).toContainText("Rapprochées par les dates seulement");
+    await expect(sport).toContainText("Rapprochées par les dates");
+    // Sans trace ni étape située, la fiche ne dit ni « sur place » ni « hors des étapes ».
+    const session = sport.getByRole("listitem");
+    await expect(session).toHaveCount(1);
+    await expect(session).not.toContainText("sur place");
+    await expect(session).not.toContainText("hors des étapes");
 
     const sources = page.locator("#sources");
     await expect(sources.locator("li[data-source]")).toHaveCount(7);
@@ -779,11 +787,29 @@ test("voyage : le sport pendant les dates et l'état de chaque source", async ()
     await expect(page.getByText(/Sport pendant les voyages : 1 séance sur 1 jour/).first()).toBeVisible();
     await page.goto("/voyages/bilan?annee=2023&partage=1");
     await expect(page.getByText(/Sport pendant les voyages/)).toHaveCount(0);
+
+    // Sur place : la séance reçoit une trace, le voyage une étape située à quelques kilomètres.
+    sportPlace = await createPlace(pool, { name: "Crique Fictive", countryCode: "PT", latitude: 37.1, longitude: -8.5 }, "owner");
+    await addStop(pool, tripId, { placeId: sportPlace }, "owner");
+    await saveTrack(
+      pool,
+      parseKeyring(E2E_ENCRYPTION_KEYS),
+      workout.id,
+      Array.from({ length: 12 }, (_, i) => ({ lat: 37.13 + i * 0.002, lon: -8.5, ele: 20 + i, time: null })),
+      "apple_health",
+    );
+    await page.goto(`/voyages/${tripId}`);
+    await expect(session).toContainText("sur place, près de Crique Fictive (à 3 km)");
+    await expect(sport).toContainText("1 sur place");
+    // La page ne porte aucune coordonnée de la trace.
+    expect(await sport.innerText()).not.toMatch(/37[.,]1\d/);
+    await expectNoA11yViolations(page);
     expect(errors).toEqual([]);
   } finally {
     page.off("pageerror", onError);
     await archiveItem(pool, workout.id, "owner");
     await removeTrip(pool, tripId, "owner");
+    if (sportPlace) await removePlace(pool, sportPlace, "owner");
   }
 });
 
