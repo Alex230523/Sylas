@@ -397,7 +397,8 @@ export function TodoCard({
             <details className="tiny muted">
               <summary>Pourquoi cet ordre ?</summary>
               Les échéances d&apos;aujourd&apos;hui ou dépassées depuis moins d&apos;un mois d&apos;abord, puis l&apos;urgence relevée au
-              tri et le nombre de motifs, puis le plus récent. Regarder cette liste ne marque rien lu.
+              tri et le nombre de motifs. Un mail qui traîne plus de deux semaines descend peu à peu ; à égalité, le plus récent passe
+              devant. Regarder cette liste ne marque rien lu.
             </details>
           )}
           {older}
