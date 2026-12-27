@@ -567,6 +567,70 @@ describe("liens avec le reste", () => {
   });
 });
 
+describe("repères par région (ADR 0072)", () => {
+  it("garde le PEB et le revenu cadastral de la fiche, la signature et le loyer de base du bail, puis note une indexation", async () => {
+    const propertyId = await createProperty(
+      db.pool,
+      {
+        name: "Appartement à indexer fictif",
+        stage: "actif",
+        region: "bruxelles",
+        pebClass: "C",
+        pebValidUntil: "2034-05-01",
+        cadastralIncome: 1234.5,
+      },
+      "owner",
+    );
+    expect(await getProperty(db.pool, propertyId)).toMatchObject({
+      pebClass: "C",
+      pebValidUntil: "2034-05-01",
+      cadastralIncomeCents: 1_234_50,
+    });
+    await updateProperty(db.pool, propertyId, { pebClass: null }, "owner");
+    expect(await getProperty(db.pool, propertyId)).toMatchObject({
+      pebClass: null,
+      pebValidUntil: "2034-05-01",
+      cadastralIncomeCents: 1_234_50,
+      region: "bruxelles",
+    });
+    await expect(updateProperty(db.pool, propertyId, { pebClass: "Z" as never }, "owner")).rejects.toThrow();
+
+    const leaseId = await createLease(
+      db.pool,
+      propertyId,
+      { counterpartName: "Locataire à indexer", signedOn: "2024-03-10", startsOn: "2024-04-01", rent: 900, registeredOn: "2024-04-15" },
+      "owner",
+    );
+    expect((await listLeases(db.pool, propertyId))[0]).toMatchObject({
+      signedOn: "2024-03-10",
+      baseRentCents: null,
+      baseIndex: null,
+      lastIndexedOn: null,
+      rentCents: 900_00,
+    });
+
+    // Ce que le calculateur envoie : nouveau loyer, loyer de base du contrat, indice de départ, anniversaire indexé.
+    await updateLease(db.pool, leaseId, { rent: 990, baseRent: 900, baseIndex: 110.25, lastIndexedOn: "2026-04-01" }, "owner");
+    expect((await listLeases(db.pool, propertyId))[0]).toMatchObject({
+      rentCents: 990_00,
+      baseRentCents: 900_00,
+      baseIndex: 110.25,
+      lastIndexedOn: "2026-04-01",
+      signedOn: "2024-03-10",
+      registeredOn: "2024-04-15",
+      startsOn: "2024-04-01",
+    });
+    // Une autre modification ne touche pas à ces champs.
+    await updateLease(db.pool, leaseId, { noticeMonths: 3 }, "owner");
+    expect((await listLeases(db.pool, propertyId))[0]).toMatchObject({
+      baseRentCents: 900_00,
+      baseIndex: 110.25,
+      lastIndexedOn: "2026-04-01",
+    });
+    await expect(updateLease(db.pool, leaseId, { baseIndex: 0 }, "owner")).rejects.toThrow();
+  });
+});
+
 describe("montants réels (ADR 0071)", () => {
   let n = 0;
   /** Une transaction fictive, comme lue d'Actual. */

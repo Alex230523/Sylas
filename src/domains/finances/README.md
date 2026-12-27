@@ -34,6 +34,7 @@ Montants en **centimes** (entiers), comme Actual : une dépense est négative, u
 | `property-issues.ts`        | Problèmes d'un bien : élément `property_issue`, tâche liée (terminée quand le problème est réglé), artisan, documents reliés                                                                                                                                                   |
 | `property-ledger-format.ts` | Montants réels d'un bien (ADR 0071) : totaux d'une période, loyers qui ne se voient pas ; pur                                                                                                                                                                                  |
 | `property-ledger.ts`        | Mouvements d'un bien lus de quatre sources (transaction reliée, transaction d'un problème, règle, saisie), saisies et règles                                                                                                                                                   |
+| `property-region.ts`        | Repères par région (ADR 0072) : enregistrement du bail, formule et conditions d'indexation, formules adaptées signalées, sources et date de relecture ; pur                                                                                                                    |
 
 ## Tables (migration 0017)
 
@@ -80,3 +81,4 @@ Montants en **centimes** (entiers), comme Actual : une dépense est négative, u
 - La bibliothèque d'Actual et le serveur doivent avoir la même version (26.12.0).
 - Biens immobiliers : les montants d'une année viennent de ce qu'Alex a noté (baux, charges), pas des transactions ; ni prêt, ni impôt, ni règle de droit (indexation, enregistrement) pour l'instant (ADR 0068).
 - Prêt d'un bien : mensualité constante à taux fixe, estimée ; un prêt aussi présent dans Actual est compté deux fois dans le patrimoine net (ADR 0069).
+- Repères par région : Bruxelles et Wallonie seulement, relus le 27/12/2026 ; à relire quand une règle change (`RULES_CHECKED_ON`, ADR 0072).

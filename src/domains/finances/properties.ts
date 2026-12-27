@@ -31,6 +31,7 @@ import {
   type YearFigures,
 } from "./property-format";
 import { cashFigures, equityCents, type CashFigures } from "./property-loan";
+import { PEB_CLASSES, type PebClass } from "./property-region";
 
 /**
  * Biens immobiliers (ADR 0068). Un bien est un élément `property` : il se
@@ -64,6 +65,11 @@ export type Property = {
   valuedOn: string | null;
   expectedRentCents: number | null;
   sharePct: number;
+  /** Certificat PEB (ADR 0072) : classe et fin de validité. */
+  pebClass: PebClass | null;
+  pebValidUntil: string | null;
+  /** Revenu cadastral non indexé. */
+  cadastralIncomeCents: number | null;
   createdAt: Date;
 };
 
@@ -89,6 +95,13 @@ export type Lease = {
   registeredOn: string | null;
   inventoryOn: string | null;
   notes: string | null;
+  /** Date de signature : elle fixe le délai d'enregistrement et l'indice de départ (ADR 0072). */
+  signedOn: string | null;
+  /** Loyer de base du contrat, hors charges ; à défaut, le loyer en cours. */
+  baseRentCents: number | null;
+  /** Indice santé de départ, une fois relevé. */
+  baseIndex: number | null;
+  lastIndexedOn: string | null;
 };
 
 export type Charge = {
@@ -141,6 +154,9 @@ export const propertyInputSchema = z.object({
   valuedOn: localDaySchema.nullish(),
   expectedRent: euros.nullish(),
   sharePct: z.number().gt(0).max(100).default(100),
+  pebClass: z.enum(PEB_CLASSES).nullish(),
+  pebValidUntil: localDaySchema.nullish(),
+  cadastralIncome: euros.nullish(),
 });
 export const propertyPatchSchema = patchOf(propertyInputSchema);
 
@@ -167,12 +183,16 @@ type PropertyRow = {
   valued_on: string | null;
   expected_rent_cents: string | null;
   share_pct: string;
+  peb_class: PebClass | null;
+  peb_valid_until: string | null;
+  cadastral_income_cents: string | null;
   created_at: Date;
 };
 
 const SELECT_PROPERTY = `SELECT p.item_id, i.title, i.summary, p.kind, p.role, p.stage, p.used_by_me, p.street, p.postal_code, p.city, p.country,
        p.region, p.surface_m2::text, p.bedrooms, p.built_year, p.acquired_on::text, p.price_cents, p.fees_cents, p.value_cents,
-       p.valued_on::text, p.expected_rent_cents, p.share_pct::text, i.created_at
+       p.valued_on::text, p.expected_rent_cents, p.share_pct::text, p.peb_class, p.peb_valid_until::text,
+       p.cadastral_income_cents, i.created_at
   FROM properties p JOIN items i ON i.id = p.item_id`;
 
 function toProperty(r: PropertyRow): Property {
@@ -199,6 +219,9 @@ function toProperty(r: PropertyRow): Property {
     valuedOn: r.valued_on,
     expectedRentCents: num(r.expected_rent_cents),
     sharePct: Number(r.share_pct),
+    pebClass: r.peb_class,
+    pebValidUntil: r.peb_valid_until,
+    cadastralIncomeCents: num(r.cadastral_income_cents),
     createdAt: r.created_at,
   };
 }
@@ -237,8 +260,9 @@ export async function createProperty(db: Queryable, input: z.input<typeof proper
     );
     await client.query(
       `INSERT INTO properties (item_id, kind, role, stage, used_by_me, street, postal_code, city, country, region, surface_m2, bedrooms,
-                               built_year, acquired_on, price_cents, fees_cents, value_cents, valued_on, expected_rent_cents, share_pct)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
+                               built_year, acquired_on, price_cents, fees_cents, value_cents, valued_on, expected_rent_cents, share_pct,
+                               peb_class, peb_valid_until, cadastral_income_cents)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)`,
       [
         item.id,
         data.kind,
@@ -260,6 +284,9 @@ export async function createProperty(db: Queryable, input: z.input<typeof proper
         data.valuedOn ?? null,
         cents(data.expectedRent),
         data.sharePct,
+        data.pebClass ?? null,
+        data.pebValidUntil ?? null,
+        cents(data.cadastralIncome),
       ],
     );
     await emitEvent(client, {
@@ -288,14 +315,15 @@ export async function updateProperty(db: Queryable, id: string, patch: z.input<t
       );
     }
     const pick = <K extends keyof typeof data>(key: K, fallback: unknown) => (data[key] !== undefined ? (data[key] ?? null) : fallback);
-    const money = (key: "price" | "fees" | "value" | "expectedRent", fallback: number | null) =>
+    const money = (key: "price" | "fees" | "value" | "expectedRent" | "cadastralIncome", fallback: number | null) =>
       data[key] !== undefined ? cents(data[key]) : fallback;
     const country = data.country ?? current.country;
     const kind = data.kind ?? current.kind;
     await client.query(
       `UPDATE properties SET kind = $2, role = $3, stage = $4, used_by_me = $5, street = $6, postal_code = $7, city = $8, country = $9,
               region = $10, surface_m2 = $11, bedrooms = $12, built_year = $13, acquired_on = $14, price_cents = $15, fees_cents = $16,
-              value_cents = $17, valued_on = $18, expected_rent_cents = $19, share_pct = $20
+              value_cents = $17, valued_on = $18, expected_rent_cents = $19, share_pct = $20, peb_class = $21, peb_valid_until = $22,
+              cadastral_income_cents = $23
         WHERE item_id = $1`,
       [
         id,
@@ -318,6 +346,9 @@ export async function updateProperty(db: Queryable, id: string, patch: z.input<t
         pick("valuedOn", current.valuedOn),
         money("expectedRent", current.expectedRentCents),
         data.sharePct ?? current.sharePct,
+        pick("pebClass", current.pebClass),
+        pick("pebValidUntil", current.pebValidUntil),
+        money("cadastralIncome", current.cadastralIncomeCents),
       ],
     );
     await emitEvent(client, {
@@ -368,6 +399,10 @@ const leaseFields = {
   registeredOn: localDaySchema.nullish(),
   inventoryOn: localDaySchema.nullish(),
   notes: text(5000),
+  signedOn: localDaySchema.nullish(),
+  baseRent: euros.nullish(),
+  baseIndex: z.number().positive().max(100_000).nullish(),
+  lastIndexedOn: localDaySchema.nullish(),
 };
 const leaseShape = z.object(leaseFields);
 export const leaseInputSchema = leaseShape;
@@ -394,12 +429,17 @@ type LeaseRow = {
   registered_on: string | null;
   inventory_on: string | null;
   notes: string | null;
+  signed_on: string | null;
+  base_rent_cents: string | null;
+  base_index: string | null;
+  last_indexed_on: string | null;
 };
 
 // Une fiche archivée n'est plus proposée comme lien : le nom noté à la main reste.
 const SELECT_LEASE = `SELECT l.id, l.property_id, l.kind, c.id AS counterpart_item_id, c.kind AS counterpart_kind, c.title AS counterpart_title,
        l.counterpart_name, l.starts_on::text, l.ends_on::text, l.ended_on::text, l.rent_cents, l.charges_cents, l.charges_kind,
-       l.deposit_cents, l.deposit_kind, l.payment_day, l.notice_months, l.registered_on::text, l.inventory_on::text, l.notes
+       l.deposit_cents, l.deposit_kind, l.payment_day, l.notice_months, l.registered_on::text, l.inventory_on::text, l.notes,
+       l.signed_on::text, l.base_rent_cents, l.base_index::text, l.last_indexed_on::text
   FROM property_leases l
   JOIN items pi ON pi.id = l.property_id AND pi.archived_at IS NULL
   LEFT JOIN items c ON c.id = l.counterpart_item_id AND c.archived_at IS NULL`;
@@ -425,6 +465,10 @@ function toLease(r: LeaseRow): Lease {
     registeredOn: r.registered_on,
     inventoryOn: r.inventory_on,
     notes: r.notes,
+    signedOn: r.signed_on,
+    baseRentCents: num(r.base_rent_cents),
+    baseIndex: num(r.base_index),
+    lastIndexedOn: r.last_indexed_on,
   };
 }
 
@@ -500,8 +544,8 @@ export async function createLease(
       await client.query<{ id: string }>(
         `INSERT INTO property_leases (property_id, kind, counterpart_item_id, counterpart_name, starts_on, ends_on, ended_on, rent_cents,
                                       charges_cents, charges_kind, deposit_cents, deposit_kind, payment_day, notice_months, registered_on,
-                                      inventory_on, notes)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id`,
+                                      inventory_on, notes, signed_on, base_rent_cents, base_index, last_indexed_on)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21) RETURNING id`,
         [
           propertyId,
           data.kind,
@@ -520,6 +564,10 @@ export async function createLease(
           data.registeredOn ?? null,
           data.inventoryOn ?? null,
           data.notes,
+          data.signedOn ?? null,
+          cents(data.baseRent),
+          data.baseIndex ?? null,
+          data.lastIndexedOn ?? null,
         ],
       )
     ).rows[0]!.id;
@@ -582,7 +630,11 @@ export async function updateLease(db: Queryable, id: string, patch: z.input<type
           notice_months = CASE WHEN $22::boolean THEN $23::smallint ELSE notice_months END,
           registered_on = CASE WHEN $24::boolean THEN $25::date ELSE registered_on END,
           inventory_on = CASE WHEN $26::boolean THEN $27::date ELSE inventory_on END,
-          notes = CASE WHEN $28::boolean THEN $29 ELSE notes END
+          notes = CASE WHEN $28::boolean THEN $29 ELSE notes END,
+          signed_on = CASE WHEN $30::boolean THEN $31::date ELSE signed_on END,
+          base_rent_cents = CASE WHEN $32::boolean THEN $33::bigint ELSE base_rent_cents END,
+          base_index = CASE WHEN $34::boolean THEN $35::numeric ELSE base_index END,
+          last_indexed_on = CASE WHEN $36::boolean THEN $37::date ELSE last_indexed_on END
         WHERE id = $1`,
       [
         id,
@@ -614,6 +666,14 @@ export async function updateLease(db: Queryable, id: string, patch: z.input<type
         data.inventoryOn ?? null,
         set("notes"),
         data.notes ?? null,
+        set("signedOn"),
+        data.signedOn ?? null,
+        set("baseRent"),
+        cents(data.baseRent),
+        set("baseIndex"),
+        data.baseIndex ?? null,
+        set("lastIndexedOn"),
+        data.lastIndexedOn ?? null,
       ],
     );
     if (contactId !== stored.counterpart_item_id) {

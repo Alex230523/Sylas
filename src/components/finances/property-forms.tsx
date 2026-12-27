@@ -97,9 +97,12 @@ export type PropertyValues = {
   valuedOn: string | null;
   expectedRentCents: number | null;
   sharePct: number;
+  pebClass: string | null;
+  pebValidUntil: string | null;
+  cadastralIncomeCents: number | null;
 };
 
-export type PropertyChoices = { kinds: Option[]; roles: Option[]; stages: Option[]; regions: Option[] };
+export type PropertyChoices = { kinds: Option[]; roles: Option[]; stages: Option[]; regions: Option[]; pebClasses: Option[] };
 
 /** La fiche d'un bien : à créer (le strict nécessaire, le reste se complète ensuite) ou à modifier. */
 export function PropertyForm({ property, choices }: { property?: PropertyValues; choices: PropertyChoices }) {
@@ -135,6 +138,9 @@ export function PropertyForm({ property, choices }: { property?: PropertyValues;
                 valuedOn: optional(data.get("valuedOn")),
                 expectedRent: amount(data.get("expectedRent")),
                 sharePct: amount(data.get("sharePct")) ?? 100,
+                pebClass: optional(data.get("pebClass")),
+                pebValidUntil: optional(data.get("pebValidUntil")),
+                cadastralIncome: amount(data.get("cadastralIncome")),
               }
             : {}),
         };
@@ -215,6 +221,9 @@ export function PropertyForm({ property, choices }: { property?: PropertyValues;
             <span>Ma part (%)</span>
             <input className="input" name="sharePct" inputMode="decimal" defaultValue={property?.sharePct ?? 100} />
           </label>
+          <Choice label="Certificat PEB" name="pebClass" options={choices.pebClasses} value={property?.pebClass} empty="— (pas noté)" />
+          <Day label="PEB valable jusqu'au" name="pebValidUntil" value={property?.pebValidUntil} />
+          <Money label="Revenu cadastral non indexé (€)" name="cadastralIncome" value={property?.cadastralIncomeCents} />
           <label className="field" style={{ gridColumn: "1 / -1" }}>
             <span>Notes</span>
             <textarea className="input" name="notes" rows={3} maxLength={5000} defaultValue={property?.notes ?? ""} />
@@ -250,6 +259,8 @@ export type LeaseValues = {
   registeredOn: string | null;
   inventoryOn: string | null;
   notes: string | null;
+  signedOn: string | null;
+  baseRentCents: number | null;
 };
 
 export type LeaseChoices = { kinds: Option[]; chargesKinds: Option[]; depositKinds: Option[]; contacts: Option[] };
@@ -292,6 +303,8 @@ export function LeaseForm({
           registeredOn: optional(data.get("registeredOn")),
           inventoryOn: optional(data.get("inventoryOn")),
           notes: optional(data.get("notes")),
+          signedOn: optional(data.get("signedOn")),
+          baseRent: amount(data.get("baseRent")),
         };
         if (editing) {
           await run(() => api(`/api/finances/baux/${lease!.id}`, { method: "PATCH", body }), "Bail enregistré.");
@@ -318,10 +331,12 @@ export function LeaseForm({
         />
       </label>
       <Choice label="Type de bail" name="kind" options={choices.kinds} value={lease?.kind} />
-      <Day label="Début" name="startsOn" value={lease?.startsOn} required />
+      <Day label="Signé le" name="signedOn" value={lease?.signedOn} />
+      <Day label="Début (entrée en vigueur)" name="startsOn" value={lease?.startsOn} required />
       <Day label="Terme prévu (vide : pas de terme)" name="endsOn" value={lease?.endsOn} />
       <Day label="Départ réel (quand il a eu lieu)" name="endedOn" value={lease?.endedOn} />
       <Money label="Loyer par mois (€)" name="rent" value={lease?.rentCents} required />
+      <Money label="Loyer de base du contrat (vide : le même)" name="baseRent" value={lease?.baseRentCents} />
       <Money label="Charges par mois (€)" name="charges" value={lease?.chargesCents ?? 0} />
       <Choice label="Les charges sont" name="chargesKind" options={choices.chargesKinds} value={lease?.chargesKind} />
       <Money label="Garantie locative (€)" name="deposit" value={lease?.depositCents} />

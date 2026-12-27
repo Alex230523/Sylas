@@ -75,5 +75,6 @@ Une fiche par choix structurant, pour savoir dans dix ans **pourquoi** SYLAS est
 | 0069 | [Biens immobiliers : prêt, simulateur d'achat, patrimoine](0069-pret-et-simulateur-d-achat.md)                                                | Acceptée                           |
 | 0070 | [Biens immobiliers : problèmes et travaux](0070-problemes-et-travaux-d-un-bien.md)                                                            | Acceptée                           |
 | 0071 | [Biens immobiliers : montants réels et loyer qui ne se voit pas](0071-montants-reels-d-un-bien.md)                                            | Acceptée                           |
+| 0072 | [Biens immobiliers : repères par région](0072-reperes-par-region.md)                                                                          | Acceptée                           |
 
 Nouvelle fiche : copier [0000-modele.md](0000-modele.md), prendre le numéro suivant, l'ajouter à ce tableau dans la même pull request que le code concerné.

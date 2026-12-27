@@ -207,6 +207,43 @@ test("un problème : noté avec sa tâche et son artisan, photo déposée, coût
   await expectNoA11yViolations(page);
 });
 
+test("repères de la région : enregistrement du bail et indexation du loyer à Bruxelles", async () => {
+  await page.goto("/finances/biens");
+  await page.getByRole("link", { name: NAME }).click();
+  await page.waitForURL(/\/finances\/biens\/[0-9a-f-]{36}$/);
+  const leases = page.locator("#baux");
+  await expect(leases.getByText(/s'enregistre dans les deux mois de sa signature/)).toBeVisible();
+  await expect(leases.getByText(/auprès du SPF Finances et auprès de la Région/)).toBeVisible();
+
+  await leases.getByText("Indexation du loyer").click();
+  // Rien n'est noté : le bail n'est pas enregistré, le PEB n'est pas sur la fiche.
+  await expect(leases.getByText(/À faire — Le bail doit être enregistré/)).toBeVisible();
+  await expect(leases.getByText(/À faire — Un certificat PEB valide .* PEB non noté/)).toBeVisible();
+  await expect(leases.getByText(/note la date de signature pour connaître le mois/)).toBeVisible();
+  const index = page.getByRole("group", { name: "Indexation du loyer" });
+  await index.getByLabel(/Indice santé de départ/).fill("110");
+  await index.getByLabel(/Nouvel indice santé/).fill("121");
+  // 900 × 121 ÷ 110 = 990.
+  await expect(leases.getByText(/= 990,00\s€ par mois/)).toBeVisible();
+  await expect(leases.getByRole("link", { name: "règles d'indexation (Bruxelles)" })).toHaveAttribute("href", /be\.brussels/);
+
+  // Le PEB et la signature se notent sur la fiche et sur le bail.
+  const fiche = page.getByRole("form", { name: "Fiche du bien" });
+  await fiche.getByLabel("Certificat PEB").selectOption("C");
+  await fiche.getByRole("button", { name: "Enregistrer la fiche" }).click();
+  await expect(fiche.getByText("Fiche enregistrée.")).toBeVisible();
+  await expect(page.getByText("PEB C", { exact: true })).toBeVisible();
+  await leases.getByText("Modifier ou retirer ce bail").click();
+  const edit = page.getByRole("form", { name: "Modifier le bail" });
+  await edit.getByLabel("Signé le").fill("2025-12-10");
+  await edit.getByLabel("Bail enregistré le").fill("2025-12-20");
+  await edit.getByRole("button", { name: "Enregistrer le bail" }).click();
+  await expect(edit.getByText("Bail enregistré.")).toBeVisible();
+  await expect(leases.getByText(/Oui — Le bail est enregistré/)).toBeVisible();
+  await expect(leases.getByText(/Indice de départ : novembre 2025/)).toBeVisible();
+  await expectNoA11yViolations(page);
+});
+
 test("montants réels : un loyer saisi à la main, une règle, et les loyers qui ne se voient pas", async () => {
   await page.goto("/finances/biens");
   await page.getByRole("link", { name: NAME }).click();

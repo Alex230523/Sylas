@@ -34,7 +34,8 @@ Les transactions arrivent seules, l'IA les classe, Alex valide en un quart d'heu
 - **Prêt et simulateur d'achat** ([ADR 0069](../decisions/0069-pret-et-simulateur-d-achat.md)) : essais de prix, apport, taux, durée et loyer sans rien écrire ; prêt gardé sur le bien (mensualité, capital restant dû, intérêts) ; reste par mois et rendement sur l'apport ; comparaison des projets à l'étude ; le patrimoine net compte les biens possédés (valeur moins capital restant dû).
 - **Problèmes et travaux** ([ADR 0070](../decisions/0070-problemes-et-travaux-d-un-bien.md)) : un problème par page, avec son état, sa tâche (terminée quand il est réglé), son devis et son coût, qui paie, l'artisan, ses photos et documents, ses échanges ; total de l'année sur le bien, à part des charges.
 - **Montants réels** ([ADR 0071](../decisions/0071-montants-reels-d-un-bien.md)) : reçu, payé et net réel de l'année, depuis les transactions d'Actual rattachées (une par une, par une règle sur le libellé, ou par un problème) et les saisies à la main ; alerte quand un loyer attendu ne se voit pas.
-- **À venir** : rappels sur Aujourd'hui ; fiscalité, certificats et indexation par région.
+- **Repères par région** ([ADR 0072](../decisions/0072-reperes-par-region.md)) : à Bruxelles et en Wallonie, échéance d'enregistrement du bail, conditions et calcul de l'indexation du loyer (indices santé saisis à la main), formules adaptées signalées sans être calculées ; PEB et revenu cadastral sur la fiche. Sources citées, pas un avis juridique.
+- **À venir** : rappels sur Aujourd'hui.
 
 ## Données et connecteurs
 
