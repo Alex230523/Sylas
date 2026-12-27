@@ -388,6 +388,26 @@ test("fiche d'un lieu : la couverture est une photo prise sur place", async () =
   await expect(cover).toContainText("c'est une favorite");
   await expect(cover.getByRole("link", { name: "Lisbonne (e2e)" })).toBeVisible();
   await expectNoA11yViolations(page);
+
+  // Choisir une autre photo prise ici : elle devient la couverture, et la fiche dit que c'est un choix.
+  const coverSrc = () => cover.getByRole("img", { name: "Photo prise à Lisbon" }).getAttribute("src");
+  const automatic = await coverSrc();
+  await cover.getByText("Choisir la couverture").click();
+  const gallery = cover.getByRole("list", { name: "Photos prises à Lisbon" });
+  await expect(gallery.getByRole("button")).toHaveCount(3);
+  await expect(gallery.getByRole("button", { pressed: true })).toHaveCount(1);
+  await expect(gallery.getByRole("img").first()).toHaveJSProperty("naturalWidth", 2);
+  await expectNoA11yViolations(page);
+  await gallery.getByRole("button", { pressed: false }).first().click();
+  await expect(cover).toContainText("tu l'as choisie");
+  expect(await coverSrc()).not.toBe(automatic);
+  await expect(cover.getByText("Cette couverture est ton choix.")).toBeVisible();
+
+  // Revenir au choix automatique : la favorite reprend.
+  await cover.getByRole("button", { name: "Revenir au choix automatique" }).click();
+  await expect(cover).not.toContainText("tu l'as choisie");
+  await expect.poll(coverSrc).toBe(automatic);
+  await expect(cover.getByRole("button", { name: "Revenir au choix automatique" })).toHaveCount(0);
 });
 
 test("trains : un trajet habituel, ses prochains trains ici et dans Aujourd'hui (lot 20)", async () => {
