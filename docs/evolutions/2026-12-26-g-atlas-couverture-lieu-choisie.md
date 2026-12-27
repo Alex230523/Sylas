@@ -19,7 +19,7 @@ Suite de [la couverture d'un lieu](2026-12-26-c-atlas-couverture-d-un-lieu.md). 
 
 ## Comment
 
-- Migration `202612270011_lieu_couverture_choisie.sql` : colonne `places.cover_asset_id`. **À appliquer par Alex au déploiement.**
+- Migration `202612271033_lieu_couverture_choisie.sql` : colonne `places.cover_asset_id`. **À appliquer par Alex au déploiement.**
 - `src/domains/travel/place-photos.ts` : `rankPlacePhotos`, `pickPlaceCover(photos, choix)`, `setPlaceCover` ; `placePhotos` rend aussi `chosen` et `gallery`.
 - Route `PUT /api/voyages/lieux/[id]/couverture`. Aucune dépendance nouvelle.
 
