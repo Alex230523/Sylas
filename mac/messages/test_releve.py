@@ -344,6 +344,97 @@ class TestUnread(TestCase):
         self.assertEqual(send.call_args[0][0]["chats"][0]["unread"], 0)
 
 
+class TestSendFile(TestCase):
+    """18B : un fichier envoyé par Alex depuis SYLAS. Dans le moindre doute avant l'envoi, rien ne part, pas même le texte."""
+    CONFIG = TestWriting.CONFIG
+    FILE = dict(name="gilets été.jpg", size=6, mime="image/jpeg")
+
+    def send(self, text="", file=None, chat=None, data=b"octets", asset="up1", post=None):
+        from releve import push_sends
+        fake = FakeBeeper(statuses=[{"id": "natif", "sendStatus": {"status": "SUCCESS"}}],
+                          sends=[dict(id="u1", platform="WhatsApp", chat="!f:x", text=text, file=file or self.FILE)])
+        if post:
+            fake.fail[(True, "/v1/chats/%21f%3Ax/messages")] = post
+
+        def request(host, path, token, body=None):
+            answer = fake(host, path, token, body)
+            return {**answer, **(chat or {})} if not host and body is None and path == "/v1/chats/%21f%3Ax" else answer
+
+        effect = lambda value: Mock(side_effect=value) if isinstance(value, Exception) else Mock(return_value=value)
+        with patch("releve.request", request), patch("releve.download", effect(data)) as down, patch("releve.put_asset", effect(asset)) as put:
+            push_sends(self.CONFIG, sleep=lambda _: None)
+        return fake, down, put
+
+    def test_sends_one_piece_with_its_text(self):
+        fake, down, put = self.send("2*3")
+        down.assert_called_once_with("sylas.example.test", "/api/capture/messages/envois/u1", "s")
+        put.assert_called_once_with("b", b"octets", "gilets été.jpg", "image/jpeg")
+        self.assertEqual(fake.writes, [("/v1/chats/%21f%3Ax/messages", {"text": "2\\*3", "attachment": dict(
+            uploadID="up1", fileName="gilets été.jpg", mimeType="image/jpeg")})])
+        self.assertEqual(fake.reports, [dict(id="u1", outcome="sent", nativeId="natif")])
+        # Sans texte : aucun champ vide.
+        self.assertNotIn("text", self.send()[0].writes[0][1])
+
+    def test_nothing_leaves_when_the_file_cannot(self):
+        from releve import failure
+        for kwargs, error in [
+            (dict(data=failure("x", 404, True)), "introuvable"),
+            (dict(data=failure("x")), "indisponible"),
+            (dict(data=b"tronq"), "indisponible"),
+            (dict(asset=failure("x", 413, True)), "trop_lourd"),
+            (dict(asset=failure("x", 403, True)), "refuse"),
+            (dict(asset=failure("x")), "indisponible"),
+            (dict(asset=failure("x", 422, True)), "autre"),
+            (dict(chat=dict(isReadOnly=True)), "refuse"),
+        ]:
+            fake, _, _ = self.send("Avec un texte", **kwargs)
+            self.assertEqual((fake.writes, fake.reports), ([], [dict(id="u1", outcome="failed", error=error)]))
+
+    def test_lost_answer_is_never_retried(self):
+        from releve import failure
+        fake, _, put = self.send(post=failure("coupé", reached=True))
+        put.assert_called_once()
+        self.assertEqual(fake.reports, [dict(id="u1", outcome="uncertain", error="delai")])
+
+    def test_limits_announced_by_the_network(self):
+        from releve import limits
+        rule = {"mimeTypes": {"image/*": 2}, "caption": 2, "maxSize": 10, "maxCaptionLength": 5}
+        def check(text="", file=None, **change):
+            return limits({"capabilities": {"attachments": {"m.image": {**rule, **change}}}}, {"file": file or self.FILE}, text)
+        self.assertIsNone(check("court"))
+        self.assertEqual(check(maxSize=5), "trop_lourd")
+        self.assertEqual(check("trop long"), "legende")
+        self.assertEqual(check("a", caption=-1), "legende")
+        self.assertIsNone(check(caption=-1))
+        self.assertEqual(check(mimeTypes={"image/png": 2, "image/jpeg": -2}), "format")
+        self.assertEqual(check(file=dict(self.FILE, mime=None)), "format")
+        # Rien d'annoncé, ou une forme inconnue : c'est Beeper qui tranche, sans panne ici.
+        for chat in ({}, {"capabilities": None}, {"capabilities": {"attachments": {}}}, {"capabilities": "x"}):
+            self.assertIsNone(limits(chat, {"file": self.FILE}, "texte"))
+        self.assertIsNone(check(maxSize="grand", maxCaptionLength=None))
+
+    def test_beeper_upload_is_local_and_well_formed(self):
+        import email
+        import releve
+        answer = Mock(status=200, read=Mock(return_value=b'{"uploadID":"up9"}'))
+        conn = Mock(getresponse=Mock(return_value=answer))
+        data = bytes(range(256))
+        with patch("releve.http.client.HTTPConnection", return_value=conn) as opened:
+            self.assertEqual(releve.put_asset("b", data, 'a"\r\nX-Pirate: 1.jpg', "image/jpeg"), "up9")
+            opened.assert_called_once_with("127.0.0.1", 23373, timeout=60)
+            _, path, body, headers = conn.request.call_args.args
+            self.assertEqual(path, "/v1/assets/upload")
+            form = email.message_from_bytes(b"Content-Type: " + headers["Content-Type"].encode() + b"\r\n\r\n" + body)
+            parts = {p.get_param("name", header="content-disposition"): p for p in form.get_payload()}
+            self.assertEqual(set(parts), {"fileName", "mimeType", "file"})
+            self.assertIn(b"\r\n\r\n" + data + b"\r\n--", body)
+            self.assertIsNone(parts["fileName"]["X-Pirate"])
+            for bad in (b'{"error":"plein"}', b"{}", b"[]", b'{"uploadID":""}', b"pas du json"):
+                answer.read.return_value = bad
+                with self.assertRaises(releve.Failure):
+                    releve.put_asset("b", data, "a", None)
+
+
 class TestMedia(TestCase):
     CONFIG = dict(host="sylas.example.test", sylas="s", beeper="b", selected={"a": "WhatsApp"})
     ITEM = dict(id="f1", platform="WhatsApp", chat="!fil:x", sortKey="42".zfill(40), sentAt="2026-01-01T00:01:00.000Z", index=1)

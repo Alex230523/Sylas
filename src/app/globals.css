@@ -5067,6 +5067,11 @@ details > summary.lnk {
   border-color: var(--atlas-wishlist, var(--warn));
   background: var(--bg);
 }
+/* Atlas : un favori porte un anneau autour de son pin, quel que soit son statut (une forme en plus, pas une couleur seule). */
+.map-pin[data-favorite] {
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--warn);
+}
 /* V7 C9 : le pin de la ligne choisie dans la liste synchronisée. */
 .map-pin[data-selected]::after {
   width: 16px;
@@ -12506,6 +12511,12 @@ strong.pw-amount {
 .atlas-key[data-status="trip"] {
   border-color: var(--violet-ink);
   background: var(--violet-ink);
+}
+.atlas-key[data-status="favorite"] {
+  width: 14px;
+  height: 14px;
+  border-color: var(--warn);
+  background: transparent;
 }
 .atlas-key[data-status="cluster"] {
   width: 14px;

@@ -10,7 +10,7 @@ import type { AddressInfo } from "node:net";
 export const FAKE_SLACK_TOKEN = "xoxp-e2e-0000000000-fictif";
 export const FAKE_SLACK_ME = "U0ALEX";
 
-type Msg = { ts: string; user?: string; text: string; thread_ts?: string; bot_id?: string } & {
+type Msg = { ts: string; user?: string; text: string; thread_ts?: string; bot_id?: string; subtype?: string } & {
   reply_count?: number;
   latest_reply?: string;
   files?: { name: string; mimetype: string; size: number }[];
@@ -53,6 +53,14 @@ export class FakeSlack {
     },
   ];
   readonly threads: Record<string, Msg[]> = {};
+  /** Canaux dont Alex est membre (V7, 18A), et le dernier message qu'il y a lu. Sans la portée, Slack refuse la liste. */
+  readonly channels: { id: string; name: string; is_private?: boolean }[] = [];
+  readonly lastRead: Record<string, string> = {};
+  readonly scopes = new Set<string>();
+  /** Méthodes qui répondent « trop de demandes » (429). */
+  readonly busy = new Set<string>();
+  /** Paramètres de chaque appel, à côté de `calls`. */
+  readonly asked: { method: string; channel: string | null }[] = [];
   private server: Server | null = null;
 
   constructor() {
@@ -66,6 +74,11 @@ export class FakeSlack {
       const url = new URL(req.url ?? "/", "http://localhost");
       const method = url.pathname.replace(/^\/api\//, "").replace(/^\//, "");
       this.calls.push(method);
+      this.asked.push({ method, channel: url.searchParams.get("channel") });
+      if (this.busy.has(method)) {
+        res.writeHead(429, { "retry-after": "0" });
+        return res.end();
+      }
       const send = (body: unknown) => {
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify(body));
@@ -82,11 +95,19 @@ export class FakeSlack {
           const latest = Number(q.get("latest") ?? Infinity);
           const all = this.history[q.get("channel") ?? ""];
           if (!all) return send({ ok: false, error: "channel_not_found" });
-          return send({
-            ok: true,
-            messages: all.filter((m) => Number(m.ts) >= oldest && Number(m.ts) < latest).slice(0, Number(q.get("limit") ?? 100)),
-          });
+          const wanted = all.filter((m) => Number(m.ts) >= oldest && Number(m.ts) < latest);
+          const limit = Number(q.get("limit") ?? 100);
+          return send({ ok: true, messages: wanted.slice(0, limit), has_more: wanted.length > limit });
         }
+        case "users.conversations": {
+          const hidden = q.get("types") === "private_channel";
+          if (!this.scopes.has(hidden ? "groups:read" : "channels:read")) return send({ ok: false, error: "missing_scope" });
+          return send({ ok: true, channels: this.channels.filter((c) => Boolean(c.is_private) === hidden) });
+        }
+        case "conversations.info":
+          return send({ ok: true, channel: { id: q.get("channel"), last_read: this.lastRead[q.get("channel") ?? ""] } });
+        case "users.list":
+          return send({ ok: true, members: Object.entries(this.users).map(([id, name]) => ({ id, name, real_name: name })) });
         case "conversations.replies":
           return send({
             ok: true,

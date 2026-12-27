@@ -42,7 +42,16 @@
  */
 import os from "node:os";
 import { createPool } from "../src/lib/db";
-import { databaseUrl, embeddingsService, encryptionKeyring, healthThresholds, logLevel, vapidConfig, weatherBaseUrl } from "../src/lib/env";
+import {
+  databaseUrl,
+  embeddingsService,
+  encryptionKeyring,
+  healthThresholds,
+  logLevel,
+  transcriptionService,
+  vapidConfig,
+  weatherBaseUrl,
+} from "../src/lib/env";
 import { createLogger } from "../src/lib/logger";
 import { createScheduler, type Job } from "../src/lib/jobs/scheduler";
 import { drainEvents } from "../src/lib/events/consume";
@@ -61,6 +70,9 @@ import { triagePending } from "../src/domains/mail/triage";
 import { classifyPending } from "../src/domains/finances/classify";
 import { purgeLogos } from "../src/domains/mail/logos";
 import { purgeMedia } from "../src/domains/messages/medias";
+import { purgeOutFiles } from "../src/domains/messages/outgoing-files";
+import { transcribePending, TranscriptionError } from "../src/domains/messages/transcripts";
+import { createWhisperTranscriber } from "../src/connectors/transcription/whisper";
 import { purgeStravaCache } from "../src/domains/sport/strava";
 import { expireOldProposals } from "../src/domains/assistant/proposals";
 import { processAutomationEvents, runDueAutomations, startAutomations, type EngineDeps } from "../src/automations/engine";
@@ -248,6 +260,23 @@ const jobs: Job[] = [
     },
   },
   {
+    // V7, étape 17B · Vocaux déjà demandés par Alex, écoutés par le moteur local (ADR 0066) : jamais un service distant.
+    name: "messages-transcription",
+    everyMs: 10_000,
+    run: async () => {
+      const service = transcriptionService();
+      if (!service || !(await moduleOn("messages"))) return;
+      try {
+        const done = await transcribePending(pool, keyring, createWhisperTranscriber(service), "system");
+        if (done) logger.info("vocaux écoutés", { count: done });
+      } catch (error) {
+        // Moteur arrêté ou en train de charger son modèle : le vocal garde sa place.
+        if (error instanceof TranscriptionError) logger.warn("moteur de transcription indisponible");
+        else throw error;
+      }
+    },
+  },
+  {
     name: "housekeeping",
     everyMs: 24 * 60 * 60_000,
     run: async () => {
@@ -258,6 +287,7 @@ const jobs: Job[] = [
       await pool.query(`DELETE FROM oauth_states WHERE expires_at < now() - interval '1 day'`);
       await expireOldProposals(pool);
       await purgeMedia(pool);
+      await purgeOutFiles(pool);
       await purgeLogos(pool);
       await pool.query(`DELETE FROM verification WHERE "expiresAt" < now() - interval '1 day'`);
       await pool.query(`DELETE FROM session WHERE "expiresAt" < now() - interval '7 days'`);
