@@ -137,6 +137,81 @@ describe("ce qui ne fait plus remonter un mail", () => {
   });
 });
 
+describe("motifs devinés sans le tri, et mails qui traînent", () => {
+  /** Un mail non lu et jamais trié, comme un vieux mail reçu avant la connexion du compte. */
+  async function untriaged(subject: string, days: number, attachments = "[]") {
+    const key = `u-${++n}`;
+    const item = await createItem(
+      db.pool,
+      { kind: "mail", title: subject, source: "mail-a", externalId: key, contextId: null },
+      "connector:mail-a",
+    );
+    await db.pool.query(
+      `INSERT INTO mail_messages (item_id, connector_id, provider_id, thread_id, folder, from_address, subject, is_read, attachments, received_at)
+       VALUES ($1, 'mail-a', $2, $2, 'inbox', 'expediteur@example.test', $3, false, $4::jsonb, now() - make_interval(days => $5, mins => 5))`,
+      [item.id, key, subject, attachments, days],
+    );
+    await db.pool.query(
+      `INSERT INTO mail_triage (item_id, status, skip_reason) VALUES ($1, 'skipped', 'reçu avant la connexion du compte')`,
+      [item.id],
+    );
+    return key;
+  }
+  const PDF = JSON.stringify([{ filename: "piece.pdf", mimeType: "application/pdf", size: 1000 }]);
+
+  it("« rendez-vous » et « document » ne valent que pour un mail de moins de trente jours", async () => {
+    await reset();
+    await untriaged("Invitation à une réunion récente", 5);
+    await untriaged("Invitation à une réunion d'il y a deux mois", 60);
+    await untriaged("Pièce récente", 10, PDF);
+    await untriaged("Pièce d'il y a trois mois", 90, PDF);
+    const list = await mailsNeedingAttention(db.pool, today);
+    expect(list.map((m) => [m.title, m.reasons])).toEqual([
+      ["Invitation à une réunion récente", ["meeting"]],
+      ["Pièce récente", ["document"]],
+    ]);
+    // Écartés faute de motif, pas par la limite d'âge : ils ne sont pas comptés comme « plus anciens non montrés ».
+    expect((await oldMailsNotShown(db.pool, today)).count).toBe(0);
+  });
+
+  it("… ou d'une conversation où Alex a déjà écrit", async () => {
+    const key = await untriaged("Invitation ancienne, conversation suivie", 70);
+    const sent = await createItem(
+      db.pool,
+      { kind: "mail", title: "Re", source: "mail-a", externalId: `${key}-r`, contextId: null },
+      "connector:mail-a",
+    );
+    await db.pool.query(
+      `INSERT INTO mail_messages (item_id, connector_id, provider_id, thread_id, folder, from_address, subject, attachments, received_at)
+       VALUES ($1, 'mail-a', $2, $3, 'sent', 'alex@example.test', 'Re', '[]', now() - make_interval(days => 100))`,
+      [sent.id, `${key}-r`, key],
+    );
+    expect(await shown()).toContain("Invitation ancienne, conversation suivie");
+  });
+
+  it("un motif relevé par le tri vaut à tout âge sous la limite", async () => {
+    await reset();
+    await mail("Réponse attendue depuis quatre mois", { days: 120, reply: true });
+    expect(await shown()).toEqual(["Réponse attendue depuis quatre mois"]);
+  });
+
+  it("un mail qui traîne descend sous un mail récent de même poids, et sous un motif plus léger mais frais", async () => {
+    await reset();
+    // Action (15) vieille de 200 jours : 15 − 20 ; document (5) d'hier : 5. Le document passe devant.
+    await mail("Action d'il y a 200 jours", { days: 200, type: "action" });
+    await untriaged("Pièce d'hier", 1, PDF);
+    await mail("Action d'hier", { days: 1, type: "action" });
+    expect(await shown()).toEqual(["Action d'hier", "Pièce d'hier", "Action d'il y a 200 jours"]);
+  });
+
+  it("une échéance du jour garde un vieux mail devant", async () => {
+    await reset();
+    await mail("Vieux, à payer aujourd'hui", { days: 200, type: "facture", due: today });
+    await mail("Récent, à répondre", { days: 1, reply: true, urgency: 3 });
+    expect(await shown()).toEqual(["Vieux, à payer aujourd'hui", "Récent, à répondre"]);
+  });
+});
+
 describe("tri par l'IA", () => {
   it("un mail en attente de tri plus vieux que la limite est écarté sans appel à l'IA, avec la raison", async () => {
     await reset();
