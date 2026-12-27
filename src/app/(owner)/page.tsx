@@ -1126,6 +1126,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         </section>
       )}
 
+      {/* Disposition de la maquette Givre : la journée à gauche, ce qu'il faut savoir et les habitudes à droite ; le reste en pleine largeur, dans l'ordre de la maquette. */}
       <div className="today-grid">
         <div className="today-main">
           <Panel id="fil" title="Le fil de la journée" span={12} aside={<Link href="/agenda">Agenda</Link>}>
@@ -1138,213 +1139,6 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                   : "Rien d'agendé aujourd'hui."
               }
             />
-          </Panel>
-
-          {((sportOn && rotation) || health) && (
-            <Panel id="sport" title="Santé et sport" span={12} aside={<Link href={sportOn ? "/sport" : "/sante/mesures"}>Tout voir</Link>}>
-              <div className="stack" style={{ gap: 10 }}>
-                {plan?.kind === "none" && <Empty>Pas encore de rotation : crée tes séances dans Sport › Plan.</Empty>}
-                {plan?.kind === "planned" && (
-                  <p>
-                    Séance prévue : <strong>{plan.routine.name}</strong>
-                    {lightSession && <span className="tiny warn"> · version allégée proposée</span>}
-                  </p>
-                )}
-                {plan?.kind === "next" && (
-                  <p>
-                    Prochaine séance : <strong>{plan.routine.name}</strong>
-                  </p>
-                )}
-                {plan?.kind === "rest" && (
-                  <p>
-                    Repos. Prochaine séance : <strong>{plan.routine.name}</strong>, {formatDay(plan.nextDay)}.
-                  </p>
-                )}
-                {plan?.kind === "done" && <p>Séance du jour faite{plan.routine ? ` : ${plan.routine.name}` : ""}. ✓</p>}
-                {sportOn && rotation && (
-                  <SportWeekSummary
-                    week={sportWeek(workoutDays, today, rotation.trainingWeekdays)}
-                    health={
-                      health?.state === "open" && weekHealth ? (
-                        <SportWeekHealthStats health={weekHealth} closesAt={health.closesAt} />
-                      ) : undefined
-                    }
-                  />
-                )}
-                <SportViews
-                  series={
-                    sportOn && rotation
-                      ? {
-                          semaine: sportSeries(workoutDays, today, "semaine"),
-                          mois: sportSeries(workoutDays, today, "mois"),
-                          annee: sportSeries(workoutDays, today, "annee"),
-                        }
-                      : null
-                  }
-                  forme={
-                    readiness
-                      ? {
-                          label: READINESS_LABELS[readiness.level],
-                          detail: readiness.reasons.map((r) => READINESS_REASON_LABELS[r]).join(", "),
-                        }
-                      : null
-                  }
-                  healthOn={healthOn}
-                  health={health}
-                />
-              </div>
-            </Panel>
-          )}
-
-          <div className="today-boxes">
-            {(assistantOn || classProposals + failedWrites > 0) && (
-              <Panel
-                id="propositions"
-                title="À valider"
-                span={12}
-                aside={
-                  <span className="cluster" style={{ gap: 8 }}>
-                    <b>{proposalCount}</b>
-                    <Link href="/assistant#propositions">Tout voir</Link>
-                  </span>
-                }
-              >
-                {classProposals + failedWrites > 0 && (
-                  <p className="validate-batch">
-                    <FicheButton fiche="valider:classement" className="btn small">
-                      {classProposals > 0
-                        ? `Classer ${plural(classProposals, "transaction")} proposée${classProposals > 1 ? "s" : ""} par Claude`
-                        : `${plural(failedWrites, "catégorie")} à réécrire dans Actual`}
-                    </FicheButton>
-                  </p>
-                )}
-                {!assistantOn ? null : proposals.length === 0 ? (
-                  <Empty>Aucune proposition de SYLAS en attente.</Empty>
-                ) : (
-                  <div className="stack" style={{ gap: 8 }}>
-                    {proposals.map((p) => (
-                      <ProposalCard
-                        key={p.id}
-                        proposal={{ id: p.id, summary: p.summary, source: p.source, status: p.status, error: p.error }}
-                      />
-                    ))}
-                  </div>
-                )}
-              </Panel>
-            )}
-          </div>
-
-          {(tasksOn || mailsOn || messagesOn || crmOn) && (
-            <TodoCard
-              today={today}
-              mails={attention}
-              threads={threadsWaiting}
-              slack={slackWaiting}
-              followups={followups}
-              possible={elsewhere}
-              waiting={waitingTasks}
-              touches={touches}
-            />
-          )}
-
-          {/* Style Givre : les tâches en pleine largeur, sous « À traiter » (plus dans la colonne de droite). */}
-          {tasksOn && (
-            <Panel
-              id="taches"
-              title="Tâches"
-              span={12}
-              aside={
-                <span className="cluster" style={{ gap: 8 }}>
-                  <b>{panelLate.length + panelToday.length}</b>
-                  <Link href="/taches">Toutes</Link>
-                </span>
-              }
-            >
-              {/* Style Givre : un « + » discret, la saisie ne s'ouvre qu'à la demande et range directement dans « À faire ». */}
-              <details className="task-add">
-                <summary>
-                  <span aria-hidden="true">+</span>
-                  <span className="sr">Ajouter une tâche</span>
-                </summary>
-                <QuickAdd today={today} contexts={contexts} categories={categories} destination="todo" />
-              </details>
-              {panelLate.length + panelToday.length + waitingTasks.length + panelSoon.length === 0 ? (
-                <Empty>
-                  Rien d&apos;urgent : aucune tâche en retard, pour aujourd&apos;hui, en attente ou dans les trois jours qui viennent.
-                </Empty>
-              ) : (
-                // Plan unique 11 : en retard, aujourd'hui, en attente d'une réponse ; « À venir » replié, à un clic.
-                <div className="task-groups" data-wide="">
-                  {panelLate.length > 0 && (
-                    <section aria-labelledby="t-taches-retard">
-                      <h3 id="t-taches-retard" className="group-label" data-tone="critical">
-                        En retard · {panelLate.length}
-                      </h3>
-                      <TaskList tasks={panelLate.slice(0, 5).map(toTaskItem)} today={today} empty="" />
-                      <MoreLink shown={5} total={panelLate.length} href="/taches?vue=aujourdhui" />
-                    </section>
-                  )}
-                  {panelToday.length > 0 && (
-                    <section aria-labelledby="t-taches-jour">
-                      <h3 id="t-taches-jour" className="group-label" data-tone="today">
-                        Aujourd&apos;hui · {panelToday.length}
-                      </h3>
-                      <TaskList tasks={panelToday.slice(0, 6).map(toTaskItem)} today={today} empty="" />
-                      <MoreLink shown={6} total={panelToday.length} href="/taches?vue=aujourdhui" />
-                    </section>
-                  )}
-                  {waitingTasks.length > 0 && (
-                    <section aria-labelledby="t-taches-attente">
-                      <h3 id="t-taches-attente" className="group-label">
-                        En attente d&apos;une réponse · {taskCounts["en-attente"]}
-                      </h3>
-                      <TaskList tasks={waitingTasks.slice(0, 4).map(toTaskItem)} today={today} empty="" />
-                      <MoreLink shown={4} total={taskCounts["en-attente"]} href="/taches?vue=en-attente" />
-                    </section>
-                  )}
-                  {panelSoon.length > 0 && (
-                    <details className="task-later">
-                      <summary>
-                        À venir · {panelSoon.length}
-                        <span className="tiny soft"> (trois prochains jours)</span>
-                      </summary>
-                      <TaskList tasks={panelSoon.slice(0, 6).map(toTaskItem)} today={today} empty="" />
-                      <MoreLink shown={6} total={panelSoon.length} href="/taches?vue=a-venir" />
-                    </details>
-                  )}
-                </div>
-              )}
-            </Panel>
-          )}
-
-          <Panel
-            id="notifications"
-            title="Notifications"
-            span={12}
-            aside={shownNotifications.length ? <b>{plural(shownNotifications.length, "non lue")}</b> : "À jour"}
-          >
-            {shownNotifications.length === 0 ? (
-              <Empty>Rien de nouveau. Les alertes importantes arrivent aussi sur ton iPhone.</Empty>
-            ) : (
-              <div className="stack">
-                <ul className="list" style={{ gap: 8 }}>
-                  {shownNotifications.map((n) => (
-                    <li key={n.id} className="row">
-                      <span>
-                        <span
-                          className="dot"
-                          data-status={n.level === "critical" ? "critical" : n.level === "warning" ? "warning" : "ok"}
-                          aria-hidden="true"
-                        />
-                        {n.href ? <Link href={n.href}>{n.title}</Link> : n.title}
-                      </span>
-                      <span className="mono muted tiny">{formatAgo(n.created_at)}</span>
-                    </li>
-                  ))}
-                </ul>
-                <MarkAllRead />
-              </div>
-            )}
           </Panel>
         </div>
 
@@ -1388,65 +1182,6 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
               </ul>
             )}
           </Panel>
-
-          {contactQuestions && contactQuestions.items.length > 0 && (
-            <Panel
-              id="contacts-a-completer"
-              title="Questions sur tes contacts"
-              span={12}
-              aside={<Link href="/contacts/a-completer">Toute la file</Link>}
-            >
-              <CompletionQueue
-                items={contactQuestions.items}
-                label="Questions du jour sur tes contacts"
-                empty="Rien à demander aujourd'hui."
-              />
-            </Panel>
-          )}
-
-          {remarks && (
-            <section className="panel s12 remark" aria-labelledby="t-remarque" id="remarque">
-              <h2 id="t-remarque" className="lbl">
-                <span>SYLAS a remarqué</span>
-              </h2>
-              <div className="stack" style={{ gap: 10 }}>
-                {pendingVisit && (
-                  <div className="stack" style={{ gap: 6 }}>
-                    <p>
-                      Arrivée à {pendingVisit.place ?? "la salle"} à {formatTime(pendingVisit.arrivedAt ?? pendingVisit.startedAt)} : je la
-                      compte comme séance ?
-                    </p>
-                    <PendingWorkoutActions
-                      id={pendingVisit.id}
-                      label={`arrivée de ${formatTime(pendingVisit.arrivedAt ?? pendingVisit.startedAt)}`}
-                    />
-                  </div>
-                )}
-                {showLight && plan?.kind === "planned" && (
-                  <div className="stack" style={{ gap: 6 }}>
-                    <p>Ta forme du jour est basse : une version allégée de {plan.routine.name} ?</p>
-                    <RemarkActions
-                      remark="seance-allegee"
-                      label="version allégée de la séance"
-                      accept={{ label: "Voir la séance", href: "/sport/seances" }}
-                      dismiss="Pas aujourd'hui"
-                    />
-                  </div>
-                )}
-                {showClassify && (
-                  <div className="stack" style={{ gap: 6 }}>
-                    <p>{plural(toClassify, "transaction")} à classer.</p>
-                    <RemarkActions
-                      remark="a-classer"
-                      label="transactions à classer"
-                      accept={{ label: "Les classer", href: "/finances/transactions?vue=a-classer" }}
-                      dismiss="Plus tard"
-                    />
-                  </div>
-                )}
-              </div>
-            </section>
-          )}
 
           {journalOn && (
             <Panel
@@ -1526,7 +1261,272 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
               </Suspense>
             </FoldPanel>
           )}
+
+          {remarks && (
+            <section className="panel s12 remark" aria-labelledby="t-remarque" id="remarque">
+              <h2 id="t-remarque" className="lbl">
+                <span>SYLAS a remarqué</span>
+              </h2>
+              <div className="stack" style={{ gap: 10 }}>
+                {pendingVisit && (
+                  <div className="stack" style={{ gap: 6 }}>
+                    <p>
+                      Arrivée à {pendingVisit.place ?? "la salle"} à {formatTime(pendingVisit.arrivedAt ?? pendingVisit.startedAt)} : je la
+                      compte comme séance ?
+                    </p>
+                    <PendingWorkoutActions
+                      id={pendingVisit.id}
+                      label={`arrivée de ${formatTime(pendingVisit.arrivedAt ?? pendingVisit.startedAt)}`}
+                    />
+                  </div>
+                )}
+                {showLight && plan?.kind === "planned" && (
+                  <div className="stack" style={{ gap: 6 }}>
+                    <p>Ta forme du jour est basse : une version allégée de {plan.routine.name} ?</p>
+                    <RemarkActions
+                      remark="seance-allegee"
+                      label="version allégée de la séance"
+                      accept={{ label: "Voir la séance", href: "/sport/seances" }}
+                      dismiss="Pas aujourd'hui"
+                    />
+                  </div>
+                )}
+                {showClassify && (
+                  <div className="stack" style={{ gap: 6 }}>
+                    <p>{plural(toClassify, "transaction")} à classer.</p>
+                    <RemarkActions
+                      remark="a-classer"
+                      label="transactions à classer"
+                      accept={{ label: "Les classer", href: "/finances/transactions?vue=a-classer" }}
+                      dismiss="Plus tard"
+                    />
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
         </div>
+      </div>
+
+      {(tasksOn || mailsOn || messagesOn || crmOn) && (
+        <TodoCard
+          today={today}
+          mails={attention}
+          threads={threadsWaiting}
+          slack={slackWaiting}
+          followups={followups}
+          possible={elsewhere}
+          waiting={waitingTasks}
+          touches={touches}
+        />
+      )}
+
+      {/* Style Givre : les tâches en pleine largeur, sous « À traiter ». */}
+      {tasksOn && (
+        <Panel
+          id="taches"
+          title="Tâches"
+          span={12}
+          aside={
+            <span className="cluster" style={{ gap: 8 }}>
+              <b>{panelLate.length + panelToday.length}</b>
+              <Link href="/taches">Toutes</Link>
+            </span>
+          }
+        >
+          {/* Style Givre : un « + » discret, la saisie ne s'ouvre qu'à la demande et range directement dans « À faire ». */}
+          <details className="task-add">
+            <summary>
+              <span aria-hidden="true">+</span>
+              <span className="sr">Ajouter une tâche</span>
+            </summary>
+            <QuickAdd today={today} contexts={contexts} categories={categories} destination="todo" />
+          </details>
+          {panelLate.length + panelToday.length + waitingTasks.length + panelSoon.length === 0 ? (
+            <Empty>
+              Rien d&apos;urgent : aucune tâche en retard, pour aujourd&apos;hui, en attente ou dans les trois jours qui viennent.
+            </Empty>
+          ) : (
+            // Plan unique 11 : en retard, aujourd'hui, en attente d'une réponse ; « À venir » replié, à un clic.
+            <div className="task-groups" data-wide="">
+              {panelLate.length > 0 && (
+                <section aria-labelledby="t-taches-retard">
+                  <h3 id="t-taches-retard" className="group-label" data-tone="critical">
+                    En retard · {panelLate.length}
+                  </h3>
+                  <TaskList tasks={panelLate.slice(0, 5).map(toTaskItem)} today={today} empty="" />
+                  <MoreLink shown={5} total={panelLate.length} href="/taches?vue=aujourdhui" />
+                </section>
+              )}
+              {panelToday.length > 0 && (
+                <section aria-labelledby="t-taches-jour">
+                  <h3 id="t-taches-jour" className="group-label" data-tone="today">
+                    Aujourd&apos;hui · {panelToday.length}
+                  </h3>
+                  <TaskList tasks={panelToday.slice(0, 6).map(toTaskItem)} today={today} empty="" />
+                  <MoreLink shown={6} total={panelToday.length} href="/taches?vue=aujourdhui" />
+                </section>
+              )}
+              {waitingTasks.length > 0 && (
+                <section aria-labelledby="t-taches-attente">
+                  <h3 id="t-taches-attente" className="group-label">
+                    En attente d&apos;une réponse · {taskCounts["en-attente"]}
+                  </h3>
+                  <TaskList tasks={waitingTasks.slice(0, 4).map(toTaskItem)} today={today} empty="" />
+                  <MoreLink shown={4} total={taskCounts["en-attente"]} href="/taches?vue=en-attente" />
+                </section>
+              )}
+              {panelSoon.length > 0 && (
+                <details className="task-later">
+                  <summary>
+                    À venir · {panelSoon.length}
+                    <span className="tiny soft"> (trois prochains jours)</span>
+                  </summary>
+                  <TaskList tasks={panelSoon.slice(0, 6).map(toTaskItem)} today={today} empty="" />
+                  <MoreLink shown={6} total={panelSoon.length} href="/taches?vue=a-venir" />
+                </details>
+              )}
+            </div>
+          )}
+        </Panel>
+      )}
+
+      {((sportOn && rotation) || health) && (
+        <Panel id="sport" title="Santé et sport" span={12} aside={<Link href={sportOn ? "/sport" : "/sante/mesures"}>Tout voir</Link>}>
+          <div className="stack" style={{ gap: 10 }}>
+            {plan?.kind === "none" && <Empty>Pas encore de rotation : crée tes séances dans Sport › Plan.</Empty>}
+            {plan?.kind === "planned" && (
+              <p>
+                Séance prévue : <strong>{plan.routine.name}</strong>
+                {lightSession && <span className="tiny warn"> · version allégée proposée</span>}
+              </p>
+            )}
+            {plan?.kind === "next" && (
+              <p>
+                Prochaine séance : <strong>{plan.routine.name}</strong>
+              </p>
+            )}
+            {plan?.kind === "rest" && (
+              <p>
+                Repos. Prochaine séance : <strong>{plan.routine.name}</strong>, {formatDay(plan.nextDay)}.
+              </p>
+            )}
+            {plan?.kind === "done" && <p>Séance du jour faite{plan.routine ? ` : ${plan.routine.name}` : ""}. ✓</p>}
+            {sportOn && rotation && (
+              <SportWeekSummary
+                week={sportWeek(workoutDays, today, rotation.trainingWeekdays)}
+                health={
+                  health?.state === "open" && weekHealth ? (
+                    <SportWeekHealthStats health={weekHealth} closesAt={health.closesAt} />
+                  ) : undefined
+                }
+              />
+            )}
+            <SportViews
+              series={
+                sportOn && rotation
+                  ? {
+                      semaine: sportSeries(workoutDays, today, "semaine"),
+                      mois: sportSeries(workoutDays, today, "mois"),
+                      annee: sportSeries(workoutDays, today, "annee"),
+                    }
+                  : null
+              }
+              forme={
+                readiness
+                  ? {
+                      label: READINESS_LABELS[readiness.level],
+                      detail: readiness.reasons.map((r) => READINESS_REASON_LABELS[r]).join(", "),
+                    }
+                  : null
+              }
+              healthOn={healthOn}
+              health={health}
+            />
+          </div>
+        </Panel>
+      )}
+
+      {/* Ce que la maquette ne montrait pas (propositions, notifications, questions) : deux colonnes, sous les blocs de la maquette. */}
+      <div className="today-boxes">
+        {(assistantOn || classProposals + failedWrites > 0) && (
+          <Panel
+            id="propositions"
+            title="À valider"
+            span={12}
+            aside={
+              <span className="cluster" style={{ gap: 8 }}>
+                <b>{proposalCount}</b>
+                <Link href="/assistant#propositions">Tout voir</Link>
+              </span>
+            }
+          >
+            {classProposals + failedWrites > 0 && (
+              <p className="validate-batch">
+                <FicheButton fiche="valider:classement" className="btn small">
+                  {classProposals > 0
+                    ? `Classer ${plural(classProposals, "transaction")} proposée${classProposals > 1 ? "s" : ""} par Claude`
+                    : `${plural(failedWrites, "catégorie")} à réécrire dans Actual`}
+                </FicheButton>
+              </p>
+            )}
+            {!assistantOn ? null : proposals.length === 0 ? (
+              <Empty>Aucune proposition de SYLAS en attente.</Empty>
+            ) : (
+              <div className="stack" style={{ gap: 8 }}>
+                {proposals.map((p) => (
+                  <ProposalCard
+                    key={p.id}
+                    proposal={{ id: p.id, summary: p.summary, source: p.source, status: p.status, error: p.error }}
+                  />
+                ))}
+              </div>
+            )}
+          </Panel>
+        )}
+        <Panel
+          id="notifications"
+          title="Notifications"
+          span={12}
+          aside={shownNotifications.length ? <b>{plural(shownNotifications.length, "non lue")}</b> : "À jour"}
+        >
+          {shownNotifications.length === 0 ? (
+            <Empty>Rien de nouveau. Les alertes importantes arrivent aussi sur ton iPhone.</Empty>
+          ) : (
+            <div className="stack">
+              <ul className="list" style={{ gap: 8 }}>
+                {shownNotifications.map((n) => (
+                  <li key={n.id} className="row">
+                    <span>
+                      <span
+                        className="dot"
+                        data-status={n.level === "critical" ? "critical" : n.level === "warning" ? "warning" : "ok"}
+                        aria-hidden="true"
+                      />
+                      {n.href ? <Link href={n.href}>{n.title}</Link> : n.title}
+                    </span>
+                    <span className="mono muted tiny">{formatAgo(n.created_at)}</span>
+                  </li>
+                ))}
+              </ul>
+              <MarkAllRead />
+            </div>
+          )}
+        </Panel>
+        {contactQuestions && contactQuestions.items.length > 0 && (
+          <Panel
+            id="contacts-a-completer"
+            title="Questions sur tes contacts"
+            span={12}
+            aside={<Link href="/contacts/a-completer">Toute la file</Link>}
+          >
+            <CompletionQueue
+              items={contactQuestions.items}
+              label="Questions du jour sur tes contacts"
+              empty="Rien à demander aujourd'hui."
+            />
+          </Panel>
+        )}
       </div>
 
       {agendaOn && (
