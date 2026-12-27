@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Empty, Panel } from "../hud";
 import { ProjectCardItem } from "./project-card";
 import type { ProjectFilter, ProjectOrder, ProjectStatus } from "@/domains/business/project-arrange";

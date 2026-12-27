@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { Bookcase } from "@/components/inventory/bookcase";
 import { FURNITURE_STYLES, SITES } from "@/domains/homestead/plan-format";

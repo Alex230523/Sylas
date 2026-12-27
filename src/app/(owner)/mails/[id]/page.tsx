@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { TransformButton } from "@/components/transform/transform-dialog";
 import { notFound } from "next/navigation";
 import { ContextChip, Panel } from "@/components/hud";

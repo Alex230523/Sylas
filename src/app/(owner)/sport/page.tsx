@@ -3,7 +3,7 @@ import { recentRecords, weeklyRunGym } from "@/domains/sport/progress";
 import { SportWeekSummary } from "@/components/today/sport-week";
 import { sportWeek } from "@/lib/today";
 import type { CSSProperties } from "react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { formatAgo, formatDay, formatTime } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { MuscleMap } from "@/components/sport/muscle-map";

@@ -1,5 +1,5 @@
 import { ReconfirmIdentity } from "@/components/auth/reconfirm";
-import Link from "next/link";
+import Link from "@/components/link";
 import { formatAgo, formatDateTime, formatDay } from "@/components/format";
 import { Empty, Panel, StatusDot } from "@/components/hud";
 import { StravaAppForm, StravaConnection } from "@/components/sport/strava-settings";

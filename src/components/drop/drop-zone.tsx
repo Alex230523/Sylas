@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useState, type DragEvent } from "react";
 import type { FileSuggestion } from "@/domains/documents/suggest";
 import { FileSuggestionNote, suggestionFor } from "../documents/document-forms";

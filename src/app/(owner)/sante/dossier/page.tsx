@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { formatDateTime, formatDay, formatTime } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { TrendChart } from "@/components/charts/trend-chart";

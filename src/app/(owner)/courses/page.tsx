@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { formatDay } from "@/components/format";
 import { CopyShopping, FrequentShopping, ShoppingList } from "@/components/health/shopping-list";
 import { nextOccurrenceTitled } from "@/domains/calendar/events";

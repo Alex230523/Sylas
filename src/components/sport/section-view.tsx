@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import type { ReactNode } from "react";
 import { formatDayYear } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { bandLabel, type BandCard } from "@/lib/hall-band";
 import { HallPhoto } from "./hall-photo";
 

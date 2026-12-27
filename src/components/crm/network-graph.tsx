@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import type { Dimension, Importance, NetworkCircle, NetworkEdge, NetworkNode, NetworkView, NetworkZone } from "@/domains/crm/network";

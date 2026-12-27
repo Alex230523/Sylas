@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Empty, Panel, Tag } from "@/components/hud";
 import { PropertyForm } from "@/components/finances/property-forms";
 import { formatCents } from "@/domains/finances/format";

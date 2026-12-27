@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import type { RemarkKey } from "@/domains/assistant/remarks";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";

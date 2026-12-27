@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Empty, Tag } from "@/components/hud";
 import { ParcelStatus } from "@/components/mail/mail-detail";
 import { FicheButton, FicheHost } from "@/components/today/fiche-dialog";

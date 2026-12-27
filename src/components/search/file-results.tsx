@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import type { FileGroup, FileRef, FileSearch } from "@/domains/search/files";
 import { FILE_KINDS } from "@/domains/search/file-kinds";
 import { AttachmentImport } from "../documents/attachment-import";

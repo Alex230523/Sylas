@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { formatDay } from "../format";
 import { Empty, Panel } from "../hud";
 import { CaptureDayButton, EntryEditor, HabitChecklist } from "./journal-forms";

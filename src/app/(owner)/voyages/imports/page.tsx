@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Empty, Panel } from "@/components/hud";
 import { MapImageLinks } from "@/components/travel/map-image";
 import { ImportHistory, PinTravelerImport } from "@/components/travel/pin-traveler-import";

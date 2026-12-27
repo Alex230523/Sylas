@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { ReconfirmIdentity } from "@/components/auth/reconfirm";
 import { EXPORT_FORMATS, FORMAT_LABELS, previewExport, type ExportFormat } from "@/domains/crm/export";
 import { directorySearch, exportQuery, type DirectoryParams } from "@/domains/crm/directory-query";

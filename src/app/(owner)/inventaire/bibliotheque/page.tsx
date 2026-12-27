@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Empty, Panel } from "@/components/hud";
 import { GenreProposals, PlaceItem, ShelvingProposal } from "@/components/inventory/library-panels";
 import { FURNITURE_STYLES, SITES, type Site } from "@/domains/homestead/plan-format";

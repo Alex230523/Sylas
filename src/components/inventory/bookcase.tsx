@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { BOOK_GENRE_IDS, BOOK_GENRES, shelfName } from "@/domains/inventory/library-format";

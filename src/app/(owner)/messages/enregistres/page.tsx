@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { formatDateTime } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import styles from "@/components/messages/media.module.css";

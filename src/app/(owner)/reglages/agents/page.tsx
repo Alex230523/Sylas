@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { listActions } from "@/actions/registry";
 import { ReconfirmIdentity } from "@/components/auth/reconfirm";
 import { AgentsSettings, PauseAgents, type AgentRow } from "@/components/agents/agents-settings";

@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/link";
 
 /**
  * Briques visuelles de SYLAS, thème « clair et calme » (classes de src/app/globals.css).

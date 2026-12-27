@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { formatDay } from "@/components/format";
 import { ContextChip, Empty, Panel } from "@/components/hud";
 import { TransactionTable } from "@/components/finances/transaction-table";

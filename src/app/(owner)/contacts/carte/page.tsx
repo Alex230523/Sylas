@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { ContactsMapView } from "@/components/crm/contacts-map";
 import { Panel } from "@/components/hud";
 import { contactsMap, type MapFilter } from "@/domains/crm/geography";

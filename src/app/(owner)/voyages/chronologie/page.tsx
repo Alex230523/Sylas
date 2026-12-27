@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { formatDayYear } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { TimelineReplay } from "@/components/travel/timeline-replay";

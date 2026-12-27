@@ -256,6 +256,8 @@ export default defineConfig({
     { name: "code-leger", testMatch: "code-leger.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Audit de vitesse : une case cochée se voit avant la réponse du serveur ; un refus la remet.
     { name: "cases-immediates", testMatch: "cases-immediates.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Vitesse : aucun lien ne précharge sa page (33 à 50 requêtes inutiles par page avant le 27/12/2026).
+    { name: "sans-prechargement", testMatch: "sans-prechargement.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 11A : spam, blocage, désabonnement, règles de classement, tous les résultats.
     { name: "v7-mails-regles", testMatch: "v7-mails-regles.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 13A : signature mise en forme, « Mon style personnel ».

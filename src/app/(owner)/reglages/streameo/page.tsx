@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Panel } from "@/components/hud";
 import { StreameoSettings } from "@/components/home/settings";
 import { getMediaSettings, listProfiles } from "@/domains/streameo/watch";

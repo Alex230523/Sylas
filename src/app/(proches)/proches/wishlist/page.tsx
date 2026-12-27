@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { formatCents } from "@/domains/finances/format";
 import { Empty } from "@/components/hud";
 import { WishButton } from "@/components/spaces/wish-button";

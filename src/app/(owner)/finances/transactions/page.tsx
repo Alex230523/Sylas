@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Empty } from "@/components/hud";
 import { TransactionTable } from "@/components/finances/transaction-table";
 import { listAccounts, listBudgets, listCategories, listTransactions, TRANSACTION_VIEWS } from "@/domains/finances/overview";

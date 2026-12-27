@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { formatDayYear } from "@/components/format";
 import { Panel } from "@/components/hud";
 import { localDate } from "@/lib/time";

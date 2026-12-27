@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { PlanStudio } from "@/components/homestead/plan/studio";
 import { loadPlanView } from "@/domains/homestead/plan-view";
 import { furnitureFronts, furnitureObjectChoices } from "@/domains/inventory/library";

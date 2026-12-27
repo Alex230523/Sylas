@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Empty, Panel } from "@/components/hud";
 import { formatDay } from "@/components/format";
 import { SuggestionCard, TouchCard } from "@/components/crm/touch-card";

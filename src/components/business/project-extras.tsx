@@ -1,6 +1,6 @@
 import type { ProjectThread } from "@/domains/messages/threads";
 import { ProjectCommunication } from "./project-communication";
-import Link from "next/link";
+import Link from "@/components/link";
 import { CATEGORIES } from "@/domains/documents/format";
 import { sinceVisitParts } from "@/domains/business/project-card";
 import { ROADMAP_LABELS, ROADMAP_NOTE_TITLE } from "@/domains/business/project-overview";

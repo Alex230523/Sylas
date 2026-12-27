@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { PathForm, PathList } from "@/components/crm/path-finder";
 import { Empty, Panel } from "@/components/hud";
 import { findPaths, ME, pathGraph, pathNode } from "@/domains/crm/paths";
