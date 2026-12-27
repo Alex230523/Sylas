@@ -21,6 +21,17 @@ Demande d'Alex : « Dans Aujourd'hui j'ai parfois des mails spam à 650 jours, �
 4. **Tri par l'IA** : un mail encore en attente de tri et plus vieux que la limite est écarté sans appel, avec la raison (« reçu il y a plus de 250 jours »).
 5. **Ménage** (même panneau) : « Marquer traités les N mails de plus de 250 jours », après confirmation. Dans SYLAS seulement : rien n'est archivé ni supprimé, rien ne part chez Gmail ni Outlook. « Annuler ce ménage » remet à traiter les mails de ce ménage, et eux seuls.
 
+## Ajouté le même jour : l'ordre suit ce qui compte (second commit)
+
+Alex a demandé ce qu'on pouvait encore faire pour les priorités ; sur cinq pistes, il a dit oui aux deux recommandées.
+
+6. **Les motifs devinés sans le tri ne valent que pour un mail récent.** « Rendez-vous » (un mot de l'objet comme « invitation » ou « réunion », ou une invitation jointe) et « document » (un PDF joint à un mail non lu) ne s'appuient pas sur le tri par l'IA. Ils ne comptent plus que pour un mail de **moins de 30 jours**, ou d'une **conversation où Alex a déjà écrit**. C'étaient eux qui faisaient remonter de vieux mails jamais triés. Un motif relevé par le tri (réponse, action, facture, échéance) vaut toujours à tout âge sous la limite.
+7. **Un mail qui traîne descend.** Rien pendant deux semaines, puis 2 points de moins par semaine entamée, **20 au plus** (atteints vers trois mois). Repères : une réponse attendue vaut 30, une action 15, un document 5. Une réponse attendue ancienne reste donc devant un simple document d'hier, mais passe sous une action ou une facture fraîches. Le mail n'est jamais caché pour autant, et une échéance d'aujourd'hui ou dépassée depuis peu (+100) passe toujours devant.
+
+« Pourquoi cet ordre ? », sous la liste d'Aujourd'hui, le dit.
+
+Non retenu pour l'instant (pistes 3 à 5) : apprendre des gestes d'Alex (expéditeurs toujours marqués traités sans lecture), peser l'expéditeur connu, graduer les échéances à venir.
+
 ## Écart avec ce qui avait été annoncé à Alex
 
 J'avais écrit : « un envoi en masse ne peut plus remonter que s'il est marqué important ». En lisant le code : un mail est « en masse » dès qu'il est envoyé automatiquement (en-têtes `Precedence` ou `Auto-Submitted`), ce qui est le cas de beaucoup de vraies factures et de rappels d'échéance. Les écarter tous aurait caché de vrais mails. **Retenu** : un envoi automatique ne peut plus avoir le motif « réponse attendue » ; ses motifs « facture », « échéance » et « action », relevés par le tri, restent.
