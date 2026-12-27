@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { HISTORY_LABELS, HISTORY_RANGES, type HistoryRange } from "@/domains/business/format";
 import { delayLabel } from "@/domains/business/app-activity-rules";
 import { signed } from "@/domains/business/project-card";

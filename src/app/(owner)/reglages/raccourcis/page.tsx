@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Panel } from "@/components/hud";
 import { CaptureTokens } from "@/components/settings/capture-tokens";
 import { publicUrl } from "@/lib/env";

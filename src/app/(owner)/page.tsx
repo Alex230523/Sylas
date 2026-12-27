@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Empty, Orb, Panel } from "@/components/hud";
 import { MarkAllRead } from "@/components/notifications/mark-all-read";
 import { formatAgo, formatDay, formatDayLong, formatTime } from "@/components/format";
@@ -106,7 +106,7 @@ import { listObjects } from "@/domains/inventory/objects";
 import { weatherBaseUrl } from "@/lib/env";
 import { listConnectors } from "@/connectors/store";
 import { TodoCard } from "@/components/today/todo-card";
-import { mailsNeedingAttention } from "@/domains/mail/attention";
+import { mailsNeedingAttention, oldMailsNotShown } from "@/domains/mail/attention";
 import { withoutDuplicateDays } from "@/lib/special-days";
 import { listTouches } from "@/domains/crm/touch";
 import { threadsNeedingReply } from "@/domains/messages/attention";
@@ -322,6 +322,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       messagesOn ? threadsNeedingReply(pool, getKeyring(), now) : [],
       // V7 10C : les relations dont l'échéance est passée ; une réponse déjà attendue par mail a sa propre relance.
       crmOn ? listTouches(pool, { today, now }).then((all) => all.filter((t) => t.state === "due" && !t.awaitingReply)) : [],
+      // Ce que la limite d'âge des mails écarte : on en dit le nombre, sans les lister.
+      mailsOn ? oldMailsNotShown(pool, today) : null,
     ]),
   );
 
@@ -787,7 +789,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   // Slack appartient au module Messages depuis l'intégration du 19/12/2026 : coupé, il ne s'affiche plus ici.
   // Étape 10A : les suivis de mails (la relance est un vrai brouillon) et les réponses vues sur une messagerie.
   // Étape 10B : ce qui demande quelque chose, chaque échange une seule fois avec tous ses motifs. Lecture seule.
-  const [slackWaiting, followups, elsewhere, attention, threadsWaiting, touches] = await wave10;
+  const [slackWaiting, followups, elsewhere, attention, threadsWaiting, touches, olderMails] = await wave10;
   // Une relation déjà dans « À traiter » n'est pas redite par sa notification.
   const touched = new Set(touches.map((t) => t.personId));
   const shownNotifications = notifications.filter(
@@ -1312,6 +1314,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         <TodoCard
           today={today}
           mails={attention}
+          olderMails={olderMails}
           threads={threadsWaiting}
           slack={slackWaiting}
           followups={followups}

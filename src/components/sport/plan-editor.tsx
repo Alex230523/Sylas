@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { exerciseLabel, formatPrescription, type PrescribedExercise } from "@/domains/sport/exercises";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";

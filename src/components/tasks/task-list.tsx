@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import type { CSSProperties, DragEvent } from "react";
 import { formatDay, formatDue, formatMinutes } from "../format";
 import { confetti, pop } from "../effects";

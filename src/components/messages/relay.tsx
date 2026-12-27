@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { StatusDot, type Status } from "@/components/hud";
 import { formatAgo } from "@/components/format";
 import type { RelayOverview, RelayState } from "@/domains/messages/relay";

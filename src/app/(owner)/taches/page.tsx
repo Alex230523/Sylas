@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { BarChart } from "@/components/charts/bar-chart";
 import { formatDay } from "@/components/format";
 import { Disclosure } from "@/components/disclosure";

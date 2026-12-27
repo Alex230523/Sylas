@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import type { PersonChange } from "@/domains/crm/changes";
 import { formatDayYear } from "../format";
 import { submitHandler } from "../forms";

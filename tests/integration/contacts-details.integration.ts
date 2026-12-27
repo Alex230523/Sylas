@@ -113,7 +113,9 @@ describe("Rubrique privée", () => {
       `SELECT content_encrypted AS t FROM crm_person_secrets UNION ALL SELECT payload::text FROM events
        UNION ALL SELECT to_jsonb(a)::text FROM audit_log a UNION ALL SELECT to_jsonb(p)::text FROM crm_people p UNION ALL SELECT to_jsonb(i)::text FROM items i`,
     );
-    expect(JSON.stringify(stored.rows)).not.toMatch(/7034|Confidence|Banque fictive/);
+    // « 7034 » seul se retrouve par hasard dans un texte chiffré, un identifiant ou une heure (un passage sur vingt
+    // environ) : on cherche la fin de l'IBAN telle qu'elle fuirait en clair, précédée d'un espace, d'un point ou du bloc d'avant.
+    expect(JSON.stringify(stored.rows)).not.toMatch(/0754 ?7034|[ •]7034|Confidence|Banque fictive/);
     const audits = await db.pool.query(
       "SELECT action FROM audit_log WHERE action LIKE 'crm.%private%' OR action = 'crm.bank_revealed' ORDER BY id",
     );

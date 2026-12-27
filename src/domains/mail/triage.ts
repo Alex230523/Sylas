@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ruledContext } from "./rules";
+import { mailMaxAgeDays } from "./old-mails";
 import { AppError } from "../../lib/errors";
 import { withTransaction, type Pool, type Queryable } from "../../lib/db";
 import { audit, type Actor } from "../../lib/audit/audit";
@@ -100,6 +101,15 @@ export async function triagePending(
   options: { limit?: number; now?: Date; signal?: AbortSignal } = {},
 ): Promise<TriageRunResult> {
   const now = options.now ?? new Date();
+  // Un mail plus vieux que la limite d'âge ne vaut plus un appel à l'IA (demande d'Alex du 27/12/2026) : s'il
+  // attendait encore son tri, il est écarté, avec la raison. Il reste lisible dans Mails, sans tri.
+  const maxAge = await mailMaxAgeDays(pool);
+  await pool.query(
+    `UPDATE mail_triage t SET status = 'skipped', skip_reason = $2
+       FROM mail_messages m
+      WHERE m.item_id = t.item_id AND t.status = 'pending' AND m.received_at < $1::timestamptz - make_interval(days => $3)`,
+    [now, `reçu il y a plus de ${maxAge} jours`, maxAge],
+  );
   const pending = (
     await pool.query<PendingMail>(
       `${MAIL_FOR_PROMPT}

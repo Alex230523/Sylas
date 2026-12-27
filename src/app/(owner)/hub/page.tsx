@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { CloseInApp, RequestStatus } from "@/components/hub/hub-actions";
 import { ListenButton } from "@/components/assistant/chat";
 import { Empty, StatusDot, type Status } from "@/components/hud";

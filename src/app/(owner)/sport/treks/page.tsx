@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Empty } from "@/components/hud";
 import { TreksView, type TrekView } from "@/components/sport/treks-view";
 import { listPeople } from "@/domains/crm/people";

@@ -1,5 +1,5 @@
 import path from "node:path";
-import Link from "next/link";
+import Link from "@/components/link";
 import { ContextChip, Empty, Panel, StatusDot, type Status } from "@/components/hud";
 import { formatAgo, formatDateTime, formatTime } from "@/components/format";
 import { listContexts } from "@/lib/contexts/contexts";

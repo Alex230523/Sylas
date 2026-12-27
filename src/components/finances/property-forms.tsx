@@ -704,3 +704,102 @@ export function IssueUpload({ issueId, categories }: { issueId: string; categori
     </form>
   );
 }
+
+/** Saisir à la main un montant reçu ou payé pour un bien : ce qu'Actual ne voit pas. */
+export function MovementForm({ propertyId, today }: { propertyId: string; today: string }) {
+  const { busy, error, notice, run } = useAction();
+  return (
+    <form
+      className="form-grid"
+      aria-label="Saisir un mouvement"
+      onSubmit={submitHandler(async (data, form) => {
+        const body = {
+          bookedOn: text(data.get("bookedOn")),
+          amount: amount(data.get("amount")) ?? 0,
+          direction: text(data.get("direction")),
+          label: text(data.get("label")),
+        };
+        if (await run(() => api(`/api/finances/biens/${propertyId}/mouvements`, { body }), "Mouvement saisi.")) form.reset();
+      })}
+    >
+      <Day label="Date" name="bookedOn" value={today} required />
+      <Money label="Montant (€)" name="amount" required />
+      <Choice
+        label="Sens"
+        name="direction"
+        options={[
+          { id: "in", label: "Reçu" },
+          { id: "out", label: "Payé" },
+        ]}
+      />
+      <label className="field">
+        <span>Libellé</span>
+        <input className="input" name="label" required maxLength={200} placeholder="Loyer de mars en liquide" />
+      </label>
+      <div style={{ gridColumn: "1 / -1" }}>
+        <Feedback error={error} notice={notice} />
+        <button type="submit" className="btn small" disabled={busy}>
+          Saisir le mouvement
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Une règle : les transactions dont le libellé contient ce texte comptent pour le bien. */
+export function RuleForm({ propertyId, directions }: { propertyId: string; directions: Option[] }) {
+  const { busy, error, notice, run } = useAction();
+  return (
+    <form
+      className="form-grid"
+      aria-label="Ajouter une règle"
+      onSubmit={submitHandler(async (data, form) => {
+        const body = { pattern: text(data.get("pattern")), direction: text(data.get("direction")) };
+        if (await run(() => api(`/api/finances/biens/${propertyId}/regles`, { body }), "Règle ajoutée.")) form.reset();
+      })}
+    >
+      <label className="field">
+        <span>Le libellé contient</span>
+        <input
+          className="input"
+          name="pattern"
+          required
+          minLength={3}
+          maxLength={120}
+          placeholder="nom du locataire, syndic…"
+          autoComplete="off"
+        />
+      </label>
+      <Choice label="Compter" name="direction" options={directions} />
+      <div style={{ gridColumn: "1 / -1" }}>
+        <Feedback error={error} notice={notice} />
+        <button type="submit" className="btn small" disabled={busy}>
+          Ajouter la règle
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Rattacher une transaction récente au bien : lien universel « Fait partie de » (transaction → bien). */
+export function TransactionLink({ propertyId, options }: { propertyId: string; options: Option[] }) {
+  const { busy, error, notice, run } = useAction();
+  if (!options.length) return <p className="tiny muted">Aucune transaction récente à proposer.</p>;
+  return (
+    <form
+      className="cluster"
+      aria-label="Rattacher une transaction"
+      onSubmit={submitHandler(async (data) => {
+        const id = text(data.get("transactionId"));
+        if (id)
+          await run(() => api(`/api/items/${id}/links`, { body: { toItemId: propertyId, relation: "part_of" } }), "Transaction rattachée.");
+      })}
+    >
+      <Choice label="Transaction des 4 derniers mois" name="transactionId" options={options} empty="—" />
+      <button type="submit" className="btn small" disabled={busy}>
+        Rattacher
+      </button>
+      <Feedback error={error} notice={notice} />
+    </form>
+  );
+}

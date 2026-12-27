@@ -1,5 +1,5 @@
 import { FicheButton, FicheHost } from "@/components/today/fiche-dialog";
-import Link from "next/link";
+import Link from "@/components/link";
 import { formatAgo, formatDay } from "@/components/format";
 import { ContextChip, Empty, Panel, StatusDot, type Status } from "@/components/hud";
 import { BudgetHistoryTable } from "@/components/finances/budget-history";

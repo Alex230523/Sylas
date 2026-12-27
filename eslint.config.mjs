@@ -56,6 +56,10 @@ const writesGoThroughActions = {
       {
         paths: [
           {
+            name: "next/link",
+            message: "Un lien passe par @/components/link : celui de Next, sans préchargement (note du 27/12/2026).",
+          },
+          {
             name: "@/domains/tasks/tasks",
             importNames: ["createTask", "createTaskLinkedTo", "updateTask", "setTaskStatus", "archiveTask", "postponeTask"],
             message: "Écriture d'une tâche : passer par une action (ownerAction, ADR 0045).",
@@ -405,6 +409,11 @@ const writesGoThroughActions = {
             message: "Écriture d'un bien immobilier : passer par une action (ownerAction, ADR 0045).",
           },
           {
+            name: "@/domains/finances/property-ledger",
+            importNames: ["createMovement", "removeMovement", "createRule", "removeRule"],
+            message: "Écriture d'un mouvement ou d'une règle de bien : passer par une action (ownerAction, ADR 0045).",
+          },
+          {
             name: "@/domains/finances/property-issues",
             importNames: ["createIssue", "updateIssue", "removeIssue"],
             message: "Écriture d'un problème de bien : passer par une action (ownerAction, ADR 0045).",
@@ -664,6 +673,8 @@ export default defineConfig([
   ...ts,
   frameworkFreeCore,
   writesGoThroughActions,
+  // Le seul fichier qui importe le lien de Next : il en fait le lien de SYLAS.
+  { files: ["src/components/link.tsx"], rules: { "no-restricted-imports": "off" } },
   {
     rules: {
       // Les variables préfixées par _ sont volontairement inutilisées.

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import type { NetworkFacets } from "@/domains/crm/network";
 import styles from "./network.module.css";
 

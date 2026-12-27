@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { FICHE_PARAM, mergeFiche, parseFicheRef, type Fiche, type FicheAction, type FicheKind } from "@/lib/fiche";

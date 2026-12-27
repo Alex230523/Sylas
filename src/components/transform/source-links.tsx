@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { sourcesOf } from "@/domains/transform/transform";
 import { getPool } from "@/server/runtime";
 import { formatDateTime } from "../format";

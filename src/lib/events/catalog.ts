@@ -281,6 +281,8 @@ export const EVENT_SCHEMAS = {
     from: z.enum(["mail", "message"]),
     to: z.enum(["task", "event", "note", "expense", "application", "contact", "document", "booking", "sponsor"]),
   }),
+  // Vieux mails (27/12/2026) : la limite d'âge réglée, un ménage, son annulation. Des nombres, jamais un mail.
+  "mail.old_mails_changed": z.object({ change: z.enum(["limit", "cleaned", "restored"]), days: count, mails: count }),
   // Étape 10A : ce qui change dans un suivi « en attente de réponse », jamais qui ni quoi.
   "mail.followup_changed": z.object({
     change: z.enum([
@@ -412,7 +414,7 @@ export const EVENT_SCHEMAS = {
   "finance.advance_marked": z.object({ contextId: z.string().nullable() }),
   // Biens immobiliers (ADR 0068) : ce qui a changé, jamais une adresse, un nom ni un montant.
   "finance.property_changed": z.object({
-    part: z.enum(["property", "lease", "charge", "loan", "issue"]),
+    part: z.enum(["property", "lease", "charge", "loan", "issue", "movement", "rule"]),
     action: z.enum(["created", "updated", "removed"]),
     kind: z.enum(["appartement", "maison", "studio", "kot", "garage", "commerce", "terrain", "autre"]),
   }),
@@ -692,6 +694,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "mail.sent": "Mail envoyé",
   "communication.transformed": "Mail ou message transformé en élément",
   "mail.followup_changed": "Mails : suivi d'une réponse attendue",
+  "mail.old_mails_changed": "Mails : vieux mails (limite d'âge, ménage)",
   "mail.composition_saved": "Mails : brouillon enregistré",
   "mail.composition_queued": "Mails : nouveau mail à envoyer",
   "mail.composition_discarded": "Mails : brouillon supprimé",

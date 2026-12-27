@@ -67,11 +67,13 @@
   --hero: linear-gradient(135deg, #2563eb 0%, #4f46e5 60%, #7c3aed 100%);
   --hero-shadow: 0 24px 50px -18px rgba(79, 70, 229, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.35);
   --hero-ink: #ffffff;
-  --font-ui: var(--font-jakarta), var(--font-inter), "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+  /* Chaque var() a son repli : si la feuille des polices ne se charge pas (réseau lent, requête perdue), la
+     déclaration reste valide et l'on tombe sur la police du système, pas sur Times (vu chez Alex le 27/12/2026). */
+  --font-ui: var(--font-jakarta, "Plus Jakarta Sans"), var(--font-inter, "Inter"), system-ui, -apple-system, sans-serif;
   /* Chiffres : la même police que le texte, en chiffres de largeur égale (.mono). */
   --font-mono: var(--font-ui);
   /* Code, jetons, codes à usage unique : la seule chasse fixe. */
-  --font-code: var(--font-jetbrains), "JetBrains Mono", ui-monospace, monospace;
+  --font-code: var(--font-jetbrains, "JetBrains Mono"), ui-monospace, monospace;
   --radius: 16px;
   --radius-small: 12px;
   --radius-card: 28px;

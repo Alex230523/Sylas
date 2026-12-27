@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { formatCents } from "@/domains/finances/format";
 import { label, PLANT_STATUSES, PRIORITIES, SPACE_STATUSES } from "@/domains/homestead/format";

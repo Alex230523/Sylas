@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Fragment } from "react";
 import { formatDayYear } from "@/components/format";
 import { formatDistance, formatDuration, formatInteger } from "@/domains/sport/format";

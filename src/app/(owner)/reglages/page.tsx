@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Réglages" };

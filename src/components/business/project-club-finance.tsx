@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { seasonFunding, seniority, spansSeasons } from "@/domains/business/club-ledger";
 import type { ClubFundingLine } from "@/domains/business/club-finance";
 import { Empty } from "../hud";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import type { ReactNode } from "react";
 import type { MailAttention } from "@/domains/mail/attention";
 import type { Followup } from "@/domains/mail/followups";
@@ -131,6 +131,7 @@ function Rows({ label, rows, more }: { label: string; rows: ReactNode[]; more: (
 export function TodoCard({
   today,
   mails,
+  olderMails,
   threads,
   slack,
   followups,
@@ -140,6 +141,8 @@ export function TodoCard({
 }: {
   today: string;
   mails: MailAttention[];
+  /** Les mails qui auraient un motif mais dépassent la limite d'âge (Réglages › Mails) : on en dit le nombre. */
+  olderMails?: { count: number; capped: boolean; days: number } | null;
   threads: ThreadAttention[];
   slack: SlackWaiting[];
   followups: Followup[];
@@ -335,10 +338,20 @@ export function TodoCard({
   });
 
   const total = mailRows.length + messageRows.length + waitingRows.length + touchRows.length;
+  const older = olderMails?.count ? (
+    <p className="tiny muted" style={{ margin: 0 }} data-older-mails={olderMails.count}>
+      {olderMails.capped ? "Plus de 300 mails" : olderMails.count > 1 ? `${olderMails.count} mails` : "1 mail"} de plus de {olderMails.days}{" "}
+      jours {olderMails.count > 1 ? "ne sont pas montrés" : "n'est pas montré"}.{" "}
+      <Link href="/reglages/mails#anciens">Régler ou faire le ménage →</Link>
+    </p>
+  ) : null;
   return (
     <Panel id="attente" title="À traiter" span={12} aside={total ? <b>{total}</b> : undefined}>
       {total === 0 ? (
-        <Empty>Personne n&apos;attend rien de toi, et tu n&apos;attends personne. Une tâche mise « en attente de … » se suit ici.</Empty>
+        <>
+          <Empty>Personne n&apos;attend rien de toi, et tu n&apos;attends personne. Une tâche mise « en attente de … » se suit ici.</Empty>
+          {older}
+        </>
       ) : (
         <div className="stack" style={{ gap: 12 }}>
           <TodoFilter
@@ -383,10 +396,12 @@ export function TodoCard({
           {mailRows.length > 1 && (
             <details className="tiny muted">
               <summary>Pourquoi cet ordre ?</summary>
-              Les échéances d&apos;aujourd&apos;hui ou dépassées d&apos;abord, puis l&apos;urgence relevée au tri et le nombre de motifs,
-              puis le plus ancien. Regarder cette liste ne marque rien lu.
+              Les échéances d&apos;aujourd&apos;hui ou dépassées depuis moins d&apos;un mois d&apos;abord, puis l&apos;urgence relevée au
+              tri et le nombre de motifs. Un mail qui traîne plus de deux semaines descend peu à peu ; à égalité, le plus récent passe
+              devant. Regarder cette liste ne marque rien lu.
             </details>
           )}
+          {older}
           <p className={styles.foot}>
             <Link href="/mails">Mails →</Link>
             {messageRows.length > 0 && <Link href="/messages">Messages →</Link>}

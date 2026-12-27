@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Panel } from "@/components/hud";
 import { formatAgo } from "@/components/format";
 import { ConnectorActions } from "@/components/connectors/connector-actions";

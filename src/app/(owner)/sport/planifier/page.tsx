@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { formatDateTime } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { PlanSessionForm } from "@/components/sport/plan-session-form";

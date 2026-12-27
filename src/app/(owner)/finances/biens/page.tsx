@@ -1,9 +1,11 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Empty, Panel, Tag } from "@/components/hud";
 import { PropertyForm } from "@/components/finances/property-forms";
 import { formatCents } from "@/domains/finances/format";
 import { propertyBook, type PropertyEntry } from "@/domains/finances/properties";
 import { openIssueCounts } from "@/domains/finances/property-issues";
+import { missingRents, ofMonth, shiftMonth } from "@/domains/finances/property-ledger-format";
+import { listMovements, listRules } from "@/domains/finances/property-ledger";
 import {
   addressLine,
   formatYield,
@@ -39,7 +41,20 @@ function yearLine({ property, figures }: PropertyEntry): string {
 export default async function PropertiesPage() {
   await requireOwnerPage();
   const today = localDate();
-  const [book, openIssues] = await Promise.all([propertyBook(getPool(), today), openIssueCounts(getPool())]);
+  // Six mois de mouvements suffisent à la question « loyer reçu ? » (ADR 0071).
+  const [book, openIssues, movements, rules] = await Promise.all([
+    propertyBook(getPool(), today),
+    openIssueCounts(getPool()),
+    listMovements(getPool(), `${shiftMonth(today.slice(0, 7), -5)}-01`, today),
+    listRules(getPool()),
+  ]);
+  const unpaidOf = (entry: PropertyEntry) => {
+    const { property } = entry;
+    if (property.role !== "owner" || property.stage !== "actif") return [];
+    const own = movements.filter((m) => m.propertyId === property.id);
+    const tracked = rules.some((r) => r.propertyId === property.id) || own.some((m) => m.amountCents > 0);
+    return tracked ? missingRents(entry.leases, own, today) : [];
+  };
   const totals = portfolio(book);
   const hasActive = totals.owned + totals.rented > 0;
   const projects = book.filter((e) => e.property.stage === "projet" && e.property.role === "owner");
@@ -126,6 +141,11 @@ export default async function PropertiesPage() {
                           </Link>
                         </span>
                       )}
+                      {unpaidOf(entry).map((u) => (
+                        <span key={u.month} className="tiny" data-tone="warning" style={{ display: "block" }}>
+                          <Link href={`/finances/biens/${property.id}#reel`}>Loyer {ofMonth(u.month)} pas vu en entier</Link>
+                        </span>
+                      ))}
                       {remarks.map((r) => (
                         <span
                           key={r.text}

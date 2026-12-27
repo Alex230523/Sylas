@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Avatar, ContextChip, Empty, TabLinks, Tag } from "@/components/hud";
 import { NewOrganizationForm } from "@/components/crm/person-actions";
 import { listContexts } from "@/lib/contexts/contexts";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { formatDateTime } from "@/components/format";
 import { Empty } from "@/components/hud";
 import { DuplicateDecision, MergeForm, UndoMergeButton, type ConflictRow } from "@/components/crm/duplicates";

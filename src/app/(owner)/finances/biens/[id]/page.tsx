@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { formatDay } from "@/components/format";
 import { Empty, Panel, Tag } from "@/components/hud";
@@ -8,15 +8,18 @@ import {
   IssueForm,
   LeaseForm,
   LoanForm,
+  MovementForm,
   PropertyForm,
   RemoveButton,
+  RuleForm,
+  TransactionLink,
   UnlinkButton,
   type LeaseChoices,
 } from "@/components/finances/property-forms";
 import { PurchaseSimulator } from "@/components/finances/purchase-simulator";
 import { LinkManager } from "@/components/items/link-manager";
 import { CATEGORIES } from "@/domains/documents/format";
-import { formatCents } from "@/domains/finances/format";
+import { formatCents, formatSignedCents } from "@/domains/finances/format";
 import {
   counterpartChoices,
   getProperty,
@@ -48,6 +51,15 @@ import {
 } from "@/domains/finances/property-format";
 import { ISSUE_KINDS, ISSUE_PAYERS, ISSUE_STATUSES, issueAmount, issueTotals } from "@/domains/finances/property-issue-format";
 import { listIssues } from "@/domains/finances/property-issues";
+import {
+  ledgerTotals,
+  missingRents,
+  MOVEMENT_SOURCE_LABELS,
+  ofMonth,
+  RULE_DIRECTIONS,
+  shiftMonth,
+} from "@/domains/finances/property-ledger-format";
+import { listMovements, listRules, transactionCandidates } from "@/domains/finances/property-ledger";
 import { cashFigures, loanSummary } from "@/domains/finances/property-loan";
 import { listLinks } from "@/lib/items/links";
 import { RELATIONS, RELATION_IDS } from "@/lib/items/relations";
@@ -71,11 +83,17 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
   const property = await getProperty(pool, id);
   if (!property) notFound();
   const today = localDate();
-  const [leases, charges, loans, issues, documents, candidates, contacts, links] = await Promise.all([
+  // Montants réels (ADR 0071) : l'année en cours et la précédente, pour le total de l'année et les loyers récents.
+  const year = today.slice(0, 4);
+  const ledgerFrom = `${Number(year) - 1}-01-01`;
+  const [leases, charges, loans, issues, movements, rules, txCandidates, documents, candidates, contacts, links] = await Promise.all([
     listLeases(pool, id),
     listCharges(pool, id),
     listLoans(pool, id),
     listIssues(pool, id),
+    listMovements(pool, ledgerFrom, today, id),
+    listRules(pool, id),
+    transactionCandidates(pool, id, today),
     propertyDocuments(pool, id),
     propertyDocumentCandidates(pool),
     counterpartChoices(pool),
@@ -84,7 +102,13 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
   const figures = yearFigures(property, leases, charges, today);
   const cash = cashFigures(property, figures, loans, today);
   const remarks = propertyRemarks(property, leases, today);
-  const issueYear = issueTotals(issues, today.slice(0, 4));
+  const issueYear = issueTotals(issues, year);
+  const real = ledgerTotals(movements, `${year}-01-01`, today);
+  const lastYear = ledgerTotals(movements, ledgerFrom, `${Number(year) - 1}-12-31`);
+  const thisYear = movements.filter((m) => m.date >= `${year}-01-01`);
+  // La question « loyer reçu ? » ne se pose que si le bien est suivi : une règle, ou une entrée déjà vue.
+  const tracked = rules.length > 0 || movements.some((m) => m.amountCents > 0 && m.date >= `${shiftMonth(today.slice(0, 7), -5)}-01`);
+  const unpaid = property.role === "owner" && property.stage === "actif" && tracked ? missingRents(leases, movements, today) : [];
   const owner = property.role === "owner";
   const other = owner ? "Locataire" : "Bailleur";
   const address = addressLine(property);
@@ -217,6 +241,13 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
         </p>
       ))}
 
+      {unpaid.map((u) => (
+        <p key={u.month} className="alert" data-tone="warning">
+          Loyer {ofMonth(u.month)} (attendu le {formatDay(u.dueOn)}) : {formatCents(u.receivedCents)} vus sur {formatCents(u.expectedCents)}
+          . Reçu ailleurs ? Rattache la transaction ou saisis le mouvement <a href="#reel">plus bas</a>.
+        </p>
+      ))}
+
       <dl className="fin-cards" aria-label="Sur une année">
         {owner ? (
           <>
@@ -297,7 +328,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
       </dl>
       <p className="tiny muted">
         Ces montants ramènent à douze mois les baux en cours et les charges actives notés ici. Ce qui a vraiment été encaissé ou payé se lit
-        dans les <Link href="/finances/transactions">transactions</Link>.
+        dans <a href="#reel">Encaissé et payé</a>.
       </p>
 
       <div className="g">
@@ -462,6 +493,103 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
             <summary style={{ cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>Ajouter une charge</summary>
             <div style={{ marginTop: 8 }}>
               <ChargeForm propertyId={id} categories={chargeCategories} periods={options(PERIODS)} owner={owner} />
+            </div>
+          </details>
+        </Panel>
+
+        <Panel id="reel" title="Encaissé et payé" aside={<b>{year}</b>} span={12}>
+          <dl className="fin-cards" aria-label={`Montants réels de ${year}`}>
+            <div>
+              <dt>Reçu</dt>
+              <dd className="mono fin-value">{formatCents(real.receivedCents)}</dd>
+              <dd className="fin-note">depuis le 1er janvier</dd>
+            </div>
+            <div>
+              <dt>Payé</dt>
+              <dd className="mono fin-value">{formatCents(real.paidCents)}</dd>
+              <dd className="fin-note">depuis le 1er janvier</dd>
+            </div>
+            <div>
+              <dt>Net réel</dt>
+              <dd className="mono fin-value">{formatCents(real.netCents)}</dd>
+              <dd className="fin-note">
+                {lastYear.count > 0 ? `${formatCents(lastYear.netCents)} en ${Number(year) - 1}` : `rien de noté en ${Number(year) - 1}`}
+              </dd>
+            </div>
+          </dl>
+          {thisYear.length === 0 ? (
+            <Empty>
+              Aucun montant réel cette année. Rattache des transactions d&apos;Actual (une par une, ou par une règle), ou saisis ce
+              qu&apos;Actual ne voit pas.
+            </Empty>
+          ) : (
+            <ul className="list" style={{ gap: 6, marginTop: 8 }}>
+              {thisYear.slice(0, 40).map((m) => (
+                <li key={`${m.source}-${m.id}`} className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+                  <span>
+                    {m.source === "manual" ? m.label : <Link href={`/finances/transactions/${m.id}`}>{m.label}</Link>}
+                    <span className="tiny soft">
+                      {" "}
+                      · {formatDay(m.date)} · {MOVEMENT_SOURCE_LABELS[m.source]}
+                    </span>
+                  </span>
+                  <span className="cluster">
+                    <span className="mono tiny">{formatSignedCents(m.amountCents)}</span>
+                    {m.source === "manual" && (
+                      <RemoveButton path={`/api/finances/mouvements-biens/${m.id}`} label="Retirer" confirm={`Retirer « ${m.label} » ?`} />
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {thisYear.length > 40 && <p className="tiny muted">Les 40 plus récents sur {thisYear.length}.</p>}
+          {rules.length > 0 && (
+            <>
+              <h3 className="tiny muted" style={{ marginTop: 12 }}>
+                Règles de rattachement
+              </h3>
+              <ul className="list" style={{ gap: 6 }}>
+                {rules.map((r) => (
+                  <li key={r.id} className="row">
+                    <span>
+                      Le libellé contient « {r.pattern} »<span className="tiny soft"> · {RULE_DIRECTIONS[r.direction].toLowerCase()}</span>
+                    </span>
+                    <RemoveButton
+                      path={`/api/finances/regles-biens/${r.id}`}
+                      label="Retirer la règle"
+                      confirm={`Retirer la règle « ${r.pattern} » ?`}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <details style={{ marginTop: 8 }}>
+            <summary style={{ cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>
+              Rattacher une transaction d&apos;Actual
+            </summary>
+            <div className="stack" style={{ marginTop: 8 }}>
+              <TransactionLink
+                propertyId={id}
+                options={txCandidates.map((t) => ({
+                  id: t.id,
+                  label: `${formatDay(t.date)} · ${t.label} · ${formatSignedCents(t.amountCents)}`,
+                }))}
+              />
+              <RuleForm propertyId={id} directions={options(RULE_DIRECTIONS)} />
+              <p className="tiny muted">
+                Une règle compte toutes les transactions dont le libellé contient le texte, passées et à venir, sans rien écrire dans
+                Actual. Retirer la règle défait tout. Une transaction rattachée une par une se retire dans « Liens ».
+              </p>
+            </div>
+          </details>
+          <details>
+            <summary style={{ cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>
+              Saisir un mouvement à la main
+            </summary>
+            <div style={{ marginTop: 8 }}>
+              <MovementForm propertyId={id} today={today} />
             </div>
           </details>
         </Panel>
