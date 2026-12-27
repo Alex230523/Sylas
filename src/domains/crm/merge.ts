@@ -245,8 +245,12 @@ type Moved = {
  * Communication V7 : ce qui suit la fiche gardée. `guard` écarte une ligne que la fiche gardée a déjà
  * (même identité, même rôle en cours, même occurrence) : elle reste à la fiche fusionnée, comme les liens.
  */
-function extraMoves(): Record<string, { table: string; column: string; guard: string }> {
+function extraMoves(): Record<string, { table: string; column: string; guard: string; key?: string }> {
   return {
+    // Biens immobiliers (ADR 0068, 0070) : le locataire ou le bailleur d'un bail et l'artisan d'un problème suivent
+    // la fiche gardée. `key` : la table des problèmes n'a pas de colonne `id`, sa clé est l'élément.
+    "property_leases.counterpart_item_id": { table: "property_leases", column: "counterpart_item_id", guard: "true" },
+    "property_issues.contact_item_id": { table: "property_issues", column: "contact_item_id", guard: "true", key: "item_id" },
     "crm_person_roles.person_item_id": {
       table: "crm_person_roles",
       column: "person_item_id",
@@ -444,10 +448,10 @@ async function moveReferences(client: PoolClient, keep: string, drop: string): P
   async function moveExtra() {
     const moved: Record<string, string[]> = {};
     for (const [key, m] of Object.entries(extraMoves()))
-      moved[key] = await ids(`UPDATE ${m.table} t SET ${m.column} = $1 WHERE t.${m.column} = $2 AND (${m.guard}) RETURNING t.id::text`, [
-        keep,
-        drop,
-      ]);
+      moved[key] = await ids(
+        `UPDATE ${m.table} t SET ${m.column} = $1 WHERE t.${m.column} = $2 AND (${m.guard}) RETURNING t.${m.key ?? "id"}::text AS id`,
+        [keep, drop],
+      );
     return moved;
   }
 }
@@ -634,7 +638,10 @@ export async function undoMerge(db: Queryable, mergeId: string, actor: Actor, me
     for (const [key, moved] of Object.entries(m.extra ?? {})) {
       const target = extraMoves()[key];
       if (target && moved.length)
-        await client.query(`UPDATE ${target.table} SET ${target.column} = $1 WHERE id::text = ANY($2::text[])`, [drop.item_id, moved]);
+        await client.query(`UPDATE ${target.table} SET ${target.column} = $1 WHERE ${target.key ?? "id"}::text = ANY($2::text[])`, [
+          drop.item_id,
+          moved,
+        ]);
     }
 
     // 2. La fiche gardée retrouve ses champs d'avant (repart vers iCloud si c'en est une).

@@ -5,6 +5,7 @@ import { Empty, Panel, Tag } from "@/components/hud";
 import {
   ChargeForm,
   DocumentLink,
+  IssueForm,
   LeaseForm,
   LoanForm,
   PropertyForm,
@@ -45,6 +46,8 @@ import {
   shareOf,
   yearFigures,
 } from "@/domains/finances/property-format";
+import { ISSUE_KINDS, ISSUE_PAYERS, ISSUE_STATUSES, issueAmount, issueTotals } from "@/domains/finances/property-issue-format";
+import { listIssues } from "@/domains/finances/property-issues";
 import { cashFigures, loanSummary } from "@/domains/finances/property-loan";
 import { listLinks } from "@/lib/items/links";
 import { RELATIONS, RELATION_IDS } from "@/lib/items/relations";
@@ -68,10 +71,11 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
   const property = await getProperty(pool, id);
   if (!property) notFound();
   const today = localDate();
-  const [leases, charges, loans, documents, candidates, contacts, links] = await Promise.all([
+  const [leases, charges, loans, issues, documents, candidates, contacts, links] = await Promise.all([
     listLeases(pool, id),
     listCharges(pool, id),
     listLoans(pool, id),
+    listIssues(pool, id),
     propertyDocuments(pool, id),
     propertyDocumentCandidates(pool),
     counterpartChoices(pool),
@@ -80,6 +84,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
   const figures = yearFigures(property, leases, charges, today);
   const cash = cashFigures(property, figures, loans, today);
   const remarks = propertyRemarks(property, leases, today);
+  const issueYear = issueTotals(issues, today.slice(0, 4));
   const owner = property.role === "owner";
   const other = owner ? "Locataire" : "Bailleur";
   const address = addressLine(property);
@@ -94,7 +99,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
   const chargeCategories = options(CHARGE_CATEGORIES).filter((c) => owner || c.id !== "pret");
   const part = property.sharePct < 100;
   // Les documents et les contacts des baux ont déjà leur panneau : « Liens » montre le reste.
-  const otherLinks = links.filter((l) => !(l.relation === "attached_to" && l.item.kind === "document"));
+  const otherLinks = links.filter((l) => !(l.relation === "attached_to" && l.item.kind === "document") && l.item.kind !== "property_issue");
 
   // Pour un projet, on essaie d'abord des chiffres : le simulateur et le prêt passent avant la fiche.
   const project = property.stage === "projet";
@@ -457,6 +462,59 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
             <summary style={{ cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>Ajouter une charge</summary>
             <div style={{ marginTop: 8 }}>
               <ChargeForm propertyId={id} categories={chargeCategories} periods={options(PERIODS)} owner={owner} />
+            </div>
+          </details>
+        </Panel>
+
+        <Panel
+          id="problemes"
+          title="Problèmes et travaux"
+          aside={issueYear.open > 0 ? <b>{issueYear.open} à régler</b> : <b>{issues.length}</b>}
+          span={12}
+        >
+          {issues.length === 0 ? (
+            <Empty>Aucun problème noté. Une fuite, une panne, un sinistre, des travaux : note-le ici, SYLAS crée la tâche.</Empty>
+          ) : (
+            <ul className="list" style={{ gap: 8 }}>
+              {issues.map((issue) => {
+                const amount = issueAmount(issue);
+                return (
+                  <li key={issue.id} className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+                    <span>
+                      <Link href={`/finances/biens/${id}/problemes/${issue.id}`}>{issue.title}</Link>
+                      <span className="tiny soft">
+                        {" "}
+                        · {ISSUE_KINDS[issue.kind]} · depuis le {formatDay(issue.openedOn)}
+                        {issue.contactName ? ` · ${issue.contactName}` : ""}
+                        {issue.payer ? ` · payé par : ${ISSUE_PAYERS[issue.payer].toLowerCase()}` : ""}
+                      </span>
+                    </span>
+                    <span className="cluster">
+                      <Tag tone={issue.status === "regle" ? "ok" : "warning"}>{ISSUE_STATUSES[issue.status]}</Tag>
+                      <span className="mono tiny">
+                        {amount ? `${formatCents(amount.cents)}${amount.estimated ? " (devis)" : ""}` : "—"}
+                      </span>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {issueYear.mineCents + issueYear.mineQuotedCents + issueYear.othersCents > 0 && (
+            <p className="tiny soft" style={{ marginTop: 8 }}>
+              En {today.slice(0, 4)} : {formatCents(issueYear.mineCents)} à ta charge
+              {issueYear.mineQuotedCents > 0 ? `, plus ${formatCents(issueYear.mineQuotedCents)} de devis en attente` : ""}
+              {issueYear.othersCents > 0 ? ` ; ${formatCents(issueYear.othersCents)} pour le locataire, l'assurance ou la copropriété` : ""}
+              . Ces montants ne sont pas dans les « charges par an ».
+            </p>
+          )}
+          <details open={issues.length === 0 && !project} style={{ marginTop: 8 }}>
+            <summary style={{ cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>Noter un problème</summary>
+            <div style={{ marginTop: 8 }}>
+              <IssueForm
+                propertyId={id}
+                choices={{ kinds: options(ISSUE_KINDS), statuses: options(ISSUE_STATUSES), payers: options(ISSUE_PAYERS), contacts }}
+              />
             </div>
           </details>
         </Panel>

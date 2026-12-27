@@ -20,6 +20,8 @@ export const ITEM_KINDS = {
   subscription: { label: "Abonnement", module: "finances" },
   // Bien immobilier possédé, loué ou à l'étude (27 décembre 2026, ADR 0068).
   property: { label: "Bien immobilier", module: "finances" },
+  // Problème ou travaux sur un bien (ADR 0070).
+  property_issue: { label: "Problème d'un bien", module: "finances" },
   workout: { label: "Séance", module: "sport" },
   // Trek de plusieurs jours (17 décembre 2026) : ses jours sont des séances.
   trek: { label: "Trek", module: "sport" },

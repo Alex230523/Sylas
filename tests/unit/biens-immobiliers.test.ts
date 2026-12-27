@@ -14,6 +14,7 @@ import {
   type PropertyFacts,
 } from "@/domains/finances/property-format";
 import { getAction } from "@/actions/registry";
+import { issueAgeDays, issueAmount, issueTotals, type IssueMoney } from "@/domains/finances/property-issue-format";
 import {
   cashFigures,
   equityCents,
@@ -337,5 +338,52 @@ describe("prêt (ADR 0069)", () => {
     const due = outstandingCents(loan, today);
     expect(equityCents({ valueCents: 300_000_00, priceCents: 250_000_00, sharePct: 100 }, [loan], today)).toBe(300_000_00 - due);
     expect(equityCents({ valueCents: null, priceCents: 250_000_00, sharePct: 50 }, [loan], today)).toBe(Math.round((250_000_00 - due) / 2));
+  });
+});
+
+describe("problèmes et travaux (ADR 0070)", () => {
+  const issue = (over: Partial<IssueMoney> = {}): IssueMoney => ({
+    status: "ouvert",
+    openedOn: "2027-02-01",
+    resolvedOn: null,
+    quoteCents: null,
+    costCents: null,
+    payer: null,
+    ...over,
+  });
+
+  it("retient le coût final, sinon le devis", () => {
+    expect(issueAmount(issue({ quoteCents: 400_00, costCents: 450_00 }))).toEqual({ cents: 450_00, estimated: false });
+    expect(issueAmount(issue({ quoteCents: 400_00 }))).toEqual({ cents: 400_00, estimated: true });
+    expect(issueAmount(issue())).toBeNull();
+  });
+
+  it("totalise une année : à ma charge, devis en attente, payé par d'autres", () => {
+    const totals = issueTotals(
+      [
+        issue({ status: "regle", resolvedOn: "2027-02-10", costCents: 450_00, payer: "moi" }),
+        issue({ quoteCents: 1_200_00 }),
+        issue({ status: "en_cours", costCents: 300_00, payer: "assurance" }),
+        issue({ status: "regle", resolvedOn: "2027-03-01", costCents: 80_00, payer: "partage" }),
+        // Ouvert l'an dernier, réglé cette année : compte cette année.
+        issue({ status: "regle", openedOn: "2026-12-20", resolvedOn: "2027-01-05", costCents: 100_00, payer: "locataire" }),
+        // Réglé l'an dernier : ne compte plus.
+        issue({ status: "regle", openedOn: "2026-05-01", resolvedOn: "2026-05-20", costCents: 999_00, payer: "moi" }),
+        issue({ openedOn: "2026-11-01" }),
+      ],
+      "2027",
+    );
+    expect(totals).toEqual({ open: 3, mineCents: 530_00, mineQuotedCents: 1_200_00, othersCents: 400_00 });
+  });
+
+  it("compte les jours depuis l'ouverture", () => {
+    expect(issueAgeDays(issue(), "2027-02-01")).toBe(0);
+    expect(issueAgeDays(issue(), "2027-03-15")).toBe(42);
+  });
+
+  it("une IA note ou met à jour un problème sur validation, et ne le retire pas", () => {
+    expect(getAction("finances.property_issue.create").agents).toBe("validation");
+    expect(getAction("finances.property_issue.update").agents).toBe("validation");
+    expect(getAction("finances.property_issue.remove").agents).toBe("forbidden");
   });
 });
