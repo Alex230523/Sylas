@@ -5,6 +5,7 @@ import { generateKey, parseKeyring } from "@/lib/crypto/field-encryption";
 import { listEvents } from "@/lib/events/events";
 import { getItem } from "@/lib/items/items";
 import { linkItems, listLinks } from "@/lib/items/links";
+import { mergePeople, undoMerge } from "@/domains/crm/merge";
 import { createPerson } from "@/domains/crm/people";
 import { storeInVault } from "@/domains/documents/documents";
 import {
@@ -31,7 +32,17 @@ import {
   updateLoan,
   updateProperty,
 } from "@/domains/finances/properties";
+import {
+  createIssue,
+  getIssue,
+  issueDocuments,
+  listIssues,
+  openIssueCounts,
+  removeIssue,
+  updateIssue,
+} from "@/domains/finances/property-issues";
 import { monthlyPaymentCents, outstandingCents } from "@/domains/finances/property-loan";
+import { getTask } from "@/domains/tasks/tasks";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 
 /**
@@ -362,6 +373,174 @@ describe("prêt et patrimoine (ADR 0069)", () => {
   });
 });
 
+describe("problèmes et travaux (ADR 0070)", () => {
+  it("note un problème avec sa tâche, le relie à l'artisan, le règle : la tâche se termine", async () => {
+    const propertyId = await createProperty(db.pool, { name: "Appartement à problèmes fictif", stage: "actif" }, "owner");
+    const plumber = await createPerson(db.pool, { givenName: "Sacha", familyName: "Plombier", inICloud: false }, "owner");
+    const issueId = await createIssue(
+      db.pool,
+      propertyId,
+      { title: "Fuite fictive sous l'évier", kind: "degat", contactId: plumber.id },
+      "owner",
+      today,
+    );
+
+    let issue = (await getIssue(db.pool, issueId))!;
+    expect(issue).toMatchObject({
+      propertyId,
+      propertyName: "Appartement à problèmes fictif",
+      title: "Fuite fictive sous l'évier",
+      kind: "degat",
+      status: "ouvert",
+      openedOn: today,
+      resolvedOn: null,
+      quoteCents: null,
+      costCents: null,
+      payer: null,
+      contactId: plumber.id,
+      contactName: "Sacha Plombier",
+      taskClosed: false,
+    });
+    expect((await getItem(db.pool, issueId))!.kind).toBe("property_issue");
+    const task = (await getTask(db.pool, issue.taskId!, today))!;
+    expect(task.title).toBe("Fuite fictive sous l'évier (Appartement à problèmes fictif)");
+    expect(task.status).toBe("todo");
+    // Le bien contient le problème ; la tâche le suit ; la fiche de l'artisan le montre.
+    const links = (await listLinks(db.pool, issueId)).map((l) => `${l.label}:${l.item.kind}`).sort();
+    expect(links).toEqual(["Concerne:person", "Fait partie de:property", "Suivi par:task"]);
+    expect((await listLinks(db.pool, plumber.id)).map((l) => l.item.title)).toEqual(["Fuite fictive sous l'évier"]);
+    expect((await openIssueCounts(db.pool)).get(propertyId)).toBe(1);
+
+    // Devis, puis coût et qui paie : le reste ne bouge pas.
+    await updateIssue(db.pool, issueId, { quote: 400, status: "en_cours" }, "owner", today);
+    await updateIssue(db.pool, issueId, { cost: 452.5, payer: "assurance" }, "owner", today);
+    issue = (await getIssue(db.pool, issueId))!;
+    expect(issue).toMatchObject({
+      status: "en_cours",
+      quoteCents: 400_00,
+      costCents: 452_50,
+      payer: "assurance",
+      kind: "degat",
+      contactId: plumber.id,
+    });
+
+    // Réglé : date d'aujourd'hui par défaut, tâche terminée, plus rien à régler sur le bien.
+    await updateIssue(db.pool, issueId, { status: "regle" }, "owner", today);
+    issue = (await getIssue(db.pool, issueId))!;
+    expect(issue).toMatchObject({ status: "regle", resolvedOn: today, taskClosed: true });
+    expect((await getTask(db.pool, issue.taskId!, today))!.status).toBe("done");
+    expect((await openIssueCounts(db.pool)).get(propertyId)).toBeUndefined();
+
+    // Rouvert : plus de date ; la tâche terminée le reste. Changer d'artisan déplace le lien.
+    await updateIssue(db.pool, issueId, { status: "en_cours", contactId: null }, "owner", today);
+    issue = (await getIssue(db.pool, issueId))!;
+    expect(issue).toMatchObject({ status: "en_cours", resolvedOn: null, contactId: null, taskClosed: true });
+    expect(await listLinks(db.pool, plumber.id)).toEqual([]);
+
+    const parts = (await listEvents(db.pool, { type: "finance.property_changed", itemId: propertyId })).map(
+      (e) => `${(e.payload as { part: string }).part}:${(e.payload as { action: string }).action}`,
+    );
+    expect(parts).toEqual(expect.arrayContaining(["issue:created", "issue:updated"]));
+    const payloads = JSON.stringify(
+      (await listEvents(db.pool, { type: "finance.property_changed", itemId: propertyId })).map((e) => e.payload),
+    );
+    expect(payloads).not.toMatch(/Fuite|Plombier|452/);
+  });
+
+  it("range les problèmes à régler d'abord, refuse des dates à l'envers et un contact qui n'en est pas un", async () => {
+    const propertyId = await createProperty(db.pool, { name: "Maison à travaux fictive", kind: "maison", stage: "actif" }, "owner");
+    const done = await createIssue(
+      db.pool,
+      propertyId,
+      {
+        title: "Chaudière fictive entretenue",
+        kind: "entretien",
+        status: "regle",
+        openedOn: "2027-01-10",
+        resolvedOn: "2027-01-12",
+        cost: 120,
+        payer: "moi",
+      },
+      "owner",
+      today,
+    );
+    await createIssue(db.pool, propertyId, { title: "Vieille panne fictive", openedOn: "2026-11-01" }, "owner", today);
+    await createIssue(db.pool, propertyId, { title: "Panne fictive récente", openedOn: "2027-03-01" }, "owner", today);
+    expect((await listIssues(db.pool, propertyId)).map((i) => i.title)).toEqual([
+      "Panne fictive récente",
+      "Vieille panne fictive",
+      "Chaudière fictive entretenue",
+    ]);
+    // Noté déjà réglé : pas de tâche à faire.
+    expect((await getIssue(db.pool, done))!.taskId).toBeNull();
+
+    await expect(
+      createIssue(
+        db.pool,
+        propertyId,
+        { title: "Dates fictives", status: "regle", openedOn: "2027-03-10", resolvedOn: "2027-03-01" },
+        "owner",
+        today,
+      ),
+    ).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await expect(updateIssue(db.pool, done, { openedOn: "2027-02-01" }, "owner", today)).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await expect(
+      createIssue(db.pool, propertyId, { title: "Contact fictif", contactId: propertyId }, "owner", today),
+    ).rejects.toMatchObject({
+      code: "INVALID_INPUT",
+    });
+    await expect(
+      createIssue(db.pool, "00000000-0000-4000-8000-000000000000", { title: "Sans bien" }, "owner", today),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("garde les photos et documents reliés ; retirer un problème annule sa tâche et laisse ses documents", async () => {
+    const propertyId = await createProperty(db.pool, { name: "Studio à sinistre fictif", kind: "studio", stage: "actif" }, "owner");
+    const issueId = await createIssue(db.pool, propertyId, { title: "Dégât des eaux fictif", kind: "sinistre" }, "owner", today);
+    const photo = await storeInVault(
+      db.pool,
+      keyring,
+      { title: "Photo fictive du plafond", category: "autre" },
+      { name: "plafond.pdf", bytes: Buffer.from("%PDF-1.4\n% photo fictive\n") },
+      "owner",
+    );
+    await linkItems(db.pool, { fromItemId: photo, toItemId: issueId, relation: "attached_to" }, "owner");
+    expect((await issueDocuments(db.pool, issueId)).map((d) => [d.title, d.category, d.mimeType])).toEqual([
+      ["Photo fictive du plafond", "autre", "application/pdf"],
+    ]);
+
+    const taskId = (await getIssue(db.pool, issueId))!.taskId!;
+    await removeIssue(db.pool, issueId, "owner", today);
+    expect(await getIssue(db.pool, issueId)).toBeNull();
+    expect(await listIssues(db.pool, propertyId)).toEqual([]);
+    expect((await getTask(db.pool, taskId, today))!.status).toBe("cancelled");
+    expect((await getItem(db.pool, photo))!.archived_at).toBeNull();
+    await expect(removeIssue(db.pool, issueId, "owner", today)).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+    // Un bien retiré emporte ses problèmes hors des écrans.
+    const other = await createIssue(db.pool, propertyId, { title: "Autre problème fictif" }, "owner", today);
+    await removeProperty(db.pool, propertyId, "owner");
+    expect(await getIssue(db.pool, other)).toBeNull();
+  });
+
+  it("passe par les actions de Finances", async () => {
+    const { id: propertyId } = await runAction(db.pool, { kind: "owner" }, "finances.property.create", {
+      name: "Bien à problème par action fictif",
+    });
+    const { id } = await runAction(db.pool, { kind: "owner" }, "finances.property_issue.create", {
+      propertyId,
+      title: "Problème par action fictif",
+    });
+    await runAction(db.pool, { kind: "owner" }, "finances.property_issue.update", {
+      id,
+      patch: { status: "regle", cost: 50, payer: "moi" },
+    });
+    expect(await getIssue(db.pool, id)).toMatchObject({ status: "regle", costCents: 50_00, payer: "moi", taskClosed: true });
+    await runAction(db.pool, { kind: "owner" }, "finances.property_issue.remove", { id });
+    expect(await getIssue(db.pool, id)).toBeNull();
+  });
+});
+
 describe("liens avec le reste", () => {
   it("montre les documents reliés au bien et propose les autres", async () => {
     const propertyId = await createProperty(db.pool, { name: "Bien à documents fictif" }, "owner");
@@ -375,6 +554,32 @@ describe("liens avec le reste", () => {
     expect((await propertyDocumentCandidates(db.pool)).map((d) => d.id)).toContain(contract);
     await linkItems(db.pool, { fromItemId: contract, toItemId: propertyId, relation: "attached_to" }, "owner");
     expect((await propertyDocuments(db.pool, propertyId)).map((d) => [d.title, d.category])).toEqual([["Bail fictif signé", "contrat"]]);
+  });
+});
+
+describe("fusion de deux fiches des Contacts", () => {
+  it("le locataire d'un bail et l'artisan d'un problème suivent la fiche gardée, et reviennent si la fusion est annulée", async () => {
+    const propertyId = await createProperty(db.pool, { name: "Bien à doublon fictif", stage: "actif" }, "owner");
+    const keep = await createPerson(db.pool, { givenName: "Dominique", familyName: "Gardé", inICloud: false }, "owner");
+    const drop = await createPerson(db.pool, { givenName: "Dominique", familyName: "Doublon", inICloud: false }, "owner");
+    const leaseId = await createLease(db.pool, propertyId, { counterpartId: drop.id, startsOn: "2026-01-01", rent: 500 }, "owner");
+    const issueId = await createIssue(db.pool, propertyId, { title: "Problème à doublon fictif", contactId: drop.id }, "owner", today);
+
+    const { mergeId } = await mergePeople(db.pool, { keepId: keep.id, dropId: drop.id }, "owner");
+    expect((await listLeases(db.pool, propertyId)).find((l) => l.id === leaseId)).toMatchObject({
+      counterpartId: keep.id,
+      counterpartName: "Dominique Gardé",
+    });
+    expect(await getIssue(db.pool, issueId)).toMatchObject({ contactId: keep.id, contactName: "Dominique Gardé" });
+    // Les liens « Concerne » suivent aussi : la fiche gardée montre le bien et le problème.
+    expect((await listLinks(db.pool, keep.id)).map((l) => l.item.title).sort()).toEqual([
+      "Bien à doublon fictif",
+      "Problème à doublon fictif",
+    ]);
+
+    await undoMerge(db.pool, mergeId, "owner");
+    expect((await listLeases(db.pool, propertyId)).find((l) => l.id === leaseId)).toMatchObject({ counterpartId: drop.id });
+    expect(await getIssue(db.pool, issueId)).toMatchObject({ contactId: drop.id });
   });
 });
 

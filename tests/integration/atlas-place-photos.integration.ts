@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runAction } from "@/actions/run";
 import { getPlace } from "@/domains/travel/places";
 import { placePhotos } from "@/domains/travel/place-photos";
+import { removeTrip } from "@/domains/travel/trips";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 
 /**
@@ -87,6 +88,8 @@ describe("photos prises dans un lieu", () => {
       total: 0,
       favorites: 0,
       cover: null,
+      chosen: false,
+      gallery: [],
       trips: [],
       by: "position",
     });
@@ -118,5 +121,68 @@ describe("photos prises dans un lieu", () => {
     const before = (await db.pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM events`)).rows[0]!.n;
     await placePhotos(db.pool, { kind: "city", name: "Ville Fictive", city: null, countryCode: "PT", latitude: 38.7, longitude: -9.14 });
     expect((await db.pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM events`)).rows[0]!.n).toBe(before);
+  });
+
+  it("de quoi choisir : les photos prises ici, favorites d'abord puis les plus récentes ; sans choix, la première", async () => {
+    const photos = await placePhotos(
+      db.pool,
+      await place({ name: "Ville Fictive (ter)", countryCode: "PT", latitude: 38.7, longitude: -9.14 }),
+    );
+    expect(photos.gallery.map((p) => p.assetId)).toEqual([asset(2), asset(5), asset(1)]);
+    expect(photos).toMatchObject({ chosen: false, cover: { assetId: asset(2) } });
+  });
+});
+
+describe("couverture d'un lieu choisie par Alex", () => {
+  let id = "";
+  const read = async () => placePhotos(db.pool, (await getPlace(db.pool, id))!);
+  const set = (assetId: string | null) => runAction(db.pool, owner, "travel.place.cover.set", { id, assetId });
+
+  it("une photo prise ici devient la couverture, à la place du choix automatique", async () => {
+    id = (await place({ name: "Ville Fictive (choix)", countryCode: "PT", latitude: 38.7, longitude: -9.14 })).id;
+    await set(asset(1));
+    expect(await read()).toMatchObject({ chosen: true, cover: { assetId: asset(1), favorite: false }, total: 3 });
+  });
+
+  it("refusées : une photo prise ailleurs, une vidéo, une photo d'un voyage retiré, une photo inconnue, un identifiant mal formé", async () => {
+    for (const assetId of [asset(3), asset(4), asset(6), asset(999)])
+      await expect(set(assetId), assetId).rejects.toThrow(/pas été prise dans ce lieu/);
+    await expect(set("pas-un-identifiant")).rejects.toThrow();
+    await expect(runAction(db.pool, owner, "travel.place.cover.set", { id: asset(42), assetId: asset(1) })).rejects.toThrow(/introuvable/);
+    expect((await read()).cover).toMatchObject({ assetId: asset(1) });
+  });
+
+  it("un pays n'a pas de photo à choisir", async () => {
+    const country = (await place({ name: "Pays fictif (choix)", kind: "country", countryCode: "PT", latitude: 38.7, longitude: -9.14 })).id;
+    await expect(runAction(db.pool, owner, "travel.place.cover.set", { id: country, assetId: asset(1) })).rejects.toThrow(
+      /pas été prise dans ce lieu/,
+    );
+  });
+
+  it("l'événement dit que la couverture a changé, pas laquelle", async () => {
+    const events = (
+      await db.pool.query<{ payload: unknown }>(`SELECT payload FROM events WHERE item_id = $1 AND type = 'item.updated' ORDER BY id`, [id])
+    ).rows.map((r) => r.payload);
+    expect(events.at(-1)).toEqual({ fields: ["cover"] });
+    expect(JSON.stringify(events)).not.toContain(asset(1));
+  });
+
+  it("revenir au choix automatique", async () => {
+    await set(null);
+    expect(await read()).toMatchObject({ chosen: false, cover: { assetId: asset(2) } });
+  });
+
+  it("un choix qui n'est plus une photo prise ici est ignoré : le lieu déplacé, puis le voyage retiré", async () => {
+    await set(asset(5));
+    expect((await read()).chosen).toBe(true);
+    // Le lieu part à 30 km : la photo choisie n'est plus « ici », celle du bourg l'est.
+    await runAction(db.pool, owner, "travel.place.update", { id, patch: { latitude: 38.97, longitude: -9.14 } });
+    expect(await read()).toMatchObject({ chosen: false, cover: { assetId: asset(3) }, total: 1 });
+    // Revenu à sa place : le choix gardé reprend.
+    await runAction(db.pool, owner, "travel.place.update", { id, patch: { latitude: 38.7, longitude: -9.14 } });
+    expect(await read()).toMatchObject({ chosen: true, cover: { assetId: asset(5) } });
+    // Le voyage de la photo est retiré : le choix automatique reprend, sans erreur.
+    await removeTrip(db.pool, tripB, "owner");
+    expect(await read()).toMatchObject({ chosen: false, cover: { assetId: asset(2) }, total: 2 });
   });
 });
