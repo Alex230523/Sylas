@@ -44,6 +44,10 @@ export type MergePreview = {
   stops: number;
   tickets: number;
   mentions: number;
+  /** Tâches qui préparent la fiche absorbée (ses tâches de souhait) : elles suivent toujours, ce sont de vraies tâches. */
+  tasks: number;
+  /** Documents reliés à la fiche absorbée (lien « Lié à ») : ils suivent toujours. */
+  documents: number;
   /** Cases vides de la fiche gardée que l'autre remplit, par leur nom en français. */
   filled: string[];
   /** Cases où les deux fiches disent autre chose : celle de la fiche gardée reste. */
@@ -116,12 +120,28 @@ function plan(keep: Side, other: Side) {
 
 async function counts(db: Queryable, keepId: string, otherId: string) {
   const row = (
-    await db.query<{ stops: number; tickets: number; mentions: number; keep_wish: boolean; other_wish: boolean }>(
+    await db.query<{
+      stops: number;
+      tickets: number;
+      mentions: number;
+      tasks: number;
+      documents: number;
+      keep_wish: boolean;
+      other_wish: boolean;
+    }>(
       `SELECT (SELECT count(*)::int FROM trip_stops s JOIN items ti ON ti.id = s.trip_id WHERE s.place_id = $2 AND ti.archived_at IS NULL) AS stops,
               (SELECT count(*)::int FROM tickets t JOIN items i ON i.id = t.item_id WHERE t.place_id = $2 AND i.archived_at IS NULL) AS tickets,
               (SELECT count(*)::int FROM item_links l JOIN items f ON f.id = l.from_item_id
                 WHERE l.to_item_id = $2 AND l.relation = 'mentions' AND f.archived_at IS NULL
                   AND NOT EXISTS (SELECT 1 FROM item_links k WHERE k.from_item_id = l.from_item_id AND k.to_item_id = $1 AND k.relation = 'mentions')) AS mentions,
+              (SELECT count(*)::int FROM item_links l JOIN items f ON f.id = l.from_item_id
+                WHERE l.to_item_id = $2 AND l.relation = 'prepares' AND f.kind = 'task' AND f.archived_at IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM item_links k WHERE k.from_item_id = l.from_item_id AND k.to_item_id = $1 AND k.relation = 'prepares')) AS tasks,
+              (SELECT count(*)::int FROM item_links l
+                 JOIN items f ON f.id = CASE WHEN l.from_item_id = $2 THEN l.to_item_id ELSE l.from_item_id END
+                WHERE l.relation = 'related' AND (l.from_item_id = $2 OR l.to_item_id = $2) AND f.kind = 'document' AND f.archived_at IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM item_links k WHERE k.relation = 'related'
+                                   AND ((k.from_item_id = f.id AND k.to_item_id = $1) OR (k.to_item_id = f.id AND k.from_item_id = $1)))) AS documents,
               EXISTS (SELECT 1 FROM travel_wishes WHERE place_id = $1) AS keep_wish,
               EXISTS (SELECT 1 FROM travel_wishes WHERE place_id = $2) AS other_wish`,
       [keepId, otherId],
@@ -148,6 +168,8 @@ async function build(db: Queryable, keepId: string, otherId: string, lock: boole
     stops: c.stops,
     tickets: c.tickets,
     mentions: c.mentions,
+    tasks: c.tasks,
+    documents: c.documents,
     filled,
     kept,
     firstVisitedOn: next.firstVisitedOn,
@@ -184,6 +206,28 @@ export async function mergePlaces(db: Queryable, keepId: string, otherId: string
         WHERE l.to_item_id = $2 AND l.relation = 'mentions'
           AND NOT EXISTS (SELECT 1 FROM item_links k WHERE k.from_item_id = l.from_item_id AND k.to_item_id = $1 AND k.relation = 'mentions')`,
       [keep, other],
+    );
+    // Les tâches qui préparaient la fiche absorbée préparent la fiche gardée, que son souhait soit repris ou non.
+    await client.query(
+      `UPDATE item_links l SET to_item_id = $1
+         FROM items f
+        WHERE f.id = l.from_item_id AND f.kind = 'task' AND l.to_item_id = $2 AND l.relation = 'prepares'
+          AND NOT EXISTS (SELECT 1 FROM item_links k WHERE k.from_item_id = l.from_item_id AND k.to_item_id = $1 AND k.relation = 'prepares')`,
+      [keep, other],
+    );
+    // Les documents reliés à la fiche absorbée le sont à la fiche gardée. « Lié à » se range dans un ordre fixe
+    // (le plus petit identifiant d'abord) : on recrée le lien dans cet ordre, puis on retire l'ancien.
+    await client.query(
+      `WITH old AS (
+         DELETE FROM item_links l USING items f
+          WHERE l.relation = 'related' AND (l.from_item_id = $2 OR l.to_item_id = $2)
+            AND f.id = CASE WHEN l.from_item_id = $2 THEN l.to_item_id ELSE l.from_item_id END AND f.kind = 'document'
+          RETURNING f.id AS document_id, l.note
+       )
+       INSERT INTO item_links (from_item_id, to_item_id, relation, note, created_by)
+       SELECT LEAST(document_id, $1::uuid), GREATEST(document_id, $1::uuid), 'related', note, $3 FROM old
+       ON CONFLICT (from_item_id, to_item_id, relation) DO NOTHING`,
+      [keep, other, actor],
     );
     if (preview.wish === "moved") await client.query(`UPDATE travel_wishes SET place_id = $1 WHERE place_id = $2`, [keep, other]);
     else await client.query(`DELETE FROM travel_wishes WHERE place_id = $1`, [other]);

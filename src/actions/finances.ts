@@ -13,6 +13,23 @@ import { advanceSchema, markAdvance } from "../domains/finances/advances";
 import { acceptSuggestion, rejectSuggestion, setTransactionCategory, undoAutoCategory } from "../domains/finances/categories";
 import { financeSettingsPatchSchema, updateFinanceSettings } from "../domains/finances/settings";
 import { acceptAllSchema, acceptProposals, retryFailedWrites } from "../domains/finances/proposals";
+import {
+  chargeInputSchema,
+  chargePatchSchema,
+  createCharge,
+  createLease,
+  createProperty,
+  leaseInputSchema,
+  leasePatchSchema,
+  propertyInputSchema,
+  propertyPatchSchema,
+  removeCharge,
+  removeLease,
+  removeProperty,
+  updateCharge,
+  updateLease,
+  updateProperty,
+} from "../domains/finances/properties";
 import { defineAction } from "./action";
 
 /**
@@ -164,4 +181,99 @@ export const deleteFixedCostAction = defineAction({
   agents: "validation",
   input: z.object({ id: z.uuid() }),
   run: ({ db, actor, meta }, input) => deleteFixedCost(db, input.id, actor, meta),
+});
+
+/**
+ * Biens immobiliers (ADR 0068). Une IA peut préparer une fiche, un bail ou
+ * une charge, mais rien ne s'écrit sans la validation d'Alex : ce sont ses
+ * chiffres et ses contrats. Retirer un bien lui est interdit.
+ */
+export const createPropertyAction = defineAction({
+  name: "finances.property.create",
+  module: "finances",
+  summary: "Ajouter un bien immobilier (possédé, loué ou à l'étude)",
+  effect: "create",
+  agents: "validation",
+  input: propertyInputSchema,
+  run: async ({ db, actor }, input) => ({ id: await createProperty(db, input, actor) }),
+});
+
+export const updatePropertyAction = defineAction({
+  name: "finances.property.update",
+  module: "finances",
+  summary: "Modifier la fiche d'un bien immobilier",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ id: z.uuid(), patch: propertyPatchSchema }),
+  run: ({ db, actor }, input) => updateProperty(db, input.id, input.patch, actor),
+});
+
+export const removePropertyAction = defineAction({
+  name: "finances.property.remove",
+  module: "finances",
+  summary: "Retirer un bien immobilier",
+  effect: "delete",
+  agents: "forbidden",
+  input: z.object({ id: z.uuid() }),
+  run: ({ db, actor, meta }, input) => removeProperty(db, input.id, actor, meta),
+});
+
+export const createLeaseAction = defineAction({
+  name: "finances.lease.create",
+  module: "finances",
+  summary: "Ajouter un bail à un bien (locataire ou bailleur, loyer, dates)",
+  effect: "create",
+  agents: "validation",
+  input: leaseInputSchema.extend({ propertyId: z.uuid() }),
+  run: async ({ db, actor }, { propertyId, ...input }) => ({ id: await createLease(db, propertyId, input, actor) }),
+});
+
+export const updateLeaseAction = defineAction({
+  name: "finances.lease.update",
+  module: "finances",
+  summary: "Modifier un bail (loyer, dates, départ)",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ id: z.uuid(), patch: leasePatchSchema }),
+  run: ({ db, actor }, input) => updateLease(db, input.id, input.patch, actor),
+});
+
+export const removeLeaseAction = defineAction({
+  name: "finances.lease.remove",
+  module: "finances",
+  summary: "Retirer un bail",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id: z.uuid() }),
+  run: ({ db, actor }, input) => removeLease(db, input.id, actor),
+});
+
+export const createPropertyChargeAction = defineAction({
+  name: "finances.property_charge.create",
+  module: "finances",
+  summary: "Ajouter une charge récurrente à un bien",
+  effect: "create",
+  agents: "validation",
+  input: chargeInputSchema.extend({ propertyId: z.uuid() }),
+  run: async ({ db, actor }, { propertyId, ...input }) => ({ id: await createCharge(db, propertyId, input, actor) }),
+});
+
+export const updatePropertyChargeAction = defineAction({
+  name: "finances.property_charge.update",
+  module: "finances",
+  summary: "Modifier une charge récurrente d'un bien",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ id: z.uuid(), patch: chargePatchSchema }),
+  run: ({ db, actor }, input) => updateCharge(db, input.id, input.patch, actor),
+});
+
+export const removePropertyChargeAction = defineAction({
+  name: "finances.property_charge.remove",
+  module: "finances",
+  summary: "Retirer une charge récurrente d'un bien",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id: z.uuid() }),
+  run: ({ db, actor }, input) => removeCharge(db, input.id, actor),
 });

@@ -162,6 +162,7 @@ export const SITE: readonly SiteSection[] = [
           { href: "/finances", label: "Vue d'ensemble" },
           { href: "/finances/transactions", label: "Transactions" },
           { href: "/finances/revue", label: "Revue du mois" },
+          { href: "/finances/biens", label: "Biens immobiliers" },
         ],
       },
       {

@@ -28,11 +28,11 @@ import { listTripPhotos } from "@/domains/travel/photos";
 import { listPlaces } from "@/domains/travel/places";
 import { companionCandidates, tripCompanions } from "@/domains/travel/companions";
 import { getTrip, tripChecklist, tripMentions, tripSpending } from "@/domains/travel/trips";
-import { SOURCE_STATE_LABELS, tripImported, tripSources, tripSport } from "@/domains/travel/trip-sources";
+import { SOURCE_STATE_LABELS, SPORT_PLACE_KM, tripImported, tripSources, tripSport } from "@/domains/travel/trip-sources";
 import { formatDistance, formatDuration, sportLabel } from "@/domains/sport/format";
 import { CompanionForm, RemoveCompanion } from "@/components/travel/companion-forms";
 import { immichStatus } from "@/connectors/photos-accounts";
-import { getPool } from "@/server/runtime";
+import { getKeyring, getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 import { FicheButton, FicheHost } from "@/components/today/fiche-dialog";
 
@@ -81,9 +81,10 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
     : null;
   // Atlas, fonction D : les accompagnants viennent du carnet ; module Contacts éteint, rien n'en est lu.
   const companions = nearby ? { list: await tripCompanions(pool, id), people: await companionCandidates(pool) } : null;
-  // Atlas, lot 16 : le sport pendant le voyage (par les dates) et l'état de chaque source.
+  // Atlas, lot 16 : le sport pendant le voyage (par les dates) et l'état de chaque source. Sur place ou non : la trace
+  // d'une séance est comparée aux étapes (décision d'Alex) ; il n'en sort qu'un verdict, jamais une coordonnée.
   const [sport, imported, financesOn, hallOfFameOn, mailsOn] = await Promise.all([
-    tripSport(pool, trip, today),
+    tripSport(pool, trip, today, { keyring: getKeyring(), stops: trip.itinerary }),
     tripImported(pool, id),
     isModuleEnabled(pool, "finances"),
     isModuleEnabled(pool, "hall-of-fame"),
@@ -380,6 +381,7 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
               {sport.totals.durationSeconds > 0 ? ` · ${formatDuration(sport.totals.durationSeconds)}` : ""}
               {sport.totals.distanceM > 0 ? ` · ${formatDistance(sport.totals.distanceM)}` : ""}
               {sport.totals.elevationGainM > 0 ? ` · ${sport.totals.elevationGainM} m de dénivelé` : ""}
+              {sport.totals.onSite ? ` · ${sport.totals.onSite} sur place` : ""}
             </p>
             <ul className="list" style={{ gap: 6, marginTop: 8 }}>
               {sport.workouts.map((w) => (
@@ -389,7 +391,15 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
                     <span className="tiny soft">
                       {" "}
                       · {sportLabel(w.sport)} · {formatDay(w.day)}
-                      {w.hasTrack ? " · avec trace" : w.indoor ? " · en salle" : ""}
+                      {w.place?.state === "on_site"
+                        ? ` · sur place, près de ${w.place.stop}${w.place.km >= 1 ? ` (à ${w.place.km} km)` : ""}`
+                        : w.place?.state === "elsewhere"
+                          ? " · hors des étapes"
+                          : w.hasTrack
+                            ? " · avec trace"
+                            : w.indoor
+                              ? " · en salle"
+                              : ""}
                     </span>
                   </span>
                   <span className="mono tiny">
@@ -405,8 +415,10 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
               ))}
             </ul>
             <p className="tiny soft" style={{ margin: "8px 0 0" }}>
-              Rapprochées par les dates seulement (du {formatDay(sport.from)} au {formatDay(sport.to)}, heure de Bruxelles) : SYLAS ne lit
-              pas où la séance a eu lieu. Rien n&apos;est écrit dans Sport.
+              Rapprochées par les dates (du {formatDay(sport.from)} au {formatDay(sport.to)}, heure de Bruxelles). « Sur place » : la trace
+              de la séance passe à moins de {SPORT_PLACE_KM} km d&apos;une étape située ; « hors des étapes » : à plus. Sans trace (salle,
+              séance saisie à la main) ou sans étape située, SYLAS ne sait pas et ne dit rien. La trace n&apos;est lue que pour cette
+              comparaison ; rien n&apos;est écrit dans Sport.
             </p>
           </Panel>
         )}

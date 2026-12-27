@@ -27,6 +27,7 @@ import { requireOwnerPage } from "@/server/session";
 import { getNote } from "@/domains/notes/notes";
 import { getSpace } from "@/domains/homestead/spaces";
 import { getBook } from "@/domains/inventory/books";
+import { getProperty } from "@/domains/finances/properties";
 import { getObject } from "@/domains/inventory/objects";
 
 export const metadata = { title: "Élément" };
@@ -60,6 +61,7 @@ export default async function ItemPage({
     if (item.kind === "organization" && (await getOrganization(pool, id))) redirect(`/contacts/organisations/${id}`);
     if (item.kind === "document" && (await getDocument(pool, id))) redirect(`/documents/${id}`);
     if (item.kind === "transaction" && (await getTransaction(pool, id))) redirect(`/finances/transactions/${id}`);
+    if (item.kind === "property" && (await getProperty(pool, id))) redirect(`/finances/biens/${id}`);
     // Un élément de santé n'a pas de fiche à lui : son contenu ne se lit que dans la zone santé.
     if (item.kind === "health_record") redirect("/sante/dossier");
     // Lot 6 : voyages, lieux, billets, trophées, objectifs.
