@@ -1,12 +1,22 @@
 import type { Queryable } from "../../lib/db";
+import { addDays } from "../../lib/time";
 import { SNOOZED } from "./conversations";
 import { senderLabel } from "./message";
+import { mailMaxAgeDays, OLD_MAIL_CUTOFF } from "./old-mails";
 import { senderWeights } from "./sender-weight";
 
 /**
  * Les mails qui demandent quelque chose à Alex (Communication V7, étape 10B, 12.4), chacun UNE fois avec tous ses
  * motifs. Lecture seule : un aperçu dans Aujourd'hui ne marque rien lu.
+ *
+ * Contre le bruit des vieux mails (demande d'Alex du 27/12/2026) :
+ * - un mail plus vieux que la limite d'âge (`old-mails.ts`, 250 jours par défaut) n'est plus proposé ;
+ * - une échéance dépassée depuis plus de `STALE_DUE_DAYS` jours n'est plus un motif et ne fait plus passer devant ;
+ * - à égalité, le plus récent passe devant (avant : le plus ancien) ;
+ * - un envoi automatique ou en masse n'« attend » pas de réponse. Il peut encore remonter pour une facture, une
+ *   échéance ou une action relevées par le tri : beaucoup de vraies factures sont des envois automatiques.
  */
+export const STALE_DUE_DAYS = 30;
 export const ATTENTION_REASONS = ["reply", "due", "bill", "meeting", "action", "important", "document"] as const;
 export type AttentionReason = (typeof ATTENTION_REASONS)[number];
 
@@ -28,40 +38,40 @@ export type MailAttention = {
 /** Le poids de chaque motif, écrit une fois : l'écran explique l'ordre avec les mêmes règles. */
 const WEIGHT: Record<AttentionReason, number> = { reply: 30, due: 25, bill: 20, meeting: 20, action: 15, important: 15, document: 5 };
 
-/** L'ordre : échéance dépassée ou d'aujourd'hui d'abord, puis urgence du tri et motifs, puis le plus ancien. */
+/** L'ordre : échéance d'aujourd'hui ou dépassée depuis peu d'abord, puis urgence du tri et motifs, puis le plus récent. */
 export function attentionScore(m: Pick<MailAttention, "reasons" | "dueOn" | "urgency" | "relation">, today: string): number {
-  const late = m.dueOn && m.dueOn <= today ? 100 : 0;
+  const late = m.dueOn && m.dueOn <= today && m.dueOn >= addDays(today, -STALE_DUE_DAYS) ? 100 : 0;
   return late + m.urgency * 10 + m.reasons.reduce((n, r) => n + WEIGHT[r], 0) + (m.relation ? 12 : 0);
 }
 
-export async function mailsNeedingAttention(db: Queryable, today: string, limit = 40): Promise<MailAttention[]> {
-  const rows = (
-    await db.query<{
-      item_id: string;
-      thread_key: string;
-      subject: string;
-      from_address: string | null;
-      from_name: string | null;
-      context_id: string | null;
-      received_at: Date;
-      due_on: string | null;
-      urgency: number | null;
-      reply: boolean;
-      due: boolean;
-      bill: boolean;
-      meeting: boolean;
-      action: boolean;
-      important: boolean;
-      document: boolean;
-    }>(
-      `SELECT * FROM (
+type AttentionRow = {
+  item_id: string;
+  thread_key: string;
+  subject: string;
+  from_address: string | null;
+  from_name: string | null;
+  context_id: string | null;
+  received_at: Date;
+  due_on: string | null;
+  urgency: number | null;
+  reply: boolean;
+  due: boolean;
+  bill: boolean;
+  meeting: boolean;
+  action: boolean;
+  important: boolean;
+  document: boolean;
+};
+
+/** `old` : les mails plus vieux que la limite d'âge (ceux qu'on ne montre plus), au lieu des autres. */
+const attentionQuery = (old: boolean) => `SELECT * FROM (
          SELECT DISTINCT ON (m.connector_id, coalesce(m.thread_id, m.provider_id))
                 m.item_id, m.connector_id || ':' || coalesce(m.thread_id, m.provider_id) AS thread_key, m.subject, m.from_address, m.from_name,
                 i.context_id, m.received_at, t.due_on::text, t.urgency,
                 -- Demandé par le tri, et pas déjà répondu dans le même fil.
-                (coalesce(t.needs_reply, false) AND NOT EXISTS (SELECT 1 FROM mail_messages o WHERE o.connector_id = m.connector_id
+                (coalesce(t.needs_reply, false) AND NOT m.is_bulk AND NOT EXISTS (SELECT 1 FROM mail_messages o WHERE o.connector_id = m.connector_id
                     AND o.thread_id = m.thread_id AND o.folder = 'sent' AND o.received_at > m.received_at)) AS reply,
-                (t.due_on IS NOT NULL AND t.due_on <= $1::date + 14) AS due,
+                (t.due_on IS NOT NULL AND t.due_on <= $1::date + 14 AND t.due_on >= $1::date - ${STALE_DUE_DAYS}) AS due,
                 coalesce(t.type = 'facture', false) AS bill,
                 (coalesce(t.type, '') NOT IN ('newsletter', 'facture', 'commande') AND NOT m.is_bulk AND NOT m.is_read
                     AND (m.attachments @> '[{"mimeType": "text/calendar"}]'
@@ -75,11 +85,12 @@ export async function mailsNeedingAttention(db: Queryable, today: string, limit 
            LEFT JOIN mail_triage t ON t.item_id = m.item_id
           WHERE m.folder = 'inbox' AND m.handled_at IS NULL AND m.removed_remotely_at IS NULL AND NOT ${SNOOZED}
           ORDER BY m.connector_id, coalesce(m.thread_id, m.provider_id), m.received_at DESC
-       ) x WHERE reply OR due OR bill OR meeting OR action OR important OR document
-       ORDER BY received_at DESC LIMIT 300`,
-      [today],
-    )
-  ).rows;
+       ) x WHERE (reply OR due OR bill OR meeting OR action OR important OR document)
+             AND received_at ${old ? "<" : ">="} ${OLD_MAIL_CUTOFF}
+       ORDER BY received_at DESC LIMIT 300`;
+
+export async function mailsNeedingAttention(db: Queryable, today: string, limit = 40): Promise<MailAttention[]> {
+  const rows = (await db.query<AttentionRow>(attentionQuery(false), [today, await mailMaxAgeDays(db)])).rows;
   const weights = await senderWeights(
     db,
     rows.map((r) => ({ id: r.item_id, address: r.from_address, contextId: r.context_id })),
@@ -98,6 +109,16 @@ export async function mailsNeedingAttention(db: Queryable, today: string, limit 
       reasons: ATTENTION_REASONS.filter((k) => r[k]),
       relation: weights.get(r.item_id)?.label ?? null,
     }))
-    .sort((a, b) => attentionScore(b, today) - attentionScore(a, today) || a.receivedAt.getTime() - b.receivedAt.getTime())
+    .sort((a, b) => attentionScore(b, today) - attentionScore(a, today) || b.receivedAt.getTime() - a.receivedAt.getTime())
     .slice(0, limit);
+}
+
+/**
+ * Ce que la limite d'âge écarte : les conversations qui auraient un motif mais sont trop vieilles. Aujourd'hui en
+ * dit le nombre, pour qu'une vraie vieille facture ne disparaisse pas en silence. 300 au plus (`capped`).
+ */
+export async function oldMailsNotShown(db: Queryable, today: string): Promise<{ count: number; capped: boolean; days: number }> {
+  const days = await mailMaxAgeDays(db);
+  const count = (await db.query(attentionQuery(true), [today, days])).rowCount ?? 0;
+  return { count, capped: count >= 300, days };
 }

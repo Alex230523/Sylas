@@ -67,6 +67,8 @@ L'objet d'un mail (titre de l'élément), son résumé (`items.summary`) et son 
 
 **Expéditeurs** (V7 11A) : `blocked.ts` (`mail_blocked_senders` : ses prochains mails vont dans les Indésirables dès `applyRemoteMessage`), `unsubscribe.ts` (lecture méfiante de `List-Unsubscribe`, pur) et `unsubscribe-start.ts` (`mail_unsubscribes` ; SYLAS n'ouvre jamais le lien lui-même), `sender-panel.ts` (ce que les fenêtres montrent avant d'agir), `shared-domains.ts`. `manage-results.ts` : un geste sur tous les résultats d'une vue, refusé si leur nombre a changé.
 
+**Vieux mails** (27/12/2026) : `old-mails.ts` — la limite d'âge (250 jours par défaut, `mail_age_settings`), ce qu'elle écarte, le ménage et son annulation (`mail_old_cleanups`). `attention.ts` l'applique à « À traiter » d'Aujourd'hui, `triage.ts` au tri par l'IA. La limite ne supprime ni ne cache rien dans Mails.
+
 **Suggestions « Important »** (V7 11B) : `important-rules.ts` (règles pures), `sender-weight.ts` (favori, très proche, rôle dans le projet du mail ; lit le carnet), `important.ts` (calcul à la lecture, rien n'est appliqué). `mail_important_dismissals` garde les motifs refusés par fil, sous forme de clés sans contenu.
 
 Dans « À traiter », les mails des personnes du carnet (`crm_emails`) passent en tête, avant l'urgence (`knownSender`, badge « Contact » dans les listes).
