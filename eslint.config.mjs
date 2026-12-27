@@ -405,6 +405,11 @@ const writesGoThroughActions = {
             message: "Écriture d'un bien immobilier : passer par une action (ownerAction, ADR 0045).",
           },
           {
+            name: "@/domains/finances/property-issues",
+            importNames: ["createIssue", "updateIssue", "removeIssue"],
+            message: "Écriture d'un problème de bien : passer par une action (ownerAction, ADR 0045).",
+          },
+          {
             name: "@/domains/inventory/objects",
             importNames: [
               "createObject",

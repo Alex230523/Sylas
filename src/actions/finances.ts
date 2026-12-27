@@ -13,6 +13,7 @@ import { advanceSchema, markAdvance } from "../domains/finances/advances";
 import { acceptSuggestion, rejectSuggestion, setTransactionCategory, undoAutoCategory } from "../domains/finances/categories";
 import { financeSettingsPatchSchema, updateFinanceSettings } from "../domains/finances/settings";
 import { acceptAllSchema, acceptProposals, retryFailedWrites } from "../domains/finances/proposals";
+import { createIssue, issueInputSchema, issuePatchSchema, removeIssue, updateIssue } from "../domains/finances/property-issues";
 import {
   chargeInputSchema,
   chargePatchSchema,
@@ -312,4 +313,38 @@ export const removePropertyLoanAction = defineAction({
   agents: "validation",
   input: z.object({ id: z.uuid() }),
   run: ({ db, actor }, input) => removeLoan(db, input.id, actor),
+});
+
+/**
+ * Problèmes et travaux d'un bien (ADR 0070). Une IA peut noter un problème ou
+ * le mettre à jour sur validation ; elle ne le retire pas (cela annule sa tâche).
+ */
+export const createPropertyIssueAction = defineAction({
+  name: "finances.property_issue.create",
+  module: "finances",
+  summary: "Noter un problème ou des travaux sur un bien (avec sa tâche)",
+  effect: "create",
+  agents: "validation",
+  input: issueInputSchema.extend({ propertyId: z.uuid() }),
+  run: async ({ db, actor }, { propertyId, ...input }) => ({ id: await createIssue(db, propertyId, input, actor) }),
+});
+
+export const updatePropertyIssueAction = defineAction({
+  name: "finances.property_issue.update",
+  module: "finances",
+  summary: "Mettre à jour un problème d'un bien (état, coût, qui paie, artisan)",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ id: z.uuid(), patch: issuePatchSchema }),
+  run: ({ db, actor }, input) => updateIssue(db, input.id, input.patch, actor),
+});
+
+export const removePropertyIssueAction = defineAction({
+  name: "finances.property_issue.remove",
+  module: "finances",
+  summary: "Retirer un problème d'un bien",
+  effect: "delete",
+  agents: "forbidden",
+  input: z.object({ id: z.uuid() }),
+  run: ({ db, actor }, input) => removeIssue(db, input.id, actor),
 });

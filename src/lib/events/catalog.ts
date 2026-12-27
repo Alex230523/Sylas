@@ -412,7 +412,7 @@ export const EVENT_SCHEMAS = {
   "finance.advance_marked": z.object({ contextId: z.string().nullable() }),
   // Biens immobiliers (ADR 0068) : ce qui a changé, jamais une adresse, un nom ni un montant.
   "finance.property_changed": z.object({
-    part: z.enum(["property", "lease", "charge", "loan"]),
+    part: z.enum(["property", "lease", "charge", "loan", "issue"]),
     action: z.enum(["created", "updated", "removed"]),
     kind: z.enum(["appartement", "maison", "studio", "kot", "garage", "commerce", "terrain", "autre"]),
   }),

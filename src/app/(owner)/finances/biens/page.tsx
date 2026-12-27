@@ -3,6 +3,7 @@ import { Empty, Panel, Tag } from "@/components/hud";
 import { PropertyForm } from "@/components/finances/property-forms";
 import { formatCents } from "@/domains/finances/format";
 import { propertyBook, type PropertyEntry } from "@/domains/finances/properties";
+import { openIssueCounts } from "@/domains/finances/property-issues";
 import {
   addressLine,
   formatYield,
@@ -38,7 +39,7 @@ function yearLine({ property, figures }: PropertyEntry): string {
 export default async function PropertiesPage() {
   await requireOwnerPage();
   const today = localDate();
-  const book = await propertyBook(getPool(), today);
+  const [book, openIssues] = await Promise.all([propertyBook(getPool(), today), openIssueCounts(getPool())]);
   const totals = portfolio(book);
   const hasActive = totals.owned + totals.rented > 0;
   const projects = book.filter((e) => e.property.stage === "projet" && e.property.role === "owner");
@@ -118,6 +119,13 @@ export default async function PropertiesPage() {
                         {address ?? "Adresse non notée"}
                         {property.region ? ` · ${REGIONS[property.region]}` : ""}
                       </span>
+                      {(openIssues.get(property.id) ?? 0) > 0 && (
+                        <span className="tiny" data-tone="warning" style={{ display: "block" }}>
+                          <Link href={`/finances/biens/${property.id}#problemes`}>
+                            {openIssues.get(property.id)} problème{openIssues.get(property.id)! > 1 ? "s" : ""} à régler
+                          </Link>
+                        </span>
+                      )}
                       {remarks.map((r) => (
                         <span
                           key={r.text}

@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
-import { api } from "../use-api";
+import { api, upload } from "../use-api";
 
 /**
  * Formulaires des biens immobiliers (ADR 0068) : la fiche, un bail, une charge
@@ -540,6 +540,165 @@ export function LoanForm({ propertyId, loan }: { propertyId: string; loan?: Loan
         <Feedback error={error} notice={notice} />
         <button type="submit" className="btn small" disabled={busy}>
           {editing ? "Enregistrer le prêt" : "Ajouter le prêt"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export type IssueValues = {
+  id: string;
+  title: string;
+  notes: string | null;
+  kind: string;
+  status: string;
+  openedOn: string;
+  resolvedOn: string | null;
+  quoteCents: number | null;
+  costCents: number | null;
+  payer: string | null;
+  contactId: string | null;
+};
+
+export type IssueChoices = { kinds: Option[]; statuses: Option[]; payers: Option[]; contacts: Option[] };
+
+/** Un problème ou des travaux : à noter sur le bien (le strict nécessaire), ou à mettre à jour. */
+export function IssueForm({ propertyId, issue, choices }: { propertyId: string; issue?: IssueValues; choices: IssueChoices }) {
+  const router = useRouter();
+  const { busy, error, notice, run } = useAction();
+  const editing = Boolean(issue);
+  return (
+    <form
+      className="form-grid"
+      aria-label={editing ? "Modifier le problème" : "Noter un problème"}
+      onSubmit={submitHandler(async (data, form) => {
+        const body = {
+          title: text(data.get("title")),
+          kind: text(data.get("kind")),
+          openedOn: optional(data.get("openedOn")),
+          notes: optional(data.get("notes")),
+          contactId: optional(data.get("contactId")),
+          ...(editing
+            ? {
+                status: text(data.get("status")),
+                resolvedOn: optional(data.get("resolvedOn")),
+                quote: amount(data.get("quote")),
+                cost: amount(data.get("cost")),
+                payer: optional(data.get("payer")),
+              }
+            : {}),
+        };
+        if (editing) {
+          await run(() => api(`/api/finances/problemes-biens/${issue!.id}`, { method: "PATCH", body }), "Problème enregistré.");
+        } else {
+          const ok = await run(async () => {
+            const { id } = await api<{ id: string }>(`/api/finances/biens/${propertyId}/problemes`, { body });
+            router.push(`/finances/biens/${propertyId}/problemes/${id}`);
+          });
+          if (ok) form.reset();
+        }
+      })}
+    >
+      <label className="field" style={{ gridColumn: "1 / -1" }}>
+        <span>Problème ou travaux</span>
+        <input className="input" name="title" required maxLength={200} defaultValue={issue?.title} placeholder="Fuite sous l'évier" />
+      </label>
+      <Choice label="Sorte" name="kind" options={choices.kinds} value={issue?.kind} />
+      <Day label="Depuis le (vide : aujourd'hui)" name="openedOn" value={issue?.openedOn} />
+      <Choice label="Artisan, syndic, assureur (Contacts)" name="contactId" options={choices.contacts} value={issue?.contactId} empty="—" />
+      {editing && (
+        <>
+          <Choice label="État" name="status" options={choices.statuses} value={issue?.status} />
+          <Day label="Réglé le (vide : aujourd'hui si réglé)" name="resolvedOn" value={issue?.resolvedOn} />
+          <Money label="Devis (€)" name="quote" value={issue?.quoteCents} />
+          <Money label="Coût final (€)" name="cost" value={issue?.costCents} />
+          <Choice label="Qui paie" name="payer" options={choices.payers} value={issue?.payer} empty="— (pas encore décidé)" />
+        </>
+      )}
+      <label className="field" style={{ gridColumn: "1 / -1" }}>
+        <span>Notes</span>
+        <textarea className="input" name="notes" rows={editing ? 4 : 2} maxLength={5000} defaultValue={issue?.notes ?? ""} />
+      </label>
+      <div style={{ gridColumn: "1 / -1" }}>
+        <Feedback error={error} notice={notice} />
+        <button type="submit" className="btn small" disabled={busy}>
+          {editing ? "Enregistrer le problème" : "Noter le problème"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Passer un problème à « réglé » (ou le rouvrir) d'un clic. */
+export function IssueStatusButton({ issueId, resolved }: { issueId: string; resolved: boolean }) {
+  const { busy, error, notice, run } = useAction();
+  return (
+    <>
+      <button
+        type="button"
+        className="btn small"
+        disabled={busy}
+        onClick={() =>
+          void run(
+            () => api(`/api/finances/problemes-biens/${issueId}`, { method: "PATCH", body: { status: resolved ? "en_cours" : "regle" } }),
+            resolved ? "Problème rouvert." : "Problème réglé : sa tâche est terminée.",
+          )
+        }
+      >
+        {resolved ? "Rouvrir ce problème" : "Marquer comme réglé"}
+      </button>
+      <Feedback error={error} notice={notice} />
+    </>
+  );
+}
+
+const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+
+/**
+ * Déposer une photo, un devis ou une facture sur un problème : le fichier est
+ * rangé dans le coffre de Documents (comme tout dépôt), puis relié au problème
+ * par le lien universel « Pièce jointe de ».
+ */
+export function IssueUpload({ issueId, categories }: { issueId: string; categories: Option[] }) {
+  const { busy, error, notice, run, setError } = useAction();
+  return (
+    <form
+      className="form-grid"
+      aria-label="Déposer une photo ou un document"
+      onSubmit={submitHandler(async (data, form) => {
+        const file = data.get("fichier");
+        if (!(file instanceof File) || file.size === 0) return;
+        if (file.size > MAX_UPLOAD_BYTES) {
+          setError("Fichier trop lourd : 20 Mo au plus.");
+          return;
+        }
+        if (!text(data.get("titre"))) data.set("titre", file.name.replace(/\.[^.]+$/, "").slice(0, 200) || "Document");
+        const ok = await run(async () => {
+          const { id } = await upload<{ id: string }>("/api/documents/coffre", data);
+          await api(`/api/items/${id}/links`, { body: { toItemId: issueId, relation: "attached_to" } });
+        }, "Fichier rangé dans Documents et relié au problème.");
+        if (ok) form.reset();
+      })}
+    >
+      <label className="field">
+        <span>Fichier (photo ou PDF, 20 Mo au plus)</span>
+        <input
+          className="input"
+          type="file"
+          name="fichier"
+          required
+          accept="application/pdf,image/jpeg,image/png,image/webp,image/heic,.heic"
+        />
+      </label>
+      <label className="field">
+        <span>Titre (vide : le nom du fichier)</span>
+        <input className="input" name="titre" maxLength={200} autoComplete="off" />
+      </label>
+      <Choice label="Rangé comme" name="categorie" options={categories} />
+      <div style={{ gridColumn: "1 / -1" }}>
+        <Feedback error={error} notice={notice} />
+        <button type="submit" className="btn small" disabled={busy}>
+          Déposer
         </button>
       </div>
     </form>

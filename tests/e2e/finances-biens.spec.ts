@@ -151,6 +151,62 @@ test("un projet : le simulateur calcule sans rien écrire, puis garde le prêt ;
   await expectNoA11yViolations(page);
 });
 
+test("un problème : noté avec sa tâche et son artisan, photo déposée, coût et qui paie, puis réglé", async () => {
+  const plumber = await createPerson(pool, { givenName: "Sacha", familyName: "Plombier (e2e)", inICloud: false }, "owner");
+  await page.goto("/finances/biens");
+  await page.getByRole("link", { name: NAME }).click();
+  await page.waitForURL(/\/finances\/biens\/[0-9a-f-]{36}$/);
+
+  const note = page.getByRole("form", { name: "Noter un problème" });
+  await note.getByLabel("Problème ou travaux").fill("Fuite fictive sous l'évier");
+  await note.getByLabel("Sorte").selectOption("degat");
+  await note.getByLabel("Artisan, syndic, assureur (Contacts)").selectOption(plumber.id);
+  await note.getByRole("button", { name: "Noter le problème" }).click();
+  await page.waitForURL(/\/problemes\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { name: "Fuite fictive sous l'évier", level: 1 })).toBeVisible();
+
+  // La tâche est créée d'office ; l'artisan est relié.
+  const follow = page.getByLabel("Coût et suivi");
+  await expect(follow.getByRole("link", { name: "À faire" })).toBeVisible();
+  await expect(follow.getByRole("link", { name: "Sacha Plombier (e2e)" })).toBeVisible();
+  await expect(follow).toContainText("aucun montant noté");
+
+  // Une pièce déposée va dans Documents et se relie au problème.
+  const drop = page.getByRole("form", { name: "Déposer une photo ou un document" });
+  await drop.getByLabel("Fichier (photo ou PDF, 20 Mo au plus)").setInputFiles({
+    name: "devis-fictif.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n% devis fictif\n"),
+  });
+  await drop.getByLabel("Rangé comme").selectOption("facture");
+  await drop.getByRole("button", { name: "Déposer" }).click();
+  await expect(page.locator("#documents").getByRole("link", { name: "devis-fictif" })).toBeVisible();
+
+  const form = page.getByRole("form", { name: "Modifier le problème" });
+  await form.getByLabel("Devis (€)").fill("400");
+  await form.getByLabel("Coût final (€)").fill("452,50");
+  await form.getByLabel("Qui paie").selectOption("assurance");
+  await form.getByRole("button", { name: "Enregistrer le problème" }).click();
+  await expect(form.getByText("Problème enregistré.")).toBeVisible();
+  await expect(follow).toContainText("452,50 €");
+  await expect(follow).toContainText("L'assurance");
+  await expectNoA11yViolations(page);
+  if (folder) await page.screenshot({ path: path.join(folder, "finances-bien-probleme.png"), fullPage: true });
+
+  await page.getByRole("button", { name: "Marquer comme réglé" }).click();
+  await expect(follow.getByRole("link", { name: "Terminée" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Rouvrir ce problème" })).toBeVisible();
+
+  // Le bien montre le problème réglé et son montant ; la tâche est terminée dans Tâches.
+  await page.getByRole("link", { name: NAME }).click();
+  const issues = page.locator("#problemes");
+  await expect(issues.getByRole("link", { name: "Fuite fictive sous l'évier" })).toBeVisible();
+  await expect(issues.getByText("Réglé", { exact: true })).toBeVisible();
+  await expect(issues).toContainText("452,50 €");
+  await expect(issues).toContainText("pour le locataire, l'assurance ou la copropriété");
+  await expectNoA11yViolations(page);
+});
+
 test("« j'utilise ce logement » : plus de rendement ni de logement vide, puis retrait du bien", async () => {
   await page.goto("/finances/biens");
   await page.getByRole("link", { name: NAME }).click();
