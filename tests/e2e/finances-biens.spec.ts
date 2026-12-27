@@ -1,0 +1,128 @@
+import path from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+import { createPool, type Pool } from "../../src/lib/db";
+import { createPerson } from "../../src/domains/crm/people";
+import { listProperties, removeProperty } from "../../src/domains/finances/properties";
+import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
+import { expectNoA11yViolations } from "./a11y";
+
+/**
+ * Finances › Biens immobiliers (ADR 0068) : un bien ajouté depuis la liste, sa
+ * fiche complétée (prix, « j'utilise ce logement »), un bail avec un locataire
+ * des Contacts, une charge, les montants d'une année, le lien vu depuis la
+ * fiche du contact, puis le retrait. Adresse, nom et montants fictifs ; le
+ * bien créé ici est retiré à la fin.
+ */
+test.describe.configure({ mode: "serial" });
+
+let page: Page;
+let pool: Pool;
+const folder = process.env.SYLAS_E2E_CAPTURES;
+const NAME = "Appartement fictif (e2e)";
+
+test.beforeAll(async ({ browser }) => {
+  const context = await browser.newContext({
+    baseURL: E2E_BASE_URL,
+    locale: "fr-BE",
+    timezoneId: "Europe/Brussels",
+    storageState: E2E_OWNER_STATE,
+    viewport: { width: 1440, height: 1000 },
+  });
+  page = await context.newPage();
+  pool = createPool({ connectionString: process.env.SYLAS_E2E_DATABASE_URL!, applicationName: "sylas-e2e" });
+});
+
+test.afterAll(async () => {
+  for (const p of await listProperties(pool))
+    if (p.name.includes("(e2e)")) await removeProperty(pool, p.id, "owner").catch(() => undefined);
+  await pool?.end();
+  await page?.context().close();
+});
+
+test("un bien : ajout, fiche, bail avec un contact, charge, montants de l'année", async () => {
+  const tenant = await createPerson(pool, { givenName: "Camille", familyName: "Locataire (e2e)", inICloud: false }, "owner");
+
+  await page.goto("/finances/biens");
+  await expect(page.getByRole("heading", { name: "Biens immobiliers", level: 1 })).toBeVisible();
+  await expect(page.getByRole("navigation").getByRole("link", { name: "Biens immobiliers" }).first()).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  const add = page.getByRole("form", { name: "Ajouter un bien" });
+  await add.getByLabel("Nom du bien").fill(NAME);
+  await add.getByLabel("Où en est-il ?").selectOption("actif");
+  await add.getByLabel("Commune").fill("Bruxelles");
+  await add.getByLabel("Code postal").fill("1000");
+  await add.getByLabel("Région (en Belgique)").selectOption("bruxelles");
+  await add.getByRole("button", { name: "Ajouter le bien" }).click();
+  await page.waitForURL(/\/finances\/biens\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { name: NAME, level: 1 })).toBeVisible();
+  // Un bien en cours, sans bail et que je n'utilise pas : le logement est vide.
+  await expect(page.getByText("Aucun bail en cours : le logement est vide.")).toBeVisible();
+  await expect(page.getByText("note le prix d'achat pour le calculer")).toBeVisible();
+
+  const fiche = page.getByRole("form", { name: "Fiche du bien" });
+  await fiche.getByLabel("Prix d'achat ou prix demandé (€)").fill("200000");
+  await fiche.getByLabel("Frais d'achat : notaire, droits (€)").fill("25000");
+  await fiche.getByRole("button", { name: "Enregistrer la fiche" }).click();
+  await expect(fiche.getByText("Fiche enregistrée.")).toBeVisible();
+
+  const lease = page.getByRole("form", { name: "Ajouter un bail" });
+  await lease.getByLabel("Locataire (fiche des Contacts)").selectOption(tenant.id);
+  await lease.getByLabel("Début").fill("2026-01-01");
+  await lease.getByLabel("Loyer par mois (€)").fill("900");
+  await lease.getByLabel("Charges par mois (€)").fill("50");
+  await lease.getByRole("button", { name: "Ajouter le bail" }).click();
+  const leases = page.locator("#baux");
+  await expect(leases.getByRole("link", { name: "Camille Locataire (e2e)" })).toBeVisible();
+  await expect(leases.getByText("En cours", { exact: true })).toBeVisible();
+  await expect(page.getByText("Aucun bail en cours : le logement est vide.")).toHaveCount(0);
+
+  const charge = page.getByRole("form", { name: "Ajouter une charge" });
+  await charge.getByLabel("Charge", { exact: true }).fill("Assurance incendie");
+  await charge.getByLabel("Sorte").selectOption("assurance");
+  await charge.getByLabel("Montant (€)").fill("600");
+  await charge.getByRole("button", { name: "Ajouter la charge" }).click();
+  await expect(page.locator("#charges").getByText("Assurance incendie").first()).toBeVisible();
+
+  // 12 × 900 de loyers, 600 de charges, 10 200 net, 4,5 % net sur 225 000.
+  const year = page.getByLabel("Sur une année");
+  await expect(year).toContainText("10 800,00 €");
+  await expect(year).toContainText("600,00 €");
+  await expect(year).toContainText("10 200,00 €");
+  await expect(year).toContainText("4,5 %");
+  await expect(year).toContainText("4,8 % brut");
+  await expectNoA11yViolations(page);
+  if (folder) await page.screenshot({ path: path.join(folder, "finances-bien.png"), fullPage: true });
+
+  // La fiche du contact montre le bien ; la liste montre le total.
+  await page.goto(`/contacts/${tenant.id}?onglet=taches`);
+  await expect(page.getByRole("link", { name: NAME })).toBeVisible();
+  await page.goto("/finances/biens");
+  await expect(page.getByLabel("Total des biens en cours")).toContainText("10 200,00 €");
+  await expect(page.getByRole("link", { name: NAME })).toBeVisible();
+  if (folder) await page.screenshot({ path: path.join(folder, "finances-biens.png"), fullPage: true });
+});
+
+test("« j'utilise ce logement » : plus de rendement ni de logement vide, puis retrait du bien", async () => {
+  await page.goto("/finances/biens");
+  await page.getByRole("link", { name: NAME }).click();
+  await page.waitForURL(/\/finances\/biens\/[0-9a-f-]{36}$/);
+  const leases = page.locator("#baux");
+  page.once("dialog", (dialog) => void dialog.accept());
+  await leases.getByText("Modifier ou retirer ce bail").click();
+  await leases.getByRole("button", { name: "Retirer ce bail" }).click();
+  await expect(page.getByText("Aucun bail en cours : le logement est vide.")).toBeVisible();
+
+  const fiche = page.getByRole("form", { name: "Fiche du bien" });
+  await fiche.getByLabel("J'utilise ce logement").check();
+  await fiche.getByRole("button", { name: "Enregistrer la fiche" }).click();
+  await expect(fiche.getByText("Fiche enregistrée.")).toBeVisible();
+  await expect(page.getByText("Aucun bail en cours : le logement est vide.")).toHaveCount(0);
+  await expect(page.getByText("un logement que tu utilises ne se juge pas à son rendement")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Maison", exact: true }).last()).toBeVisible();
+
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "Retirer ce bien" }).click();
+  await page.waitForURL(/\/finances\/biens$/);
+  await expect(page.getByRole("link", { name: NAME })).toHaveCount(0);
+});

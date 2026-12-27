@@ -22,6 +22,17 @@ Les transactions arrivent seules, l'IA les classe, Alex valide en un quart d'heu
 
 - Page Finances (plan unique 26, maquette M7). — **En revue** : la prévision de l'étape 25 en tête, un périmètre à la fois (« Comptes »), quatre vues sans rechargement — vue rapide (solde, prévu, entrées, sorties ; six mois réels puis trois mois prévus en barres, le mois en cours distingué, un mois vide dit « pas de données » ; les 30 prochains jours datés et signés), solde prévu (courbe jour par jour du 1er du mois à la fin du mois suivant, réel puis prévu, creux à venir nommé, valeurs en tableau), catégories (toutes, part du total, écart à la moyenne des trois mois d'avant), abonnements (échéancier des abonnements détectés, coût par mois et par an). Patrimoine net, budgets, à classer, dépassements, banques et historique gardés dessous.
 
+### Biens immobiliers (27 décembre 2026, [ADR 0068](../decisions/0068-biens-immobiliers.md))
+
+- **Finances › Biens immobiliers** (`/finances/biens`) : les logements qu'Alex possède, loue ou étudie. Un bien a un type, un rôle (propriétaire ou locataire), un état (à l'étude, en cours, ancien), une adresse, un prix, des frais, une valeur estimée, une part.
+- **« J'utilise ce logement »** : case de la fiche ; l'écran montre alors ce que le logement coûte, pas un rendement.
+- **Baux** : l'autre partie (fiche des Contacts ou simple nom), début, terme, départ, loyer, charges (provision ou forfait), garantie, jour de paiement, préavis, date d'enregistrement, état des lieux. La fiche du contact montre le bien.
+- **Charges par an** : montant par mois, trimestre ou an, ramené à l'année ; refacturée au locataire ou non.
+- **Ce que le bien rapporte** : loyers des baux en cours moins charges, rendement brut et net sur le prix et les frais ; sans bail, simulation avec le loyer attendu, dite estimée. Avant impôt et prêt.
+- **Remarques** : logement vide, bail qui arrive à son terme dans six mois, terme dépassé.
+- **Liens** : documents (bail, acte), et tout autre élément (tâche, contact, événement, transaction, objet).
+- **À venir** : problèmes et travaux ; montants réels depuis Actual ; prêt, fiscalité, certificats et indexation par région.
+
 ## Données et connecteurs
 
 Actual Budget 26.12.0 (`@actual-app/api` dans le worker, API HTTP du serveur au branchement), Enable Banking (dans Actual, PSD2, mode restreint), fichiers bancaires importés dans Actual. Notion « Finance Tracker » : **pas importé** (choix d'Alex).
@@ -64,8 +75,9 @@ Détail technique : [src/domains/finances/README.md](../../src/domains/finances/
 - **Tables** (migration 0017) : `finance_budgets`, `finance_accounts`, `finance_categories`, `finance_transactions`, `finance_category_outbox`, `finance_budget_months`, `finance_settings`.
 - **Événements émis** : `finance.category_queued` (raison `retry` : écriture en échec relancée, plan unique 22), `finance.category_pushed`, `finance.category_conflicted`, `finance.category_failed`, `finance.suggestion_made`, `finance.bank_sync_requested`, `finance.advance_marked`, plus `item.*` et `connector.sync_*`.
 - **Événements écoutés** : aucun.
-- **Écrans** : `/finances`, `/finances/transactions`, `/finances/transactions/[id]`, `/finances/revue`, Réglages › Finances, panneau « Finances » du cockpit.
+- **Écrans** : `/finances`, `/finances/transactions`, `/finances/transactions/[id]`, `/finances/revue`, `/finances/biens`, `/finances/biens/[id]`, Réglages › Finances, panneau « Finances » du cockpit.
 - **Routes** : `/api/finances/actual` (+ `/essai`, `/mot-de-passe`), `/api/finances/budgets/[id]`, `/api/finances/comptes`, `/api/finances/reglages`, `/api/finances/transactions/[id]/categorie`, `/proposition`, `/annuler`, `/avance` ; `/api/finances/propositions` (« Tout valider » le lot montré) et `/api/finances/ecritures` (relancer les écritures en échec), plan unique 22.
+- **Routes des biens** : `/api/finances/biens`, `/api/finances/biens/[id]` (+ `/baux`, `/charges`), `/api/finances/baux/[id]`, `/api/finances/charges-biens/[id]`.
 - **Connecteurs** : `src/connectors/actual-budget.ts`, `actual/api.ts`, `actual/server.ts`, `finance-accounts.ts`.
 - **Déploiement** : profil Docker `finances` (`actual`), Caddy `:8020`, `tmpfs` du worker, sauvegarde de `data/actual`, `restore-actual.sh`.
 - **Tests** : `tests/unit/finances.test.ts`, `tests/integration/finances.integration.ts` et `finances-review.integration.ts` (faux Actual, fausse API Claude), `tests/integration/actual.integration.ts` (vrai serveur et vraie bibliothèque d'Actual), parcours E2E « lot-4 », sauvegarde et test de restauration d'Actual en CI.
