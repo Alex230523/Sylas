@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { formatDayYear } from "@/components/format";
+import { formatDay, formatDayYear } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { WishCreateForm } from "@/components/travel/wish-forms";
 import { formatCents } from "@/domains/finances/format";
@@ -18,8 +18,9 @@ import {
   wishHistory,
   wishTotals,
 } from "@/domains/travel/wish-compare";
+import { wishCalendarLabel } from "@/domains/travel/wish-calendar";
 import { wishCompanionNames } from "@/domains/travel/wish-extras";
-import { listWishes } from "@/domains/travel/wishes";
+import { listWishes, wishesCalendar } from "@/domains/travel/wishes";
 import { localDate } from "@/lib/time";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -40,6 +41,9 @@ export default async function WishesPage({ searchParams }: { searchParams: Promi
   // Avec qui : seulement si le module Contacts est allumé, et seulement si quelqu'un est noté.
   const withWhom = (await wishCompanionNames(getPool())) ?? {};
   const showWith = wishes.some((w) => w.stage === "wish" && withWhom[w.placeId]?.length);
+  // Agenda : chaque souhait qui vise une année, comparé aux jours déjà pris (autres voyages, longs événements).
+  const calendar = await wishesCalendar(getPool(), wishes, today);
+  const showCalendar = wishes.some((w) => w.stage === "wish" && calendar.byPlace[w.placeId]?.state !== "none");
   const open = sortWishes(
     wishes.filter((w) => w.stage === "wish"),
     sort,
@@ -92,6 +96,7 @@ export default async function WishesPage({ searchParams }: { searchParams: Promi
                       <th scope="col">Budget</th>
                       <th scope="col">Par jour</th>
                       <th scope="col">Mis de côté</th>
+                      {showCalendar && <th scope="col">Agenda</th>}
                       {showWith && <th scope="col">Avec</th>}
                     </tr>
                   </thead>
@@ -100,6 +105,8 @@ export default async function WishesPage({ searchParams }: { searchParams: Promi
                       const perDay = costPerDayCents(w);
                       const share = savedPercent(w);
                       const left = leftToSaveCents(w);
+                      const fit = calendar.byPlace[w.placeId];
+                      const fitLabel = fit ? wishCalendarLabel(fit) : null;
                       return (
                         <tr key={w.placeId}>
                           <th scope="row" style={{ textAlign: "left" }}>
@@ -120,6 +127,17 @@ export default async function WishesPage({ searchParams }: { searchParams: Promi
                               </span>
                             )}
                           </td>
+                          {showCalendar && (
+                            <td>
+                              {fitLabel ?? dash}
+                              {fit?.state === "open" && fit.free && fit.takenDays > 0 && (
+                                <span className="tiny soft">
+                                  {" "}
+                                  · du {formatDay(fit.free.from)} au {formatDayYear(fit.free.to)}
+                                </span>
+                              )}
+                            </td>
+                          )}
                           {showWith && <td>{withWhom[w.placeId]?.join(", ") ?? dash}</td>}
                         </tr>
                       );
@@ -133,6 +151,15 @@ export default async function WishesPage({ searchParams }: { searchParams: Promi
                   : `Budgets notés (${totals.withBudget} sur ${totals.count}, voyages prévus compris) : ${formatCents(totals.budgetCents)}, dont ${formatCents(totals.savedCents)} mis de côté.`}{" "}
                 Le coût par jour est le budget divisé par la durée. Un souhait sans valeur se range après les autres.
               </p>
+              {showCalendar && (
+                <p className="tiny soft" style={{ margin: 0 }}>
+                  Agenda (estimation) : dans la période visée — la saison de l&apos;année dite, ou l&apos;année entière —, un jour est pris
+                  par un autre voyage daté{calendar.agendaRead ? " ou par un événement de l'agenda de plus d'une journée" : ""}. « Tient » :
+                  la durée voulue entre dans la plus longue suite de jours libres. Rendez-vous courts, jours fériés et travail ne comptent
+                  pas.
+                  {!calendar.agendaRead && " Le module Agenda est éteint : seuls les voyages sont comptés."} Sans année visée : un tiret.
+                </p>
+              )}
             </>
           )}
         </Panel>
