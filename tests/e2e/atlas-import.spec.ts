@@ -7,7 +7,6 @@ import { parseKeyring } from "../../src/lib/crypto/field-encryption";
 import { createPlace, getPlace, removePlace } from "../../src/domains/travel/places";
 import { addStop, createTrip, removeTrip } from "../../src/domains/travel/trips";
 import { saveTrack } from "../../src/domains/sport/treks";
-import { parseKeyring } from "../../src/lib/crypto/field-encryption";
 import { archiveItem, createItem } from "../../src/lib/items/items";
 import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
