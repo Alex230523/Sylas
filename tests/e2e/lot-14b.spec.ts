@@ -629,26 +629,29 @@ test("plan 09 : capture pleine largeur (tâche, note, rendez-vous), deux colonne
   const box = async (id: string) => (await page.locator(`#${id}`).boundingBox())!;
   const capture = page.getByRole("region", { name: "Capture rapide" });
   const c = (await capture.boundingBox())!;
-  // À gauche : fil, sport, puis À valider, À traiter (étape 10B : mails, messages, relances) et Notifications.
+  // Disposition de la maquette Givre : le fil sur deux tiers ; à droite, À savoir puis habitudes, dans cet ordre.
   const fil = await box("fil");
-  const propositions = await box("propositions");
-  const todo = await box("attente");
-  const notifications = await box("notifications");
-  expect(Math.abs(propositions.x - todo.x)).toBeLessThan(2);
-  expect(todo.y).toBeGreaterThan(propositions.y);
-  expect(Math.abs(notifications.x - fil.x)).toBeLessThan(2);
-  expect(notifications.y).toBeGreaterThan(todo.y);
-  // Style Givre : les tâches sont à gauche aussi, en pleine largeur de la colonne, entre À traiter et Notifications.
-  const tasksBox = await box("taches");
-  expect(Math.abs(tasksBox.x - fil.x)).toBeLessThan(2);
-  expect(Math.abs(tasksBox.width - fil.width)).toBeLessThan(2);
-  expect(tasksBox.y).toBeGreaterThan(todo.y);
-  expect(notifications.y).toBeGreaterThan(tasksBox.y);
-  // À droite : À savoir, puis habitudes, dans cet ordre.
   const right = ["a-savoir", "habitudes"];
   const boxes = await Promise.all(right.map(box));
   for (const b of boxes) expect(b.x).toBeGreaterThan(fil.x + fil.width);
   for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.y).toBeGreaterThan(boxes[i - 1]!.y);
+  expect(fil.width).toBeGreaterThan(boxes[0]!.width * 1.8);
+  // Sous les deux colonnes, en pleine largeur et dans l'ordre de la maquette : À traiter, Tâches, Santé et sport.
+  const columnsEnd = Math.max(fil.y + fil.height, ...boxes.map((b) => b.y + b.height));
+  let previous = columnsEnd - 1;
+  for (const id of ["attente", "taches", "sport"]) {
+    const b = await box(id);
+    expect(Math.abs(b.x - c.x)).toBeLessThan(2);
+    expect(Math.abs(b.width - c.width)).toBeLessThan(4);
+    expect(b.y).toBeGreaterThan(previous);
+    previous = b.y;
+  }
+  // Ce que la maquette ne montrait pas : À valider et Notifications côte à côte, sous le sport.
+  const propositions = await box("propositions");
+  const notifications = await box("notifications");
+  expect(propositions.y).toBeGreaterThan(previous);
+  expect(Math.abs(notifications.y - propositions.y)).toBeLessThan(2);
+  expect(notifications.x).toBeGreaterThan(propositions.x + propositions.width);
   // Pleine largeur : la capture, la semaine, les projets et les souvenirs.
   for (const id of ["semaine", "projets", "hall-of-fame"]) expect(Math.abs((await box(id)).width - c.width)).toBeLessThan(4);
 

@@ -7162,10 +7162,10 @@ tr[aria-current="true"] td {
   gap: 8px;
 }
 
-/* Deux colonnes : le fil et ce qui attend une réponse à gauche, ce qu'il faut savoir à droite. */
+/* Deux colonnes, comme la maquette Givre : la journée sur deux tiers, ce qu'il faut savoir sur un tiers. */
 .today-grid {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: var(--gap);
   align-items: start;
 }
@@ -7182,12 +7182,14 @@ tr[aria-current="true"] td {
   gap: var(--gap);
   align-items: start;
 }
-/* « À valider », sous le fil et le sport (plan unique 09). */
+/* « À valider », les notifications et les questions : sous les blocs de la maquette, deux par ligne. */
 .today-boxes > .panel {
   /* « s12 » (Panel) étendrait chaque carte sur toute la grille : ici, une colonne chacune. */
   grid-column: auto;
 }
-.today-boxes > .panel:only-child {
+.today-boxes > .panel:only-child,
+.today-boxes > .panel:last-child:nth-child(odd) {
+  /* Une carte seule sur sa ligne prend toute la largeur : pas de trou à côté. */
   grid-column: 1 / -1;
 }
 @media (max-width: 1100px) {
