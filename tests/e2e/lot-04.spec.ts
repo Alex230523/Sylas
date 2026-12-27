@@ -5,6 +5,7 @@ import { addDays, localDate } from "../../src/lib/time";
 import { formatDay } from "../../src/components/format";
 import { actualConnectorId } from "../../src/connectors/finance-accounts";
 import { classifyPending } from "../../src/domains/finances/classify";
+import { createLoan, createProperty, removeProperty } from "../../src/domains/finances/properties";
 import { pullBudget } from "../../src/domains/finances/sync";
 import {
   E2E_ACTUAL_BUDGETS,
@@ -233,4 +234,28 @@ test("revue du mois, cockpit et réglages du lot 4", async () => {
   await expect(page.getByRole("status").filter({ hasText: "14 jours avant la fin" })).toBeVisible();
   await expect(page.getByText(`Accès valable jusqu'au ${formatDay(addDays(today, 10))}`)).toBeVisible();
   await expectNoA11yViolations(page);
+});
+
+test("patrimoine net : un bien possédé s'ajoute aux comptes, valeur moins capital restant dû (ADR 0069)", async () => {
+  // Bien et prêt fictifs, posés puis retirés ici : les autres parcours gardent leur patrimoine.
+  const propertyId = await createProperty(
+    pool,
+    { name: "Appartement fictif (patrimoine)", stage: "actif", price: 200000, value: 240000 },
+    "owner",
+  );
+  try {
+    await createLoan(pool, propertyId, { principal: 150000, ratePct: 3, months: 240 }, "owner");
+    await page.goto("/finances");
+    const worth = page.getByRole("region", { name: /Patrimoine net/ });
+    // Sans date de première mensualité, tout le capital est dû : 240 000 − 150 000.
+    await expect(worth.locator("#patrimoine-total")).toContainText("dont immobilier 90 000,00 €");
+    await expect(worth.getByRole("link", { name: "1 bien" })).toBeVisible();
+    await expect(worth.getByText(/^Comptes : /)).toBeVisible();
+    await expect(worth.getByRole("group", { name: /Patrimoine net en fin de mois/ })).toBeVisible();
+    await expectNoA11yViolations(page);
+  } finally {
+    await removeProperty(pool, propertyId, "owner");
+  }
+  await page.reload();
+  await expect(page.locator("#patrimoine-total")).toHaveCount(0);
 });

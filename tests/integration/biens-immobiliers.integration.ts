@@ -11,21 +11,27 @@ import {
   counterpartChoices,
   createCharge,
   createLease,
+  createLoan,
   createProperty,
   getProperty,
   listCharges,
   listLeases,
+  listLoans,
   listProperties,
   propertyBook,
   propertyDocumentCandidates,
   propertyDocuments,
+  realEstateWorth,
   removeCharge,
   removeLease,
+  removeLoan,
   removeProperty,
   updateCharge,
   updateLease,
+  updateLoan,
   updateProperty,
 } from "@/domains/finances/properties";
+import { monthlyPaymentCents, outstandingCents } from "@/domains/finances/property-loan";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 
 /**
@@ -270,6 +276,89 @@ describe("charges et année d'un bien", () => {
     await removeCharge(db.pool, old, "owner");
     expect(await listCharges(db.pool, propertyId)).toHaveLength(2);
     await expect(removeCharge(db.pool, old, "owner")).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+describe("prêt et patrimoine (ADR 0069)", () => {
+  it("garde le prêt d'un bien, compte la mensualité dans son année, refuse un prêt sur un bien loué", async () => {
+    const before = await realEstateWorth(db.pool, today);
+    const propertyId = await createProperty(
+      db.pool,
+      { name: "Maison à crédit fictive", kind: "maison", stage: "actif", price: 200000, fees: 25000, value: 240000, sharePct: 50 },
+      "owner",
+    );
+    await createLease(db.pool, propertyId, { counterpartName: "Locataire fictif", startsOn: "2026-01-01", rent: 900 }, "owner");
+    const loanId = await createLoan(db.pool, propertyId, { principal: 180000, ratePct: 3.5, months: 300 }, "owner");
+    expect(await listLoans(db.pool, propertyId)).toEqual([
+      { id: loanId, propertyId, label: "Prêt", principalCents: 180_000_00, ratePct: 3.5, months: 300, firstPaymentOn: null },
+    ]);
+
+    const payment = monthlyPaymentCents(180_000_00, 3.5, 300);
+    let entry = (await propertyBook(db.pool, today)).find((e) => e.property.id === propertyId)!;
+    expect(entry.cash).toMatchObject({
+      paymentCents: payment,
+      monthlyLeftCents: Math.round((10_800_00 - payment * 12) / 12),
+      ownFundsCents: 45_000_00,
+      outstandingCents: 180_000_00,
+    });
+
+    // Sans date de première mensualité, tout le capital est dû : (240 000 − 180 000) × 50 %.
+    let worth = await realEstateWorth(db.pool, today);
+    expect(worth.properties - before.properties).toBe(1);
+    expect(worth.equityCents - before.equityCents).toBe(30_000_00);
+    expect(worth.valueCents - before.valueCents).toBe(120_000_00);
+
+    // Le prêt a commencé : le capital restant dû baisse, le reste ne bouge pas.
+    await updateLoan(db.pool, loanId, { firstPaymentOn: "2026-01-05", label: "Banque fictive" }, "owner");
+    const loan = (await listLoans(db.pool, propertyId))[0]!;
+    expect(loan).toMatchObject({
+      label: "Banque fictive",
+      principalCents: 180_000_00,
+      ratePct: 3.5,
+      months: 300,
+      firstPaymentOn: "2026-01-05",
+    });
+    const due = outstandingCents(loan, today);
+    expect(due).toBeLessThan(180_000_00);
+    worth = await realEstateWorth(db.pool, today);
+    expect(worth.equityCents - before.equityCents).toBe(Math.round((240_000_00 - due) / 2));
+
+    // Un projet ne compte pas dans le patrimoine.
+    await updateProperty(db.pool, propertyId, { stage: "projet" }, "owner");
+    expect((await realEstateWorth(db.pool, today)).equityCents).toBe(before.equityCents);
+
+    await removeLoan(db.pool, loanId, "owner");
+    entry = (await propertyBook(db.pool, today)).find((e) => e.property.id === propertyId)!;
+    expect(entry.loans).toEqual([]);
+    expect(entry.cash.paymentCents).toBe(0);
+    await expect(removeLoan(db.pool, loanId, "owner")).rejects.toMatchObject({ code: "NOT_FOUND" });
+    const parts = (await listEvents(db.pool, { type: "finance.property_changed", itemId: propertyId })).map(
+      (e) => `${(e.payload as { part: string }).part}:${(e.payload as { action: string }).action}`,
+    );
+    expect(parts).toEqual(expect.arrayContaining(["loan:created", "loan:updated", "loan:removed"]));
+
+    const rented = await createProperty(db.pool, { name: "Appartement loué fictif", role: "tenant", stage: "actif" }, "owner");
+    await expect(createLoan(db.pool, rented, { principal: 1000, ratePct: 3, months: 12 }, "owner")).rejects.toMatchObject({
+      code: "INVALID_INPUT",
+    });
+    await expect(createLoan(db.pool, propertyId, { principal: 0, ratePct: 3, months: 12 }, "owner")).rejects.toThrow();
+  });
+
+  it("passe par les actions de Finances", async () => {
+    const { id } = await runAction(db.pool, { kind: "owner" }, "finances.property.create", {
+      name: "Projet par action fictif",
+      price: 150000,
+    });
+    const { id: loanId } = await runAction(db.pool, { kind: "owner" }, "finances.property_loan.create", {
+      propertyId: id,
+      principal: 120000,
+      ratePct: 3,
+      months: 240,
+    });
+    await runAction(db.pool, { kind: "owner" }, "finances.property_loan.update", { id: loanId, patch: { ratePct: 2.9 } });
+    expect((await listLoans(db.pool, id))[0]).toMatchObject({ ratePct: 2.9, principalCents: 120_000_00, months: 240 });
+    await runAction(db.pool, { kind: "owner" }, "finances.property_loan.remove", { id: loanId });
+    expect(await listLoans(db.pool, id)).toEqual([]);
   });
 });
 

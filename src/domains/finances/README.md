@@ -29,6 +29,7 @@ Montants en **centimes** (entiers), comme Actual : une dépense est négative, u
 | `settings.ts`        | Réglages (classement par Claude, seuil, plafond, intervalle de la synchro bancaire)                                                                                                                                                                                            | non   |
 | `property-format.ts` | Biens immobiliers (ADR 0068) : listes de choix, état d'un bail, charge ramenée à l'année, année d'un bien (loyers, charges, net, rendement), remarques, total des biens ; pur                                                                                                  |
 | `properties.ts`      | Biens immobiliers : fiche (élément `property`), baux et contact qui loue (lien « Concerne » tenu à jour), charges récurrentes, documents reliés, lecture des écrans                                                                                                            |
+| `property-loan.ts`   | Prêt d'un bien et simulateur d'achat (ADR 0069) : taux du mois, mensualité, capital restant dû, année avec prêt, simulation, valeur nette ; pur                                                                                                                                |
 
 ## Tables (migration 0017)
 
@@ -49,12 +50,13 @@ Montants en **centimes** (entiers), comme Actual : une dépense est négative, u
 | `properties`       | Un bien par élément `property` : type, rôle d'Alex (propriétaire, locataire), état, « j'utilise ce logement », adresse, prix, frais, valeur, loyer attendu, part |
 | `property_leases`  | Baux d'un bien : autre partie (fiche des Contacts ou nom), dates (début, terme, départ), loyer, charges, garantie, préavis, enregistrement, état des lieux       |
 | `property_charges` | Charges récurrentes d'un bien : sorte, montant, rythme (mois, trimestre, an), refacturée ou non, dates                                                           |
+| `property_loans`   | Prêts d'un bien (migration `202612271004`, ADR 0069) : capital, taux annuel, durée en mois, première mensualité                                                  |
 
 ## Événements
 
 - **Émis** : `finance.category_queued`, `finance.category_pushed`, `finance.category_conflicted` (raison), `finance.category_failed` (essais), `finance.suggestion_made` (proposée, appliquée, sans proposition), `finance.bank_sync_requested` (nouvelles transactions, échec), `finance.advance_marked` (contexte), plus `item.*` et `connector.sync_*`. Jamais un montant ni un bénéficiaire dans une charge utile.
 - **Audit** : `finances.budget_followed`, `finances.budget_updated`, `finances.password_updated`, `finances.consent_updated`, `finances.settings_changed`, `finances.advance_marked`, `finances.property_removed` (type de bien seulement).
-- **Biens immobiliers** : `finance.property_changed` (partie : bien, bail ou charge ; action ; type de bien — jamais une adresse, un nom ni un montant).
+- **Biens immobiliers** : `finance.property_changed` (partie : bien, bail, charge ou prêt ; action ; type de bien — jamais une adresse, un nom ni un montant).
 - **Écoutés** : aucun. Les règles « Consentements bancaires », « Revue mensuelle des finances » et « Rappels fiscaux » sont dans `src/automations/finance-reminders.ts` ; elles passent par `consents.ts`, `reviewCounts` (`overview.ts`) et `fiscal.ts`.
 
 ## Parcours d'une transaction
@@ -71,3 +73,4 @@ Montants en **centimes** (entiers), comme Actual : une dépense est négative, u
 - La date d'un consentement bancaire est notée par Alex (Actual ne la donne pas).
 - La bibliothèque d'Actual et le serveur doivent avoir la même version (26.12.0).
 - Biens immobiliers : les montants d'une année viennent de ce qu'Alex a noté (baux, charges), pas des transactions ; ni prêt, ni impôt, ni règle de droit (indexation, enregistrement) pour l'instant (ADR 0068).
+- Prêt d'un bien : mensualité constante à taux fixe, estimée ; un prêt aussi présent dans Actual est compté deux fois dans le patrimoine net (ADR 0069).

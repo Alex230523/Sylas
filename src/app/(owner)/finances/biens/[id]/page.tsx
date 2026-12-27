@@ -6,11 +6,13 @@ import {
   ChargeForm,
   DocumentLink,
   LeaseForm,
+  LoanForm,
   PropertyForm,
   RemoveButton,
   UnlinkButton,
   type LeaseChoices,
 } from "@/components/finances/property-forms";
+import { PurchaseSimulator } from "@/components/finances/purchase-simulator";
 import { LinkManager } from "@/components/items/link-manager";
 import { CATEGORIES } from "@/domains/documents/format";
 import { formatCents } from "@/domains/finances/format";
@@ -19,6 +21,7 @@ import {
   getProperty,
   listCharges,
   listLeases,
+  listLoans,
   propertyDocumentCandidates,
   propertyDocuments,
 } from "@/domains/finances/properties";
@@ -42,6 +45,7 @@ import {
   shareOf,
   yearFigures,
 } from "@/domains/finances/property-format";
+import { cashFigures, loanSummary } from "@/domains/finances/property-loan";
 import { listLinks } from "@/lib/items/links";
 import { RELATIONS, RELATION_IDS } from "@/lib/items/relations";
 import { localDate } from "@/lib/time";
@@ -64,15 +68,17 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
   const property = await getProperty(pool, id);
   if (!property) notFound();
   const today = localDate();
-  const [leases, charges, documents, candidates, contacts, links] = await Promise.all([
+  const [leases, charges, loans, documents, candidates, contacts, links] = await Promise.all([
     listLeases(pool, id),
     listCharges(pool, id),
+    listLoans(pool, id),
     propertyDocuments(pool, id),
     propertyDocumentCandidates(pool),
     counterpartChoices(pool),
     listLinks(pool, id),
   ]);
   const figures = yearFigures(property, leases, charges, today);
+  const cash = cashFigures(property, figures, loans, today);
   const remarks = propertyRemarks(property, leases, today);
   const owner = property.role === "owner";
   const other = owner ? "Locataire" : "Bailleur";
@@ -89,6 +95,98 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
   const part = property.sharePct < 100;
   // Les documents et les contacts des baux ont déjà leur panneau : « Liens » montre le reste.
   const otherLinks = links.filter((l) => !(l.relation === "attached_to" && l.item.kind === "document"));
+
+  // Pour un projet, on essaie d'abord des chiffres : le simulateur et le prêt passent avant la fiche.
+  const project = property.stage === "projet";
+  const loanPanel = (
+    <Panel id="pret" title="Prêt" aside={loans.length ? <b>{formatCents(cash.outstandingCents)}</b> : undefined} span={12}>
+      {loans.length === 0 ? (
+        <Empty>Aucun prêt noté. Essaie des chiffres dans le simulateur, ou note le prêt signé.</Empty>
+      ) : (
+        <ul className="list" style={{ gap: 8 }}>
+          {loans.map((loan) => {
+            const sum = loanSummary(loan, today);
+            return (
+              <li key={loan.id} className="stack" style={{ gap: 4 }}>
+                <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+                  <span>
+                    {loan.label}
+                    <span className="tiny soft">
+                      {" "}
+                      · {formatCents(loan.principalCents)} à {loan.ratePct.toLocaleString("fr-BE")} % sur{" "}
+                      {(loan.months / 12).toLocaleString("fr-BE", { maximumFractionDigits: 1 })} ans ·{" "}
+                      {loan.firstPaymentOn
+                        ? `${sum.paymentsMade} mensualité${sum.paymentsMade > 1 ? "s" : ""} sur ${loan.months}, reste dû ${formatCents(sum.outstandingCents)}`
+                        : "pas commencé"}
+                      {" · "}
+                      {formatCents(sum.interestCents)} d&apos;intérêts en tout
+                    </span>
+                  </span>
+                  <span className="mono tiny">{formatCents(sum.paymentCents)} / mois</span>
+                </div>
+                <details>
+                  <summary className="tiny" style={{ cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>
+                    Modifier ou retirer<span className="sr"> le prêt {loan.label}</span>
+                  </summary>
+                  <div className="stack" style={{ marginTop: 8 }}>
+                    <LoanForm propertyId={id} loan={loan} />
+                    <div>
+                      <RemoveButton
+                        path={`/api/finances/prets-biens/${loan.id}`}
+                        label="Retirer ce prêt"
+                        confirm={`Retirer le prêt « ${loan.label} » ?`}
+                      />
+                    </div>
+                  </div>
+                </details>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {cash.ownFundsCents !== null && loans.length > 0 && (
+        <p className="tiny soft" style={{ marginTop: 8 }}>
+          Apport : {formatCents(cash.ownFundsCents)} (prix et frais, moins {formatCents(cash.borrowedCents)} empruntés).
+        </p>
+      )}
+      <details style={{ marginTop: 8 }}>
+        <summary style={{ cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>Ajouter un prêt</summary>
+        <div style={{ marginTop: 8 }}>
+          <LoanForm propertyId={id} />
+        </div>
+      </details>
+      <p className="tiny muted">
+        Mensualité constante à taux fixe, calculée ici : l&apos;offre de la banque fait foi (assurances, frais, taux variable).
+      </p>
+    </Panel>
+  );
+  const simulatorPanel = (
+    <Panel id="simulateur" title="Simulateur d'achat" span={12}>
+      <PurchaseSimulator
+        // Le simulateur repart de la fiche quand son prix ou ses frais changent ; sinon il garde les essais en cours.
+        key={`${property.priceCents}-${property.feesCents}`}
+        propertyId={id}
+        loanId={loans.length === 1 ? loans[0]!.id : null}
+        canSave={loans.length <= 1}
+        project={project}
+        start={{
+          price: property.priceCents === null ? null : property.priceCents / 100,
+          fees: property.feesCents === null ? null : property.feesCents / 100,
+          ownFunds: cash.ownFundsCents === null ? null : Math.max(0, cash.ownFundsCents) / 100,
+          ratePct: loans[0]?.ratePct ?? null,
+          years: loans[0] ? loans[0].months / 12 : null,
+          rent: figures.rentCents > 0 ? figures.rentCents / 1200 : null,
+          chargesYear: figures.chargesCents / 100,
+        }}
+      />
+    </Panel>
+  );
+  const financing = owner ? (
+    <>
+      {project ? simulatorPanel : loanPanel}
+      {project ? loanPanel : simulatorPanel}
+    </>
+  ) : null;
 
   return (
     <div className="stack">
@@ -154,6 +252,23 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
                     : `net ; ${formatYield(figures.grossYieldPct)} brut, sur ${formatCents(figures.investedCents)}`}
               </dd>
             </div>
+            {loans.length > 0 && (
+              <>
+                <div>
+                  <dt>Mensualité</dt>
+                  <dd className="mono fin-value">{formatCents(cash.paymentCents)}</dd>
+                  <dd className="fin-note">par mois ; reste dû {formatCents(cash.outstandingCents)}</dd>
+                </div>
+                <div>
+                  <dt>{cash.monthlyLeftCents >= 0 ? "Reste par mois" : "À remettre par mois"}</dt>
+                  <dd className="mono fin-value">{formatCents(Math.abs(cash.monthlyLeftCents))}</dd>
+                  <dd className="fin-note">
+                    net de l&apos;année moins les mensualités
+                    {cash.cashYieldPct !== null ? ` ; ${formatYield(cash.cashYieldPct)} sur ton apport` : ""}
+                  </dd>
+                </div>
+              </>
+            )}
           </>
         ) : (
           <>
@@ -181,6 +296,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
       </p>
 
       <div className="g">
+        {project && financing}
         <Panel id="fiche" title="Fiche" span={12}>
           <PropertyForm
             property={{ ...property }}
@@ -282,7 +398,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
             </ul>
           )}
           {/* Replié dès qu'un bail existe : la page reste courte. */}
-          <details open={leases.length === 0} style={{ marginTop: 8 }}>
+          <details open={leases.length === 0 && !project} style={{ marginTop: 8 }}>
             <summary style={{ cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>Ajouter un bail</summary>
             <div style={{ marginTop: 8 }}>
               <LeaseForm propertyId={id} other={other} choices={leaseChoices} />
@@ -337,13 +453,15 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
               })}
             </ul>
           )}
-          <details open={charges.length === 0} style={{ marginTop: 8 }}>
+          <details open={charges.length === 0 && !project} style={{ marginTop: 8 }}>
             <summary style={{ cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>Ajouter une charge</summary>
             <div style={{ marginTop: 8 }}>
               <ChargeForm propertyId={id} categories={chargeCategories} periods={options(PERIODS)} owner={owner} />
             </div>
           </details>
         </Panel>
+
+        {!project && financing}
 
         <Panel id="documents" title="Contrats et documents" aside={<b>{documents.length}</b>} span={6}>
           {documents.length === 0 ? (

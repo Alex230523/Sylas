@@ -41,6 +41,7 @@ export default async function PropertiesPage() {
   const book = await propertyBook(getPool(), today);
   const totals = portfolio(book);
   const hasActive = totals.owned + totals.rented > 0;
+  const projects = book.filter((e) => e.property.stage === "projet" && e.property.role === "owner");
 
   return (
     <div className="stack">
@@ -154,12 +155,58 @@ export default async function PropertiesPage() {
               })}
             </ul>
           )}
+          {book.some((e) => e.cash.paymentCents > 0) && (
+            <p className="tiny muted" style={{ marginTop: 8 }}>
+              Les montants « net par an » sont avant prêt ; la mensualité et ce qui reste par mois sont sur la fiche de chaque bien.
+            </p>
+          )}
           {totals.projects > 0 && (
             <p className="tiny muted" style={{ marginTop: 8 }}>
               Un bien « à l&apos;étude » n&apos;entre dans aucun total : ses chiffres sont une simulation.
             </p>
           )}
         </Panel>
+        {projects.length > 0 && (
+          <Panel id="projets" title="Projets à l'étude" aside={<b>{projects.length}</b>} span={12}>
+            <div style={{ overflowX: "auto" }}>
+              <table className="table">
+                <caption className="sr">Comparaison des biens à l&apos;étude dont tu serais propriétaire</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Projet</th>
+                    <th scope="col">Prix et frais</th>
+                    <th scope="col">Apport</th>
+                    <th scope="col">Mensualité</th>
+                    <th scope="col">Loyer par mois</th>
+                    <th scope="col">Reste par mois</th>
+                    <th scope="col">Rendement net</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {projects.map(({ property, figures, cash }) => (
+                    <tr key={property.id}>
+                      <th scope="row">
+                        <Link href={`/finances/biens/${property.id}#simulateur`}>{property.name}</Link>
+                      </th>
+                      <td className="mono">{figures.investedCents === null ? "—" : formatCents(figures.investedCents)}</td>
+                      <td className="mono">
+                        {cash.ownFundsCents === null || cash.borrowedCents === 0 ? "—" : formatCents(cash.ownFundsCents)}
+                      </td>
+                      <td className="mono">{cash.paymentCents > 0 ? formatCents(cash.paymentCents) : "—"}</td>
+                      <td className="mono">{figures.rentCents > 0 ? formatCents(Math.round(figures.rentCents / 12)) : "—"}</td>
+                      <td className="mono">{figures.rentCents > 0 || cash.paymentCents > 0 ? formatCents(cash.monthlyLeftCents) : "—"}</td>
+                      <td className="mono">{formatYield(figures.netYieldPct)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="tiny muted" style={{ marginTop: 8 }}>
+              Des simulations : le loyer est celui que tu attends, le prêt celui que tu as gardé depuis le simulateur. Un tiret : chiffre
+              pas encore noté.
+            </p>
+          </Panel>
+        )}
         <Panel id="ajouter" title="Ajouter un bien" span={12}>
           <PropertyForm
             choices={{

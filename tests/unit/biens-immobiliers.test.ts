@@ -14,6 +14,17 @@ import {
   type PropertyFacts,
 } from "@/domains/finances/property-format";
 import { getAction } from "@/actions/registry";
+import {
+  cashFigures,
+  equityCents,
+  loanSummary,
+  monthlyPaymentCents,
+  monthlyRate,
+  outstandingCents,
+  paymentsMade,
+  simulate,
+  type LoanTerms,
+} from "@/domains/finances/property-loan";
 import { propertyInputSchema, propertyPatchSchema } from "@/domains/finances/properties";
 
 /** Biens immobiliers (ADR 0068) : les calculs purs. Montants et adresses fictifs. */
@@ -225,5 +236,106 @@ describe("actions", () => {
     expect(policy("finances.lease.update")).toBe("validation");
     expect(policy("finances.property_charge.remove")).toBe("validation");
     expect(policy("finances.property.remove")).toBe("forbidden");
+  });
+});
+
+describe("prêt (ADR 0069)", () => {
+  const loan: LoanTerms = { principalCents: 250_000_00, ratePct: 3.5, months: 300, firstPaymentOn: "2027-01-05" };
+
+  it("ramène le taux annuel au mois par la racine douzième, comme les grilles des banques", () => {
+    expect((monthlyRate(4.87) * 100).toFixed(6)).toBe("0.397047");
+    expect(monthlyRate(0)).toBe(0);
+  });
+
+  it("calcule une mensualité constante ; sans intérêt, le capital divisé par la durée", () => {
+    expect(monthlyPaymentCents(250_000_00, 3.5, 300)).toBe(1_244_21);
+    expect(monthlyPaymentCents(120_000_00, 0, 240)).toBe(500_00);
+    expect(monthlyPaymentCents(0, 3, 240)).toBe(0);
+  });
+
+  it("compte les mensualités échues à la date, jamais plus que la durée", () => {
+    expect(paymentsMade(loan, "2027-01-04")).toBe(0);
+    expect(paymentsMade(loan, "2027-01-05")).toBe(1);
+    expect(paymentsMade(loan, "2027-03-04")).toBe(2);
+    expect(paymentsMade(loan, "2027-03-15")).toBe(3);
+    expect(paymentsMade(loan, "2060-01-01")).toBe(300);
+    expect(paymentsMade({ ...loan, firstPaymentOn: null }, today)).toBe(0);
+  });
+
+  it("donne le capital restant dû : tout au départ, rien à la fin", () => {
+    expect(outstandingCents({ ...loan, firstPaymentOn: null }, today)).toBe(250_000_00);
+    expect(outstandingCents(loan, "2037-01-04")).toBe(174_701_95);
+    expect(outstandingCents(loan, "2052-01-05")).toBe(0);
+    expect(outstandingCents({ principalCents: 120_000_00, ratePct: 0, months: 240, firstPaymentOn: "2027-01-01" }, "2027-12-31")).toBe(
+      114_000_00,
+    );
+  });
+
+  it("résume un prêt : intérêts sur toute la durée, mois de la dernière mensualité", () => {
+    expect(loanSummary(loan, today)).toEqual({
+      paymentCents: 1_244_21,
+      interestCents: 123_262_17,
+      outstandingCents: outstandingCents(loan, today),
+      paymentsMade: 3,
+      paymentsLeft: 297,
+      lastMonth: "2051-12",
+    });
+    expect(loanSummary({ ...loan, firstPaymentOn: null }, today).lastMonth).toBeNull();
+  });
+
+  it("compte le prêt dans l'année d'un bien : mensualité, reste par mois, apport, rendement sur l'apport", () => {
+    const figures = yearFigures(owned, [lease()], [charge()], today);
+    const cash = cashFigures(owned, figures, [{ principalCents: 180_000_00, ratePct: 3.5, months: 300, firstPaymentOn: null }], today);
+    const payment = monthlyPaymentCents(180_000_00, 3.5, 300);
+    expect(cash).toEqual({
+      paymentCents: payment,
+      monthlyLeftCents: Math.round((10_200_00 - payment * 12) / 12),
+      ownFundsCents: 45_000_00,
+      cashYieldPct: Math.round(((10_200_00 - payment * 12) / 45_000_00) * 1000) / 10,
+      outstandingCents: 180_000_00,
+      borrowedCents: 180_000_00,
+    });
+    // Un prêt fini ne pèse plus ; sans prix, pas d'apport ; un logement utilisé n'a pas de rendement.
+    expect(cashFigures(owned, figures, [{ ...loan, firstPaymentOn: "1990-01-01" }], today).paymentCents).toBe(0);
+    expect(cashFigures(owned, { ...figures, investedCents: null }, [], today).ownFundsCents).toBeNull();
+    const lived = { ...owned, usedByMe: true };
+    expect(cashFigures(lived, yearFigures(lived, [], [charge()], today), [loan], today).cashYieldPct).toBeNull();
+  });
+
+  it("simule un achat sans rien lire : emprunt, mensualité, reste, rendements", () => {
+    const result = simulate({
+      priceCents: 200_000_00,
+      feesCents: 25_000_00,
+      ownFundsCents: 45_000_00,
+      ratePct: 3.5,
+      months: 300,
+      rentCents: 900_00,
+      chargesYearCents: 600_00,
+    });
+    const payment = monthlyPaymentCents(180_000_00, 3.5, 300);
+    expect(result).toMatchObject({ borrowedCents: 180_000_00, paymentCents: payment, grossYieldPct: 4.8, netYieldPct: 4.5 });
+    expect(result.monthlyLeftCents).toBe(Math.round((10_200_00 - payment * 12) / 12));
+    // Un apport qui couvre tout : rien à emprunter, pas de mensualité.
+    expect(
+      simulate({
+        priceCents: 100_000_00,
+        feesCents: 0,
+        ownFundsCents: 150_000_00,
+        ratePct: 3,
+        months: 240,
+        rentCents: 0,
+        chargesYearCents: 0,
+      }),
+    ).toMatchObject({
+      borrowedCents: 0,
+      paymentCents: 0,
+      interestCents: 0,
+    });
+  });
+
+  it("donne la valeur nette d'un bien : valeur (sinon prix) moins capital restant dû, à la part d'Alex", () => {
+    const due = outstandingCents(loan, today);
+    expect(equityCents({ valueCents: 300_000_00, priceCents: 250_000_00, sharePct: 100 }, [loan], today)).toBe(300_000_00 - due);
+    expect(equityCents({ valueCents: null, priceCents: 250_000_00, sharePct: 50 }, [loan], today)).toBe(Math.round((250_000_00 - due) / 2));
   });
 });

@@ -21,6 +21,7 @@ import {
   personalBudgetIds,
   type BudgetSummary,
 } from "@/domains/finances/overview";
+import { realEstateWorth } from "@/domains/finances/properties";
 import { getFinanceSettings } from "@/domains/finances/settings";
 import { loadFinanceForecast } from "@/server/finance-page";
 import { getPool } from "@/server/runtime";
@@ -76,8 +77,9 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
   const forecast = forecastView.forecast;
   const budgetSources = perimeter?.sources.filter((x) => x.kind === "budget" && x.syncedAt) ?? [];
   const syncedAt = budgetSources.length ? new Date(Math.min(...budgetSources.map((x) => x.syncedAt!.getTime()))) : null;
-  const [series, history, categoryLists, budgetLines] = await Promise.all([
+  const [series, estate, history, categoryLists, budgetLines] = await Promise.all([
     netWorthSeries(pool, personal, today, 12),
+    realEstateWorth(pool, today),
     budgetHistory(pool, personal, today, 12),
     Promise.all(budgets.map(async (b) => [b.connectorId, await listCategories(pool, b.connectorId)] as const)),
     Promise.all(budgets.map(async (b) => ({ budget: b, lines: overspent(await monthBudget(pool, b.connectorId, month)) }))),
@@ -235,10 +237,33 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
         <div className="g">
           <Panel id="patrimoine" title="Patrimoine net" span={8} aside={<span className="tiny">{personalNames.join(", ")}</span>}>
             {worth === null ? (
-              <Empty>Pas encore de comptes lus.</Empty>
+              estate.properties > 0 ? (
+                <p className="soft">
+                  Pas encore de comptes lus. Immobilier : <b className="mono">{formatCents(estate.equityCents)}</b> (
+                  <Link href="/finances/biens">biens</Link>, valeur moins capital restant dû).
+                </p>
+              ) : (
+                <Empty>Pas encore de comptes lus.</Empty>
+              )
             ) : (
               <div className="stack">
-                <p className="big">
+                {/* ADR 0069 : avec un bien possédé, le patrimoine net compte l'immobilier ; la courbe reste celle des comptes. */}
+                {estate.properties > 0 && (
+                  <p className="big" id="patrimoine-total">
+                    {formatCents(worth + estate.equityCents)}
+                    <small>
+                      {" "}
+                      dont immobilier {formatCents(estate.equityCents)} (
+                      <Link href="/finances/biens">
+                        {estate.properties} bien
+                        {estate.properties > 1 ? "s" : ""}
+                      </Link>{" "}
+                      : valeur {formatCents(estate.valueCents)}, moins {formatCents(estate.outstandingCents)} de prêt)
+                    </small>
+                  </p>
+                )}
+                <p className={estate.properties > 0 ? "soft" : "big"}>
+                  {estate.properties > 0 && "Comptes : "}
                   {formatCents(worth)}
                   {yearAgo !== null && series.length > 1 && (
                     <small>
@@ -251,6 +276,8 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
                 <p className="tiny soft">
                   Tous les comptes du budget, épargne et placements « hors budget » compris. Calculé depuis les transactions : une
                   correction dans Actual corrige aussi le passé.
+                  {estate.properties > 0 &&
+                    " Si le prêt d'un bien est aussi un compte d'Actual, il est compté deux fois : garde-le d'un seul côté."}
                 </p>
               </div>
             )}
