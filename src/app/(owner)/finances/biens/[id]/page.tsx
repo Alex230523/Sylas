@@ -17,6 +17,7 @@ import {
   type LeaseChoices,
 } from "@/components/finances/property-forms";
 import { PurchaseSimulator } from "@/components/finances/purchase-simulator";
+import { IndexationCalculator } from "@/components/finances/indexation-calculator";
 import { LinkManager } from "@/components/items/link-manager";
 import { CATEGORIES } from "@/domains/documents/format";
 import { formatCents, formatSignedCents } from "@/domains/finances/format";
@@ -61,6 +62,18 @@ import {
 } from "@/domains/finances/property-ledger-format";
 import { listMovements, listRules, transactionCandidates } from "@/domains/finances/property-ledger";
 import { cashFigures, loanSummary } from "@/domains/finances/property-loan";
+import {
+  indexationConditions,
+  indexationFormula,
+  indexationMonths,
+  isHousingLease,
+  isRuledRegion,
+  monthLabel,
+  PEB_CLASSES,
+  regionRemarks,
+  RULES_CHECKED_ON,
+  SOURCES,
+} from "@/domains/finances/property-region";
 import { listLinks } from "@/lib/items/links";
 import { RELATIONS, RELATION_IDS } from "@/lib/items/relations";
 import { localDate } from "@/lib/time";
@@ -101,7 +114,10 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
   ]);
   const figures = yearFigures(property, leases, charges, today);
   const cash = cashFigures(property, figures, loans, today);
-  const remarks = propertyRemarks(property, leases, today);
+  const remarks = [...propertyRemarks(property, leases, today), ...regionRemarks(property, leases, today)];
+  // Repères par région (ADR 0072) : Bruxelles et Wallonie seulement.
+  const ruled = isRuledRegion(property.region, property.country) ? property.region : null;
+  const sources = ruled ? SOURCES[ruled] : null;
   const issueYear = issueTotals(issues, year);
   const real = ledgerTotals(movements, `${year}-01-01`, today);
   const lastYear = ledgerTotals(movements, ledgerFrom, `${Number(year) - 1}-12-31`);
@@ -232,6 +248,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
         <p className="cluster" style={{ marginTop: 6 }}>
           <Tag>{PROPERTY_STAGES[property.stage]}</Tag>
           {property.usedByMe && <Tag>J&apos;utilise ce logement</Tag>}
+          {property.pebClass && <Tag>PEB {property.pebClass}</Tag>}
         </p>
       </div>
 
@@ -341,6 +358,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
               roles: options(PROPERTY_ROLES),
               stages: options(PROPERTY_STAGES),
               regions: options(REGIONS),
+              pebClasses: PEB_CLASSES.map((c) => ({ id: c, label: c })),
             }}
           />
           {property.usedByMe && (
@@ -401,6 +419,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
                           : null,
                         lease.paymentDay ? `payé le ${lease.paymentDay} du mois` : null,
                         lease.noticeMonths !== null ? `préavis de ${lease.noticeMonths} mois` : null,
+                        lease.signedOn ? `signé le ${formatDay(lease.signedOn)}` : null,
                         lease.registeredOn ? `enregistré le ${formatDay(lease.registeredOn)}` : "enregistrement non noté",
                         lease.inventoryOn ? `état des lieux le ${formatDay(lease.inventoryOn)}` : "état des lieux non noté",
                       ]
@@ -408,6 +427,74 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
                         .join(" · ")}
                     </p>
                     {lease.notes && <p className="tiny">{lease.notes}</p>}
+                    {ruled &&
+                      sources &&
+                      state === "running" &&
+                      isHousingLease(lease.kind) &&
+                      (() => {
+                        const months = indexationMonths(lease, today);
+                        const formula = indexationFormula(ruled, lease.startsOn, property.pebClass);
+                        const checks = indexationConditions(ruled, lease, property, today);
+                        const blocked =
+                          formula === "bruxelles_correction"
+                            ? "Bail entré en vigueur avant le 14 octobre 2022 et PEB E, F ou G : ce résultat doit encore être multiplié par un facteur de correction. Le montant ci-dessus est un plafond, pas le loyer légal."
+                            : formula === "wallonie_adaptee"
+                              ? "Bail commencé avant le 1er novembre 2022 et PEB autre que A, B ou C : le loyer et l'indice de départ sont adaptés. Le montant ci-dessus est un plafond, pas le loyer légal."
+                              : formula === "peb_inconnu"
+                                ? "Bail ancien et PEB non noté sur la fiche : SYLAS ne sait pas si une formule adaptée s'applique. Note le PEB, ou vérifie avec la page officielle."
+                                : months.upcoming
+                                  ? `Le premier anniversaire du bail est le ${formatDay(months.anniversary)} : l'indexation ne peut pas être demandée avant.`
+                                  : null;
+                        return (
+                          <details>
+                            <summary className="tiny" style={{ cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>
+                              Indexation du loyer<span className="sr"> ({who})</span>
+                            </summary>
+                            <div className="stack" style={{ marginTop: 8, gap: 8 }}>
+                              <ul className="tiny" style={{ paddingLeft: 18 }}>
+                                {checks.map((c) => (
+                                  <li key={c.text}>
+                                    {c.ok === true ? "Oui — " : c.ok === false ? "À faire — " : "À vérifier — "}
+                                    {c.text}
+                                  </li>
+                                ))}
+                              </ul>
+                              <p className="tiny soft">
+                                Anniversaire : {formatDay(months.anniversary)}. Indice de départ :{" "}
+                                {months.baseMonth ? monthLabel(months.baseMonth) : "note la date de signature pour connaître le mois"}.
+                                Nouvel indice : {monthLabel(months.newMonth)}.
+                                {lease.lastIndexedOn ? ` Dernière indexation notée : ${formatDay(lease.lastIndexedOn)}.` : ""}
+                              </p>
+                              <IndexationCalculator
+                                leaseId={lease.id}
+                                baseRentCents={lease.baseRentCents ?? lease.rentCents}
+                                currentRentCents={lease.rentCents}
+                                baseIndex={lease.baseIndex}
+                                baseMonthLabel={months.baseMonth ? monthLabel(months.baseMonth) : null}
+                                newMonthLabel={monthLabel(months.newMonth)}
+                                anniversary={months.anniversary}
+                                canApply={formula === "standard" && !months.upcoming}
+                                blocked={blocked}
+                              />
+                              <p className="tiny muted">
+                                Repères relus le {formatDay(RULES_CHECKED_ON)}, pas un avis juridique :{" "}
+                                <a href={formula === "standard" ? sources.indexation : sources.correction} rel="noreferrer" target="_blank">
+                                  règles d&apos;indexation ({REGIONS[ruled]})
+                                </a>
+                                ,{" "}
+                                <a href={SOURCES.statbel} rel="noreferrer" target="_blank">
+                                  indice santé (Statbel)
+                                </a>
+                                ,{" "}
+                                <a href={SOURCES.calculator} rel="noreferrer" target="_blank">
+                                  calculateur de Statbel
+                                </a>
+                                .
+                              </p>
+                            </div>
+                          </details>
+                        );
+                      })()}
                     <details>
                       <summary className="tiny" style={{ cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>
                         Modifier ou retirer ce bail<span className="sr"> ({who})</span>
@@ -432,6 +519,21 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
                 );
               })}
             </ul>
+          )}
+          {sources && leases.length > 0 && (
+            <p className="tiny muted" style={{ marginTop: 8 }}>
+              Un bail d&apos;habitation s&apos;enregistre dans les deux mois de sa signature, gratuitement, à la charge du bailleur (
+              <a href={sources.registration} rel="noreferrer" target="_blank">
+                source
+              </a>
+              ,{" "}
+              <a href={SOURCES.myRent} rel="noreferrer" target="_blank">
+                MyRent
+              </a>
+              ).
+              {ruled === "bruxelles" ? " À Bruxelles, il s'enregistre auprès du SPF Finances et auprès de la Région." : ""} Repère relu le{" "}
+              {formatDay(RULES_CHECKED_ON)}.
+            </p>
           )}
           {/* Replié dès qu'un bail existe : la page reste courte. */}
           <details open={leases.length === 0 && !project} style={{ marginTop: 8 }}>

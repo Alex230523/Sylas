@@ -7695,6 +7695,7 @@ tr[aria-current="true"] td {
   color: var(--sky-ink);
 }
 .fact-kind[data-kind="Potager"],
+.fact-kind[data-kind="Biens"],
 .fact-kind[data-kind="Terrains"] {
   background: var(--ok-soft);
   color: var(--ok-ink);

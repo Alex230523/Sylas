@@ -82,6 +82,7 @@ import { listAllowanceCaps, listAllowances } from "@/domains/business/business";
 import { ALLOWANCE_LABELS, allowanceProgress } from "@/domains/business/format";
 import { todayFinance, type TodayFinance } from "@/domains/finances/today";
 import { monthOf } from "@/domains/finances/format";
+import { propertyFacts } from "@/domains/finances/property-facts";
 import { describeFrequency, describeStreak } from "@/domains/journal/format";
 import { isWritten } from "@/domains/journal/entries";
 import { linkedHabits } from "@/domains/calendar/event-links";
@@ -291,7 +292,15 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     ]),
   );
   // Lot 20 : trajets habituels et gare de départ ; plan unique 24 : séance de concentration ouverte.
-  const wave7 = early(Promise.all([travelOn ? listTrainRoutes(pool) : [], travelOn ? getHomeStation(pool) : null, openFocusSession(pool)]));
+  // Biens immobiliers (ADR 0073) : une seule lecture tant qu'aucun bien n'est « en cours ».
+  const wave7 = early(
+    Promise.all([
+      travelOn ? listTrainRoutes(pool) : [],
+      travelOn ? getHomeStation(pool) : null,
+      openFocusSession(pool),
+      financesOn ? propertyFacts(pool, today) : [],
+    ]),
+  );
   // Agenda : habitudes reliées aux rendez-vous du jour, paires gardées, propositions ignorées, ce qui peut bouger.
   const weekSlotKey = (o: (typeof weekEvents)[number]) => slotKey({ kind: "event", id: o.eventId, start: o.start, end: o.end });
   const weekIds = agendaOn ? [...new Set(weekEvents.map((o) => o.eventId))] : [];
@@ -335,7 +344,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const [proposalCount, renewDocs, dismissed, overspentBudgets, allowanceCaps, allowanceEntries] = await wave5;
   const [trips, timeline, idea, quote, plants, listings, openLoans, objects] = await wave6;
   // Lot 20 : prochains trains des trajets habituels, lus chez iRail pendant que la page s'affiche (Suspense).
-  const [trainRoutes, homeStation, focusSession] = await wave7;
+  const [trainRoutes, homeStation, focusSession, estateFacts] = await wave7;
   const focusOngoing = focusSession !== null;
   const [linkedHabit, acceptedPairs, dismissedSuggestions, weekFlexible, weekSyncTrouble, weekPlanned] = await wave8;
   const trainSource = trainRoutes.length || homeStation ? getTrainSource() : null;
@@ -749,6 +758,9 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       href: "/inventaire#garanties",
       action: "Voir",
     });
+  // Biens immobiliers (ADR 0073) : loyer qui ne se voit pas, bail à son terme, enregistrement, indexation, problèmes, PEB.
+  for (const f of estateFacts)
+    facts.push({ kind: "Biens", text: f.text, href: f.href, action: "Voir", ...(f.tone ? { tone: f.tone } : {}) });
   if (shopping > 0) facts.push({ kind: "Courses", text: `${plural(shopping, "article")} sur la liste`, href: "/courses", action: "Liste" });
   if (nextTrip) {
     facts.push({

@@ -17,6 +17,7 @@ import {
   REGIONS,
   shareOf,
 } from "@/domains/finances/property-format";
+import { PEB_CLASSES, regionRemarks } from "@/domains/finances/property-region";
 import { localDate } from "@/lib/time";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -117,7 +118,7 @@ export default async function PropertiesPage() {
               {book.map((entry) => {
                 const { property, figures } = entry;
                 const address = addressLine(property);
-                const remarks = propertyRemarks(property, entry.leases, today);
+                const remarks = [...propertyRemarks(property, entry.leases, today), ...regionRemarks(property, entry.leases, today)];
                 return (
                   <li key={property.id} className="row" style={{ flexWrap: "wrap", alignItems: "flex-start", gap: 8 }}>
                     <span style={{ flex: "1 1 280px" }}>
@@ -242,6 +243,7 @@ export default async function PropertiesPage() {
               roles: options(PROPERTY_ROLES),
               stages: options(PROPERTY_STAGES),
               regions: options(REGIONS),
+              pebClasses: PEB_CLASSES.map((c) => ({ id: c, label: c })),
             }}
           />
           <p className="tiny muted" style={{ marginTop: 8 }}>
