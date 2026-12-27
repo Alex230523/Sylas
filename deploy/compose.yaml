@@ -374,7 +374,7 @@ services:
   # Versions de la docker-compose.yml d'Immich v3.4.0 : serveur et IA vont ensemble
   # (tests/unit/deploy-images.test.ts).
   immich-server:
-    image: ghcr.io/immich-app/immich-server:v3.4.2
+    image: ghcr.io/immich-app/immich-server:v4.0.1
     profiles: [photos]
     restart: unless-stopped
     environment:
