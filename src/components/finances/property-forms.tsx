@@ -489,3 +489,59 @@ export function UnlinkButton({ linkId, label }: { linkId: string; label: string 
     </>
   );
 }
+
+export type LoanValues = {
+  id: string;
+  label: string;
+  principalCents: number;
+  ratePct: number;
+  months: number;
+  firstPaymentOn: string | null;
+};
+
+/** Le prêt d'un bien : à ajouter, ou à modifier. La durée se note en années. */
+export function LoanForm({ propertyId, loan }: { propertyId: string; loan?: LoanValues }) {
+  const { busy, error, notice, run } = useAction();
+  const editing = Boolean(loan);
+  return (
+    <form
+      className="form-grid"
+      aria-label={editing ? `Modifier le prêt ${loan!.label}` : "Ajouter un prêt"}
+      onSubmit={submitHandler(async (data, form) => {
+        const body = {
+          label: text(data.get("label")) || "Prêt",
+          principal: amount(data.get("principal")) ?? 0,
+          ratePct: amount(data.get("ratePct")) ?? 0,
+          months: Math.round((amount(data.get("years")) ?? 0) * 12),
+          firstPaymentOn: optional(data.get("firstPaymentOn")),
+        };
+        if (editing) {
+          await run(() => api(`/api/finances/prets-biens/${loan!.id}`, { method: "PATCH", body }), "Prêt enregistré.");
+        } else if (await run(() => api(`/api/finances/biens/${propertyId}/prets`, { body }), "Prêt ajouté.")) {
+          form.reset();
+        }
+      })}
+    >
+      <label className="field">
+        <span>Prêt (banque, nom)</span>
+        <input className="input" name="label" maxLength={120} defaultValue={loan?.label ?? ""} placeholder="Prêt" />
+      </label>
+      <Money label="Capital emprunté (€)" name="principal" value={loan?.principalCents} required />
+      <label className="field">
+        <span>Taux annuel (%)</span>
+        <input className="input" name="ratePct" inputMode="decimal" required defaultValue={loan?.ratePct ?? ""} />
+      </label>
+      <label className="field">
+        <span>Durée (années)</span>
+        <input className="input" name="years" inputMode="decimal" required defaultValue={loan ? loan.months / 12 : ""} />
+      </label>
+      <Day label="Première mensualité (vide : pas commencé)" name="firstPaymentOn" value={loan?.firstPaymentOn} />
+      <div style={{ gridColumn: "1 / -1" }}>
+        <Feedback error={error} notice={notice} />
+        <button type="submit" className="btn small" disabled={busy}>
+          {editing ? "Enregistrer le prêt" : "Ajouter le prêt"}
+        </button>
+      </div>
+    </form>
+  );
+}

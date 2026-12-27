@@ -18,16 +18,21 @@ import {
   chargePatchSchema,
   createCharge,
   createLease,
+  createLoan,
   createProperty,
   leaseInputSchema,
   leasePatchSchema,
+  loanInputSchema,
+  loanPatchSchema,
   propertyInputSchema,
   propertyPatchSchema,
   removeCharge,
   removeLease,
+  removeLoan,
   removeProperty,
   updateCharge,
   updateLease,
+  updateLoan,
   updateProperty,
 } from "../domains/finances/properties";
 import { defineAction } from "./action";
@@ -276,4 +281,35 @@ export const removePropertyChargeAction = defineAction({
   agents: "validation",
   input: z.object({ id: z.uuid() }),
   run: ({ db, actor }, input) => removeCharge(db, input.id, actor),
+});
+
+/** Prêt d'un bien (ADR 0069) : même règle que le bail et la charge, sur validation pour une IA. */
+export const createPropertyLoanAction = defineAction({
+  name: "finances.property_loan.create",
+  module: "finances",
+  summary: "Ajouter un prêt à un bien (capital, taux, durée)",
+  effect: "create",
+  agents: "validation",
+  input: loanInputSchema.extend({ propertyId: z.uuid() }),
+  run: async ({ db, actor }, { propertyId, ...input }) => ({ id: await createLoan(db, propertyId, input, actor) }),
+});
+
+export const updatePropertyLoanAction = defineAction({
+  name: "finances.property_loan.update",
+  module: "finances",
+  summary: "Modifier le prêt d'un bien",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ id: z.uuid(), patch: loanPatchSchema }),
+  run: ({ db, actor }, input) => updateLoan(db, input.id, input.patch, actor),
+});
+
+export const removePropertyLoanAction = defineAction({
+  name: "finances.property_loan.remove",
+  module: "finances",
+  summary: "Retirer le prêt d'un bien",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id: z.uuid() }),
+  run: ({ db, actor }, input) => removeLoan(db, input.id, actor),
 });

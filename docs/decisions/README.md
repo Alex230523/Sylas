@@ -72,5 +72,6 @@ Une fiche par choix structurant, pour savoir dans dix ans **pourquoi** SYLAS est
 | 0066 | [Transcription des vocaux : whisper.cpp sur la machine de SYLAS](0066-transcription-locale-des-vocaux.md)                                     | Acceptée                           |
 | 0067 | [Traduction des messages : le moteur de Firefox sur la machine de SYLAS](0067-traduction-locale-des-messages.md)                              | Acceptée                           |
 | 0068 | [Finances : les biens immobiliers](0068-biens-immobiliers.md)                                                                                 | Acceptée                           |
+| 0069 | [Biens immobiliers : prêt, simulateur d'achat, patrimoine](0069-pret-et-simulateur-d-achat.md)                                                | Acceptée                           |
 
 Nouvelle fiche : copier [0000-modele.md](0000-modele.md), prendre le numéro suivant, l'ajouter à ce tableau dans la même pull request que le code concerné.

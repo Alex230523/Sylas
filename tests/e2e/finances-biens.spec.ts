@@ -19,6 +19,7 @@ let page: Page;
 let pool: Pool;
 const folder = process.env.SYLAS_E2E_CAPTURES;
 const NAME = "Appartement fictif (e2e)";
+const PROJECT = "Projet fictif (e2e)";
 
 test.beforeAll(async ({ browser }) => {
   const context = await browser.newContext({
@@ -101,6 +102,53 @@ test("un bien : ajout, fiche, bail avec un contact, charge, montants de l'année
   await expect(page.getByLabel("Total des biens en cours")).toContainText("10 200,00 €");
   await expect(page.getByRole("link", { name: NAME })).toBeVisible();
   if (folder) await page.screenshot({ path: path.join(folder, "finances-biens.png"), fullPage: true });
+});
+
+test("un projet : le simulateur calcule sans rien écrire, puis garde le prêt ; la liste compare les projets", async () => {
+  await page.goto("/finances/biens");
+  const add = page.getByRole("form", { name: "Ajouter un bien" });
+  await add.getByLabel("Nom du bien").fill(PROJECT);
+  await add.getByRole("button", { name: "Ajouter le bien" }).click();
+  await page.waitForURL(/\/finances\/biens\/[0-9a-f-]{36}$/);
+  await expect(page.locator("#pret").getByText("Aucun prêt noté.")).toBeVisible();
+
+  // 250 000 + 0 de frais, 0 d'apport, 3,5 % sur 25 ans : 1 244,21 € par mois.
+  const sim = page.getByRole("group", { name: "Simulateur d'achat" });
+  await expect(page.getByText("Note au moins un prix, un taux et une durée")).toBeVisible();
+  await sim.getByLabel("Prix (€)").fill("250000");
+  await sim.getByLabel("Taux annuel (%)").fill("3,5");
+  await sim.getByLabel("Durée (années)").fill("25");
+  const result = page.getByLabel("Résultat de la simulation");
+  await expect(result).toContainText("250 000,00 €");
+  await expect(result).toContainText("1 244,21 €");
+  await expect(result).toContainText("Coût par mois");
+  // Avec un apport et un loyer : l'emprunt baisse, un reste par mois et un rendement apparaissent.
+  await sim.getByLabel("Apport (€)").fill("70000");
+  await sim.getByLabel("Loyer par mois (€)").fill("900");
+  await expect(result).toContainText("180 000,00 €");
+  await expect(result).toContainText("Reste par mois");
+  await expect(result).toContainText("4,3 % brut");
+  // Rien n'a été écrit jusqu'ici.
+  await expect(page.locator("#pret").getByText("Aucun prêt noté.")).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await page.getByRole("button", { name: "Garder ces chiffres sur le projet" }).click();
+  const loans = page.locator("#pret");
+  await expect(loans.getByText("180 000,00 € à 3,5 % sur 25 ans")).toBeVisible();
+  await expect(loans.getByText("pas commencé").first()).toBeVisible();
+  // Le simulateur repart des chiffres gardés : mêmes résultats.
+  await expect(result).toContainText("895,83 €");
+  if (folder) await page.screenshot({ path: path.join(folder, "finances-bien-simulateur.png"), fullPage: true });
+
+  // La comparaison des projets part des chiffres gardés : prix, apport, mensualité, loyer attendu, rendement.
+  await page.goto("/finances/biens");
+  const row = page.locator("#projets").getByRole("row", { name: /Projet fictif/ });
+  await expect(row).toContainText("250 000,00 €");
+  await expect(row).toContainText("70 000,00 €");
+  await expect(row).toContainText("895,83 €");
+  await expect(row).toContainText("900,00 €");
+  await expect(row).toContainText("4,3 %");
+  await expectNoA11yViolations(page);
 });
 
 test("« j'utilise ce logement » : plus de rendement ni de logement vide, puis retrait du bien", async () => {

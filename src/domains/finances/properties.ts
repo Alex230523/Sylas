@@ -30,6 +30,7 @@ import {
   type Region,
   type YearFigures,
 } from "./property-format";
+import { cashFigures, equityCents, type CashFigures } from "./property-loan";
 
 /**
  * Biens immobiliers (ADR 0068). Un bien est un élément `property` : il se
@@ -786,18 +787,183 @@ export async function removeCharge(db: Queryable, id: string, actor: Actor): Pro
   });
 }
 
+// ── Prêts (ADR 0069) ───────────────────────────────────────────────────────
+
+export type Loan = {
+  id: string;
+  propertyId: string;
+  label: string;
+  principalCents: number;
+  ratePct: number;
+  months: number;
+  firstPaymentOn: string | null;
+};
+
+const loanShape = z.object({
+  label: z.string().trim().min(1).max(120).default("Prêt"),
+  principal: z.number().positive().max(1_000_000_000),
+  /** Taux annuel en pour cent. */
+  ratePct: z.number().min(0).max(30),
+  months: z.number().int().min(1).max(600),
+  firstPaymentOn: localDaySchema.nullish(),
+});
+export const loanInputSchema = loanShape;
+export const loanPatchSchema = patchOf(loanShape);
+
+type LoanRow = {
+  id: string;
+  property_id: string;
+  label: string;
+  principal_cents: string;
+  rate_pct: string;
+  months: number;
+  first_payment_on: string | null;
+};
+
+const SELECT_LOAN = `SELECT o.id, o.property_id, o.label, o.principal_cents, o.rate_pct::text, o.months, o.first_payment_on::text
+  FROM property_loans o JOIN items pi ON pi.id = o.property_id AND pi.archived_at IS NULL`;
+
+const toLoan = (r: LoanRow): Loan => ({
+  id: r.id,
+  propertyId: r.property_id,
+  label: r.label,
+  principalCents: Number(r.principal_cents),
+  ratePct: Number(r.rate_pct),
+  months: r.months,
+  firstPaymentOn: r.first_payment_on,
+});
+
+/** Les prêts d'un bien (ou de tous), le plus gros d'abord. */
+export async function listLoans(db: Queryable, propertyId?: string): Promise<Loan[]> {
+  return (
+    await db.query<LoanRow>(`${SELECT_LOAN} WHERE ($1::uuid IS NULL OR o.property_id = $1) ORDER BY o.principal_cents DESC, o.created_at`, [
+      propertyId ?? null,
+    ])
+  ).rows.map(toLoan);
+}
+
+export async function createLoan(db: Queryable, propertyId: string, input: z.input<typeof loanInputSchema>, actor: Actor): Promise<string> {
+  const data = loanInputSchema.parse(input);
+  return withTransaction(db, async (client) => {
+    const property = await lockProperty(client, propertyId);
+    if (property.role !== "owner") throw new AppError("INVALID_INPUT", "un prêt se note sur un bien dont tu es propriétaire");
+    const id = (
+      await client.query<{ id: string }>(
+        `INSERT INTO property_loans (property_id, label, principal_cents, rate_pct, months, first_payment_on)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+        [propertyId, data.label, cents(data.principal), data.ratePct, data.months, data.firstPaymentOn ?? null],
+      )
+    ).rows[0]!.id;
+    await emitEvent(client, {
+      type: "finance.property_changed",
+      actor,
+      itemId: propertyId,
+      payload: { part: "loan", action: "created", kind: property.kind },
+    });
+    return id;
+  });
+}
+
+async function lockLoan(db: Queryable, id: string): Promise<{ property_id: string; first_payment_on: string | null }> {
+  const row = (
+    await db.query<{ property_id: string; first_payment_on: string | null }>(
+      `SELECT o.property_id, o.first_payment_on::text
+         FROM property_loans o JOIN items i ON i.id = o.property_id AND i.archived_at IS NULL
+        WHERE o.id = $1 FOR UPDATE OF o`,
+      [id],
+    )
+  ).rows[0];
+  if (!row) throw new AppError("NOT_FOUND", "prêt introuvable");
+  return row;
+}
+
+export async function updateLoan(db: Queryable, id: string, patch: z.input<typeof loanPatchSchema>, actor: Actor): Promise<void> {
+  const data = loanPatchSchema.parse(patch);
+  await withTransaction(db, async (client) => {
+    const stored = await lockLoan(client, id);
+    const property = await lockProperty(client, stored.property_id);
+    await client.query(
+      `UPDATE property_loans SET label = coalesce($2, label), principal_cents = coalesce($3::bigint, principal_cents),
+              rate_pct = coalesce($4::numeric, rate_pct), months = coalesce($5::smallint, months), first_payment_on = $6
+        WHERE id = $1`,
+      [
+        id,
+        data.label ?? null,
+        cents(data.principal),
+        data.ratePct ?? null,
+        data.months ?? null,
+        data.firstPaymentOn !== undefined ? (data.firstPaymentOn ?? null) : stored.first_payment_on,
+      ],
+    );
+    await emitEvent(client, {
+      type: "finance.property_changed",
+      actor,
+      itemId: stored.property_id,
+      payload: { part: "loan", action: "updated", kind: property.kind },
+    });
+  });
+}
+
+export async function removeLoan(db: Queryable, id: string, actor: Actor): Promise<void> {
+  await withTransaction(db, async (client) => {
+    const stored = await lockLoan(client, id);
+    const property = await lockProperty(client, stored.property_id);
+    await client.query(`DELETE FROM property_loans WHERE id = $1`, [id]);
+    await emitEvent(client, {
+      type: "finance.property_changed",
+      actor,
+      itemId: stored.property_id,
+      payload: { part: "loan", action: "removed", kind: property.kind },
+    });
+  });
+}
+
 // ── Lectures des écrans ────────────────────────────────────────────────────
 
-export type PropertyEntry = { property: Property; leases: Lease[]; charges: Charge[]; figures: YearFigures };
+export type PropertyEntry = {
+  property: Property;
+  leases: Lease[];
+  charges: Charge[];
+  loans: Loan[];
+  figures: YearFigures;
+  cash: CashFigures;
+};
 
-/** Tous les biens avec leurs baux, leurs charges et leur année : trois lectures, quel que soit le nombre de biens. */
+/** Tous les biens avec leurs baux, leurs charges, leurs prêts et leur année : quatre lectures, quel que soit le nombre de biens. */
 export async function propertyBook(db: Queryable, today = localDate()): Promise<PropertyEntry[]> {
-  const [properties, leases, charges] = await Promise.all([listProperties(db), listLeases(db), listCharges(db)]);
+  const [properties, leases, charges, loans] = await Promise.all([listProperties(db), listLeases(db), listCharges(db), listLoans(db)]);
   return properties.map((property) => {
     const own = leases.filter((l) => l.propertyId === property.id);
     const lines = charges.filter((c) => c.propertyId === property.id);
-    return { property, leases: own, charges: lines, figures: yearFigures(property, own, lines, today) };
+    const debts = loans.filter((l) => l.propertyId === property.id);
+    const figures = yearFigures(property, own, lines, today);
+    return { property, leases: own, charges: lines, loans: debts, figures, cash: cashFigures(property, figures, debts, today) };
   });
+}
+
+export type RealEstateWorth = { properties: number; valueCents: number; outstandingCents: number; equityCents: number };
+
+/**
+ * L'immobilier dans le patrimoine net (ADR 0069) : les biens en cours dont Alex
+ * est propriétaire, valeur estimée (sinon prix d'achat) moins capital restant
+ * dû, à sa part. Un projet ou un ancien bien ne compte pas ; un bien sans
+ * valeur ni prix non plus.
+ */
+export async function realEstateWorth(db: Queryable, today = localDate()): Promise<RealEstateWorth> {
+  const [properties, loans] = await Promise.all([listProperties(db), listLoans(db)]);
+  const worth: RealEstateWorth = { properties: 0, valueCents: 0, outstandingCents: 0, equityCents: 0 };
+  for (const property of properties) {
+    const value = property.valueCents ?? property.priceCents;
+    if (property.stage !== "actif" || property.role !== "owner" || value === null) continue;
+    const debts = loans.filter((l) => l.propertyId === property.id);
+    const equity = equityCents(property, debts, today);
+    const mine = Math.round((value * property.sharePct) / 100);
+    worth.properties += 1;
+    worth.valueCents += mine;
+    worth.outstandingCents += mine - equity;
+    worth.equityCents += equity;
+  }
+  return worth;
 }
 
 export type LinkedDocument = { linkId: string; id: string; title: string; category: string };
