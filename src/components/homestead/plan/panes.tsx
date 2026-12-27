@@ -20,6 +20,7 @@ import {
 } from "@/domains/homestead/plan-format";
 import type { PlanPart } from "@/domains/homestead/plan";
 import type { PlanView } from "@/domains/homestead/plan-view";
+import { zonedParts } from "@/lib/time";
 import { submitHandler } from "../../forms";
 import { api } from "../../use-api";
 
@@ -790,7 +791,7 @@ const MONTHS = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
 
 function Plants({ part, view }: PaneProps) {
   const plants = part.spaceId ? (view.plants[part.spaceId] ?? []) : [];
-  const month = new Date().getMonth() + 1;
+  const month = zonedParts(new Date()).month;
   if (!plants.length) {
     return (
       <p className="tiny muted">

@@ -1,11 +1,9 @@
 "use client";
 import { useState, useRef } from "react";
 import { platforms, previewFile, type Preview, type Platform } from "@/domains/messages/share-format";
+import { formatDateTime, fromDateTimeInput, toDateTimeInput } from "../format";
 import { api } from "../use-api";
 import { Feedback, useAction } from "../use-action";
-function localTime(date: Date) {
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
-}
 export function ShareMessage({ source }: { source?: string }) {
   const [platform, setPlatform] = useState<Platform>(platforms.find((p) => p === source) ?? "WhatsApp");
   const [preview, setPreview] = useState<Preview[]>([]);
@@ -26,7 +24,7 @@ export function ShareMessage({ source }: { source?: string }) {
   function choose(p: Preview) {
     setSender(p.sender);
     setText(p.text);
-    setDate(localTime(new Date(p.received)));
+    setDate(toDateTimeInput(new Date(p.received), true));
     setInfo("Vérifie le nom, l’heure et le texte avant de les enregistrer.");
   }
   return (
@@ -36,8 +34,8 @@ export function ShareMessage({ source }: { source?: string }) {
         className="stack"
         onSubmit={async (e) => {
           e.preventDefault();
-          const timestamp = new Date(date);
-          if (!Number.isFinite(timestamp.getTime()) || timestamp.getTime() > Date.now() + 60000) {
+          const timestamp = fromDateTimeInput(date);
+          if (!timestamp || timestamp.getTime() > Date.now() + 60000) {
             setInfo("Vérifie la date et l’heure de réception.");
             return;
           }
@@ -127,7 +125,7 @@ export function ShareMessage({ source }: { source?: string }) {
               </option>
               {preview.map((p, i) => (
                 <option key={i} value={i}>
-                  {new Date(p.received).toLocaleString("fr-BE")} · {p.sender} · {p.text.slice(0, 60)}
+                  {formatDateTime(p.received)} · {p.sender} · {p.text.slice(0, 60)}
                 </option>
               ))}
             </select>
@@ -151,7 +149,7 @@ export function ShareMessage({ source }: { source?: string }) {
               value={text}
               onChange={(e) => {
                 setText(e.target.value);
-                if (!date) setDate(localTime(new Date()));
+                if (!date) setDate(toDateTimeInput(new Date(), true));
               }}
             />
           </label>

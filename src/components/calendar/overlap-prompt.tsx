@@ -1,11 +1,13 @@
 "use client";
 
+import { formatTime } from "../format";
 import { api } from "../use-api";
 
 /** Un rendez-vous qui occupe déjà le moment (route d'occupation, plan unique 15). */
 export type BusySlot = { title: string; start: string; end: string; key: string; flexible: boolean };
 
-export const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit" });
+/** « 14:30 » à Bruxelles, quel que soit le fuseau de l'appareil. */
+export const hhmm = (iso: string) => formatTime(iso);
 
 /** Ce qui chevauche [start, end[ dans l'agenda, lu sans rien écrire. */
 export async function overlapsFor(start: Date, end: Date): Promise<BusySlot[]> {

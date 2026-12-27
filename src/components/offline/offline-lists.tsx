@@ -1,6 +1,8 @@
 "use client";
 
+import { formatDayLong, formatShortDay, formatTime } from "@/components/format";
 import { submitHandler } from "@/components/forms";
+import { localDate } from "@/lib/time";
 import {
   queueEventCreate,
   queueNoteCreate,
@@ -15,23 +17,9 @@ import {
 export type Act = (change: (state: OfflineState) => OfflineState) => Promise<void>;
 type Stamp = () => { id: string; now: Date };
 
-const DAY = new Intl.DateTimeFormat("fr-BE", { weekday: "long", day: "numeric", month: "long" });
-const SHORT_DAY = new Intl.DateTimeFormat("fr-BE", { day: "numeric", month: "short" });
-const TIME = new Intl.DateTimeFormat("fr-BE", { hour: "2-digit", minute: "2-digit" });
-
 function text(data: FormData, name: string): string {
   const value = data.get(name);
   return typeof value === "string" ? value.trim() : "";
-}
-
-/** « 2026-12-20 » → « 20 déc. », à midi pour qu'aucun décalage horaire ne change le jour. */
-function shortDay(date: string): string {
-  return SHORT_DAY.format(new Date(`${date}T12:00`));
-}
-
-function localDay(iso: string): string {
-  const d = new Date(iso);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 function Pending() {
@@ -112,7 +100,7 @@ export function OfflineTasks({
                   <span className="task-title">{task.title}</span>
                   <div className="task-meta">
                     {task.contextLabel && <span className="chip">{task.contextLabel}</span>}
-                    {task.dueOn && <span className="tiny mono muted">échéance {shortDay(task.dueOn)}</span>}
+                    {task.dueOn && <span className="tiny mono muted">échéance {formatShortDay(task.dueOn)}</span>}
                     {task.pending && <Pending />}
                   </div>
                 </div>
@@ -152,7 +140,8 @@ export function OfflineTasks({
 export function OfflineAgenda({ events, act, stamp, today }: { events: ViewEvent[]; act: Act; stamp: Stamp; today: string | null }) {
   const days = new Map<string, ViewEvent[]>();
   for (const event of events) {
-    const day = localDay(event.start);
+    // Le jour de Bruxelles, pas celui de l'appareil : hors ligne à l'étranger, l'agenda reste rangé comme en ligne.
+    const day = localDate(new Date(event.start));
     days.set(day, [...(days.get(day) ?? []), event]);
   }
   return (
@@ -213,7 +202,7 @@ export function OfflineAgenda({ events, act, stamp, today }: { events: ViewEvent
         <div className="stack">
           {[...days].map(([day, list]) => (
             <div key={day}>
-              <h3 className="offline-day">{DAY.format(new Date(`${day}T12:00`))}</h3>
+              <h3 className="offline-day">{formatDayLong(day)}</h3>
               <ul className="list">
                 {list.map((event) => (
                   <li key={`${event.id}-${event.start}`} className="row">
@@ -222,7 +211,7 @@ export function OfflineAgenda({ events, act, stamp, today }: { events: ViewEvent
                       {event.location && <span className="muted"> · {event.location}</span>} {event.pending && <Pending />}
                     </span>
                     <span className="tiny mono muted">
-                      {event.allDay ? "journée" : `${TIME.format(new Date(event.start))}–${TIME.format(new Date(event.end))}`}
+                      {event.allDay ? "journée" : `${formatTime(event.start)}–${formatTime(event.end)}`}
                     </span>
                   </li>
                 ))}

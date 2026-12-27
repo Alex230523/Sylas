@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { isLocalDate, zonedTimeToInstant } from "@/lib/time";
+import { formatTime as hhmm } from "../format";
 import { api } from "../use-api";
 
 type Busy = { timed: { title: string; start: string; end: string }[]; allDay: string[] };
-
-const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit" });
 
 /**
  * « Tu as déjà… » : dès qu'un jour, une heure et une durée sont choisis, SYLAS
@@ -14,12 +14,13 @@ const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("fr-BE", { hour: 
  */
 export function BusyWarning({ date, time, minutes }: { date: string; time: string; minutes: number }) {
   const [busy, setBusy] = useState<Busy | null>(null);
-  const ready = /^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(time) && minutes > 0;
+  const ready = isLocalDate(date) && /^\d{2}:\d{2}$/.test(time) && minutes > 0;
   useEffect(() => {
     if (!ready) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      const start = new Date(`${date}T${time}:00`);
+      // Le jour et l'heure saisis sont ceux de Bruxelles, pas ceux de l'appareil.
+      const start = zonedTimeToInstant(date, time);
       const end = new Date(start.getTime() + Math.min(minutes, 24 * 60) * 60_000);
       api<Busy>(`/api/agenda/occupation?debut=${encodeURIComponent(start.toISOString())}&fin=${encodeURIComponent(end.toISOString())}`)
         .then((result) => !cancelled && setBusy(result))

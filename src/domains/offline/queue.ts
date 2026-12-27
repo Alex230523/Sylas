@@ -1,3 +1,4 @@
+import { zonedTimeToInstant } from "@/lib/time";
 import type { OfflineEvent, OfflineNote, OfflineSnapshot, OfflineTask } from "./snapshot";
 
 /**
@@ -182,7 +183,8 @@ export function offlineView(state: OfflineState): { tasks: ViewTask[]; events: V
       }
       case "calendar.event.create": {
         const allDay = !op.input.startTime;
-        const start = new Date(`${op.input.startDate}T${op.input.startTime ?? "00:00"}`);
+        // Heure murale de Bruxelles, comme le serveur la lira à l'envoi : pas celle de l'appareil.
+        const start = zonedTimeToInstant(op.input.startDate, op.input.startTime ?? "00:00");
         const minutes = allDay ? 24 * 60 : (op.input.durationMinutes ?? 60);
         events.push({
           id: op.id,

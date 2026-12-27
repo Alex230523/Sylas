@@ -6,6 +6,7 @@ import { decryptField, type Keyring } from "../../lib/crypto/field-encryption";
 import { withTransaction, type Queryable } from "../../lib/db";
 import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
+import { localDate } from "../../lib/time";
 import { mirrorToWaiting } from "./slack-threads";
 import { mentionsProject, proposeProjects, titleNames, type ProjectProposal } from "./project-rules";
 
@@ -42,8 +43,8 @@ export async function suggestProjects(db: Queryable, keys: Keyring, threadId: st
       ? db.query<{ context_id: string; label: string; since: Date }>(
           `SELECT r.context_id, t.label, r.created_at AS since FROM crm_person_roles r JOIN crm_relation_types t ON t.id = r.type_id
             WHERE r.person_item_id = $1 AND r.context_id IS NOT NULL AND r.validation = 'validated'
-              AND (r.ended_on IS NULL OR r.ended_on >= current_date) ORDER BY t.position`,
-          [thread.person_id],
+              AND (r.ended_on IS NULL OR r.ended_on >= $2::date) ORDER BY t.position`,
+          [thread.person_id, localDate()],
         )
       : null,
     db.query<{ context_id: string; refused_at: Date }>("SELECT context_id, refused_at FROM message_project_refusals WHERE thread_id = $1", [

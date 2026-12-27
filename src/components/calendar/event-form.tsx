@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { slotKey } from "@/lib/overlaps";
+import { zonedTimeToInstant } from "@/lib/time";
 import { hhmm, keepBoth, OverlapPrompt, overlapsFor, type BusySlot } from "./overlap-prompt";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
@@ -132,9 +133,10 @@ export function EventCreateForm({
         // Avant d'écrire : ce créneau chevauche-t-il un rendez-vous ? Une activité flexible (salle, habitude)
         // ne bloque pas ; elle restera signalée discrètement dans l'agenda.
         if (!body.allDay && body.startTime) {
-          const start = new Date(`${body.startDate}T${body.startTime}:00`);
+          // Heures murales de Bruxelles, comme le serveur les lira : pas celles de l'appareil.
+          const start = zonedTimeToInstant(body.startDate, body.startTime);
           const end = body.endTime
-            ? new Date(`${body.endDate ?? body.startDate}T${body.endTime}:00`)
+            ? zonedTimeToInstant(body.endDate ?? body.startDate, body.endTime)
             : new Date(start.getTime() + 3_600_000);
           const strict = end > start ? (await overlapsFor(start, end).catch(() => [])).filter((b) => !b.flexible) : [];
           if (strict.length) {

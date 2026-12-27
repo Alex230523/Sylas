@@ -6,6 +6,7 @@ import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
 import { linkItems, unlinkItems } from "../../lib/items/links";
 import { isModuleEnabled } from "../../lib/modules/settings";
+import { localDate } from "../../lib/time";
 import { hasIban, hasName } from "./account-match";
 import { lockLivePerson } from "./live-person";
 import { bankAccounts } from "./person-secrets";
@@ -76,10 +77,11 @@ export async function readOperations(db: Queryable, keys: Keyring, personId: str
               ARRAY(SELECT p.item_id::text FROM crm_people p JOIN item_links l
                       ON (l.from_item_id = t.item_id AND l.to_item_id = p.item_id) OR (l.to_item_id = t.item_id AND l.from_item_id = p.item_id)) AS linked_to
          FROM finance_transactions t JOIN items i ON i.id = t.item_id AND i.archived_at IS NULL
-        WHERE NOT t.transfer AND NOT t.starting_balance AND t.booked_on >= current_date - make_interval(years => ${YEARS})
+        WHERE NOT t.transfer AND NOT t.starting_balance AND t.booked_on >= $2::date - make_interval(years => ${YEARS})
           AND NOT EXISTS (SELECT 1 FROM crm_person_transaction_refusals r WHERE r.person_item_id = $1 AND r.transaction_item_id = t.item_id)
         ORDER BY t.booked_on DESC, t.item_id`,
-      [personId],
+      // Le jour de Bruxelles, pas celui de l'horloge de la base (UTC sur une base non réglée).
+      [personId, localDate()],
     )
   ).rows;
   const accounts = await bankAccounts(db, keys);

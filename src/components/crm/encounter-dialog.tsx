@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Dialog } from "../dialog";
+import { formatDayTime, fromDateTimeInput, toDateTimeInput } from "../format";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
@@ -23,12 +24,6 @@ export type EncounterCandidateView = {
   others: { id: string; name: string }[];
 };
 export type NearbyEncounterView = { id: string; occurredAt: string; place: string | null; reason: string | null; people: string[] };
-
-const pad = (n: number) => String(n).padStart(2, "0");
-/** Pour un champ datetime-local : l'heure du navigateur, sans fuseau. */
-const localInput = (d: Date) =>
-  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-const fmt = new Intl.DateTimeFormat("fr-BE", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 export function EncounterButton({
   personId,
@@ -56,20 +51,20 @@ export function EncounterButton({
   const { busy, error, notice, run } = useAction();
 
   const chosen = candidates.find((c) => `${c.eventId}@${c.occurrenceStart}` === eventKey) ?? null;
-  const at = when ? new Date(when) : null;
+  const at = when ? fromDateTimeInput(when) : null;
   const nearby = at ? recent.filter((r) => Math.abs(new Date(r.occurredAt).getTime() - at.getTime()) <= 6 * 3_600_000) : [];
 
   const pickCandidate = (c: EncounterCandidateView | null) => {
     setEventKey(c ? `${c.eventId}@${c.occurrenceStart}` : "");
     if (!c) return;
-    setWhen(localInput(new Date(c.occurrenceStart)));
+    setWhen(toDateTimeInput(new Date(c.occurrenceStart)));
     setPlace(c.location ?? "");
     if (c.contextId && projects.some((p) => p.id === c.contextId)) setContextId(c.contextId);
     setOthers(new Set());
   };
 
   const openDialog = () => {
-    setWhen(localInput(new Date()));
+    setWhen(toDateTimeInput(new Date()));
     setPlace("");
     setContextId("");
     setOthers(new Set());
@@ -134,7 +129,7 @@ export function EncounterButton({
                         onChange={() => pickCandidate(c)}
                       />
                       <span>
-                        {c.title} · {fmt.format(new Date(c.occurrenceStart))}
+                        {c.title} · {formatDayTime(c.occurrenceStart)}
                         {c.location ? ` · ${c.location}` : ""}
                       </span>
                     </label>
@@ -149,8 +144,8 @@ export function EncounterButton({
               {messages.length > 0 && (
                 <p className="tiny">
                   Messages directs ces deux derniers jours :{" "}
-                  {messages.map((m) => `${m.count} sur ${m.platform} (le dernier ${fmt.format(new Date(m.lastAt))})`).join(", ")}. Rien
-                  n&apos;a été marqué lu.
+                  {messages.map((m) => `${m.count} sur ${m.platform} (le dernier ${formatDayTime(m.lastAt)})`).join(", ")}. Rien n&apos;a
+                  été marqué lu.
                 </p>
               )}
             </section>
@@ -219,7 +214,7 @@ export function EncounterButton({
                 <label key={r.id} className="participant-check">
                   <input type="radio" name="join" checked={joinChoice === r.id} onChange={() => setJoinChoice(r.id)} />
                   <span>
-                    {fmt.format(new Date(r.occurredAt))}
+                    {formatDayTime(r.occurredAt)}
                     {r.place ? ` · ${r.place}` : ""}
                     {r.reason ? ` · ${r.reason}` : ""} · avec {r.people.join(", ")}
                   </span>
