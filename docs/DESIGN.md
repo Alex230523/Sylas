@@ -4,7 +4,7 @@ Direction choisie le 3 décembre 2026 parmi quatre pistes (canvas « SYLAS — p
 
 **Depuis le 21 décembre 2026 (Communication V7, étape 03, [ADR 0056](decisions/0056-theme-givre-et-rail.md))** : fond abstrait derrière un cadre givré, rail anthracite compact, thème sombre et réglage d'apparence (section « Apparence » plus bas).
 
-**Depuis le 23 décembre 2026 (style Givre, [ADR 0057](decisions/0057-style-givre.md))** : plus de grand cadre ; chaque carte est un panneau de verre posé sur le fond, le menu est en verre clair le jour et anthracite la nuit, la police est Plus Jakarta Sans. Maquettes validées par Alex : canevas « SYLAS — Aujourd'hui, avant et après » (toutes les pages, mode nuit, iPhone). Section « Style Givre » plus bas ; là où elle contredit une section plus ancienne, c'est elle qui dit vrai.
+**Depuis le 23 décembre 2026 (style Givre, [ADR 0057](decisions/0057-style-givre.md))** : plus de grand cadre ; chaque carte est un panneau de verre posé sur le fond, le menu est en verre clair le jour et anthracite la nuit, la police est Plus Jakarta Sans (redevenue Inter le 27/12/2026, à la demande d'Alex). Maquettes validées par Alex : canevas « SYLAS — Aujourd'hui, avant et après » (toutes les pages, mode nuit, iPhone). Section « Style Givre » plus bas ; là où elle contredit une section plus ancienne, c'est elle qui dit vrai.
 
 Tout est dans `src/app/globals.css` (jetons et classes) et `src/components/hud.tsx` (composants ; le fichier garde son nom d'origine pour ne pas changer les imports). Pas de bibliothèque d'interface : le CSS reste lisible, sans dépendance qui vieillit.
 

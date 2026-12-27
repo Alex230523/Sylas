@@ -32,6 +32,8 @@ un panneau de verre posé sur le fond, et le menu est en verre clair le jour.
   pastilles ; les onglets d'un module sont soulignés.
 - **Plus Jakarta Sans** remplace Inter pour l'interface, servie par SYLAS comme les autres polices
   (`@fontsource-variable/plus-jakarta-sans`, aucune requête extérieure). Inter reste la police de repli.
+  **Amendé le 27/12/2026** : à l'usage, Alex préfère l'ancienne police. Inter redevient la police de l'interface ;
+  Plus Jakarta Sans n'est plus chargée ni installée. Le reste du style Givre ne change pas.
 - **Transparence de 0 à 60 %**, 36 % au départ (le verre de la maquette). Une migration passe à 36 % la ligne
   restée à l'ancienne valeur de départ (14 %) ; tout autre choix d'Alex est gardé.
 - **Un garde-fou** (`tests/unit/design-jetons.test.ts`) plafonne le nombre de couleurs écrites en dur, de tailles
