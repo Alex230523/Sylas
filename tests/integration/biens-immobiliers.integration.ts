@@ -3,7 +3,7 @@ import { runAction } from "@/actions/run";
 import { listAudit } from "@/lib/audit/audit";
 import { generateKey, parseKeyring } from "@/lib/crypto/field-encryption";
 import { listEvents } from "@/lib/events/events";
-import { getItem } from "@/lib/items/items";
+import { createItem, getItem } from "@/lib/items/items";
 import { linkItems, listLinks } from "@/lib/items/links";
 import { mergePeople, undoMerge } from "@/domains/crm/merge";
 import { createPerson } from "@/domains/crm/people";
@@ -41,6 +41,16 @@ import {
   removeIssue,
   updateIssue,
 } from "@/domains/finances/property-issues";
+import { ledgerTotals, missingRents } from "@/domains/finances/property-ledger-format";
+import {
+  createMovement,
+  createRule,
+  listMovements,
+  listRules,
+  removeMovement,
+  removeRule,
+  transactionCandidates,
+} from "@/domains/finances/property-ledger";
 import { monthlyPaymentCents, outstandingCents } from "@/domains/finances/property-loan";
 import { getTask } from "@/domains/tasks/tasks";
 import { createTestDatabase, type TestDatabase } from "../support/database";
@@ -554,6 +564,142 @@ describe("liens avec le reste", () => {
     expect((await propertyDocumentCandidates(db.pool)).map((d) => d.id)).toContain(contract);
     await linkItems(db.pool, { fromItemId: contract, toItemId: propertyId, relation: "attached_to" }, "owner");
     expect((await propertyDocuments(db.pool, propertyId)).map((d) => [d.title, d.category])).toEqual([["Bail fictif signé", "contrat"]]);
+  });
+});
+
+describe("montants réels (ADR 0071)", () => {
+  let n = 0;
+  /** Une transaction fictive, comme lue d'Actual. */
+  async function transaction(title: string, bookedOn: string, cents: number): Promise<string> {
+    await db.pool.query(
+      `INSERT INTO connectors (id, kind, label, enabled, context_id, config) VALUES ('actual-biens', 'actual-budget', 'Perso (exemple)', true, 'perso', '{}')
+       ON CONFLICT (id) DO NOTHING`,
+    );
+    const remoteId = `bien-${++n}`;
+    const item = await createItem(
+      db.pool,
+      { kind: "transaction", title, source: "actual-biens", externalId: remoteId },
+      "connector:actual-biens",
+    );
+    await db.pool.query(
+      `INSERT INTO finance_transactions (item_id, connector_id, remote_id, account_remote_id, booked_on, amount_cents, payee, fingerprint)
+       VALUES ($1, 'actual-biens', $2, 'compte-courant', $3, $4, $5, $2)`,
+      [item.id, remoteId, bookedOn, cents, title],
+    );
+    return item.id;
+  }
+
+  it("réunit transactions reliées, transactions d'un problème, règles et saisies, une fois chacune", async () => {
+    const propertyId = await createProperty(db.pool, { name: "Appartement suivi fictif", stage: "actif" }, "owner");
+    const other = await createProperty(db.pool, { name: "Autre bien suivi fictif", stage: "actif" }, "owner");
+    await createLease(
+      db.pool,
+      propertyId,
+      { counterpartName: "Élodie Exemple", startsOn: "2026-01-01", rent: 900, paymentDay: 5 },
+      "owner",
+    );
+
+    const january = await transaction("Virement Élodie Exemple loyer", "2027-01-04", 950_00);
+    const february = await transaction("VIREMENT ELODIE EXEMPLE", "2027-02-05", 950_00);
+    const insurance = await transaction("Assurance habitation fictive", "2027-02-10", -240_00);
+    const plumber = await transaction("Plomberie fictive SRL", "2027-02-18", -180_50);
+    await transaction("Supermarché fictif", "2027-02-19", -64_20);
+
+    // Une transaction reliée à la main ; une règle sans accents ni majuscules ; la facture reliée à un problème.
+    await linkItems(db.pool, { fromItemId: insurance, toItemId: propertyId, relation: "part_of" }, "owner");
+    const ruleId = await createRule(db.pool, propertyId, { pattern: "Élodie EXEMPLE", direction: "in" }, "owner");
+    expect(await listRules(db.pool, propertyId)).toEqual([{ id: ruleId, propertyId, pattern: "elodie exemple", direction: "in" }]);
+    await expect(createRule(db.pool, propertyId, { pattern: "elodie exemple", direction: "in" }, "owner")).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    await expect(createRule(db.pool, propertyId, { pattern: "ab" }, "owner")).rejects.toThrow();
+    const issueId = await createIssue(db.pool, propertyId, { title: "Fuite fictive suivie", openedOn: "2027-02-15" }, "owner", today);
+    await linkItems(db.pool, { fromItemId: plumber, toItemId: issueId, relation: "paid_by" }, "owner");
+    // Janvier est aussi relié à la main : il ne compte qu'une fois, comme transaction reliée.
+    await linkItems(db.pool, { fromItemId: propertyId, toItemId: january, relation: "related" }, "owner");
+    const cash = await createMovement(
+      db.pool,
+      propertyId,
+      { bookedOn: "2027-03-02", amount: 40, direction: "out", label: "Ampoules fictives" },
+      "owner",
+    );
+
+    const movements = await listMovements(db.pool, "2027-01-01", today, propertyId);
+    expect(movements.map((m) => [m.date, m.source, m.amountCents, m.id])).toEqual([
+      ["2027-03-02", "manual", -40_00, cash],
+      ["2027-02-18", "issue", -180_50, plumber],
+      ["2027-02-10", "link", -240_00, insurance],
+      ["2027-02-05", "rule", 950_00, february],
+      ["2027-01-04", "link", 950_00, january],
+    ]);
+    expect(ledgerTotals(movements, "2027-01-01", today)).toEqual({
+      receivedCents: 1_900_00,
+      paidCents: 460_50,
+      netCents: 1_439_50,
+      count: 5,
+    });
+    // Rien pour l'autre bien ; la lecture de tous les biens les sépare.
+    expect(await listMovements(db.pool, "2027-01-01", today, other)).toEqual([]);
+    expect((await listMovements(db.pool, "2027-01-01", today)).filter((m) => m.propertyId === propertyId)).toHaveLength(5);
+
+    // Le loyer de mars (dû le 5) ne se voit pas ; une fois saisi, plus rien à signaler.
+    const leases = await listLeases(db.pool, propertyId);
+    expect(missingRents(leases, movements, today).map((m) => m.month)).toEqual(["2027-03"]);
+    const march = await createMovement(
+      db.pool,
+      propertyId,
+      { bookedOn: "2027-03-06", amount: 900, direction: "in", label: "Loyer de mars en liquide" },
+      "owner",
+    );
+    expect(missingRents(leases, await listMovements(db.pool, "2027-01-01", today, propertyId), today)).toEqual([]);
+
+    // Les transactions déjà comptées ne sont plus proposées ; les autres le sont.
+    const candidates = (await transactionCandidates(db.pool, propertyId, today)).map((c) => c.label);
+    expect(candidates).toContain("Supermarché fictif");
+    expect(candidates).not.toContain("Assurance habitation fictive");
+    expect(candidates).not.toContain("VIREMENT ELODIE EXEMPLE");
+
+    // Retirer la règle défait son effet, sans toucher aux transactions ; retirer une saisie la supprime.
+    await removeRule(db.pool, ruleId, "owner");
+    await removeMovement(db.pool, march, "owner");
+    expect((await listMovements(db.pool, "2027-01-01", today, propertyId)).map((m) => m.id)).toEqual([cash, plumber, insurance, january]);
+    await expect(removeRule(db.pool, ruleId, "owner")).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(removeMovement(db.pool, march, "owner")).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(
+      createMovement(
+        db.pool,
+        "00000000-0000-4000-8000-000000000000",
+        { bookedOn: today, amount: 1, direction: "in", label: "Sans bien" },
+        "owner",
+      ),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+    const events = await listEvents(db.pool, { type: "finance.property_changed", itemId: propertyId });
+    const parts = events.map((e) => `${(e.payload as { part: string }).part}:${(e.payload as { action: string }).action}`);
+    expect(parts).toEqual(expect.arrayContaining(["movement:created", "movement:removed", "rule:created", "rule:removed"]));
+    expect(JSON.stringify(events.map((e) => e.payload))).not.toMatch(/elodie|Ampoules|900/i);
+  });
+
+  it("passe par les actions de Finances", async () => {
+    const { id: propertyId } = await runAction(db.pool, { kind: "owner" }, "finances.property.create", {
+      name: "Bien suivi par action fictif",
+    });
+    const { id } = await runAction(db.pool, { kind: "owner" }, "finances.property_movement.create", {
+      propertyId,
+      bookedOn: "2027-03-01",
+      amount: 12.5,
+      direction: "in",
+      label: "Mouvement par action fictif",
+    });
+    const { id: ruleId } = await runAction(db.pool, { kind: "owner" }, "finances.property_rule.create", {
+      propertyId,
+      pattern: "texte fictif",
+    });
+    expect((await listMovements(db.pool, "2027-01-01", today, propertyId)).map((m) => m.amountCents)).toEqual([12_50]);
+    await runAction(db.pool, { kind: "owner" }, "finances.property_rule.remove", { id: ruleId });
+    await runAction(db.pool, { kind: "owner" }, "finances.property_movement.remove", { id });
+    expect(await listMovements(db.pool, "2027-01-01", today, propertyId)).toEqual([]);
+    expect(await listRules(db.pool, propertyId)).toEqual([]);
   });
 });
 

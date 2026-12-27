@@ -15,6 +15,14 @@ import { financeSettingsPatchSchema, updateFinanceSettings } from "../domains/fi
 import { acceptAllSchema, acceptProposals, retryFailedWrites } from "../domains/finances/proposals";
 import { createIssue, issueInputSchema, issuePatchSchema, removeIssue, updateIssue } from "../domains/finances/property-issues";
 import {
+  createMovement,
+  createRule,
+  movementInputSchema,
+  removeMovement,
+  removeRule,
+  ruleInputSchema,
+} from "../domains/finances/property-ledger";
+import {
   chargeInputSchema,
   chargePatchSchema,
   createCharge,
@@ -347,4 +355,48 @@ export const removePropertyIssueAction = defineAction({
   agents: "forbidden",
   input: z.object({ id: z.uuid() }),
   run: ({ db, actor }, input) => removeIssue(db, input.id, actor),
+});
+
+/**
+ * Montants réels d'un bien (ADR 0071) : un mouvement saisi à la main, une règle
+ * de rattachement des transactions. Sur validation pour une IA.
+ */
+export const createPropertyMovementAction = defineAction({
+  name: "finances.property_movement.create",
+  module: "finances",
+  summary: "Saisir un montant reçu ou payé pour un bien (hors Actual)",
+  effect: "create",
+  agents: "validation",
+  input: movementInputSchema.extend({ propertyId: z.uuid() }),
+  run: async ({ db, actor }, { propertyId, ...input }) => ({ id: await createMovement(db, propertyId, input, actor) }),
+});
+
+export const removePropertyMovementAction = defineAction({
+  name: "finances.property_movement.remove",
+  module: "finances",
+  summary: "Retirer un montant saisi à la main pour un bien",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id: z.uuid() }),
+  run: ({ db, actor }, input) => removeMovement(db, input.id, actor),
+});
+
+export const createPropertyRuleAction = defineAction({
+  name: "finances.property_rule.create",
+  module: "finances",
+  summary: "Rattacher à un bien les transactions dont le libellé contient un texte",
+  effect: "create",
+  agents: "validation",
+  input: ruleInputSchema.extend({ propertyId: z.uuid() }),
+  run: async ({ db, actor }, { propertyId, ...input }) => ({ id: await createRule(db, propertyId, input, actor) }),
+});
+
+export const removePropertyRuleAction = defineAction({
+  name: "finances.property_rule.remove",
+  module: "finances",
+  summary: "Retirer une règle de rattachement d'un bien",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id: z.uuid() }),
+  run: ({ db, actor }, input) => removeRule(db, input.id, actor),
 });

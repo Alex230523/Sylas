@@ -14,6 +14,7 @@ import {
   type PropertyFacts,
 } from "@/domains/finances/property-format";
 import { getAction } from "@/actions/registry";
+import { ledgerTotals, missingRents, monthName, ofMonth, shiftMonth, type RentLease } from "@/domains/finances/property-ledger-format";
 import { issueAgeDays, issueAmount, issueTotals, type IssueMoney } from "@/domains/finances/property-issue-format";
 import {
   cashFigures,
@@ -385,5 +386,87 @@ describe("problèmes et travaux (ADR 0070)", () => {
     expect(getAction("finances.property_issue.create").agents).toBe("validation");
     expect(getAction("finances.property_issue.update").agents).toBe("validation");
     expect(getAction("finances.property_issue.remove").agents).toBe("forbidden");
+  });
+});
+
+describe("montants réels (ADR 0071)", () => {
+  const rent = (over: Partial<RentLease> = {}): RentLease => ({
+    startsOn: "2026-01-01",
+    endsOn: null,
+    endedOn: null,
+    rentCents: 900_00,
+    chargesCents: 50_00,
+    paymentDay: 5,
+    ...over,
+  });
+
+  it("totalise le reçu et le payé d'une période, bornes comprises", () => {
+    const movements = [
+      { date: "2027-01-01", amountCents: 950_00 },
+      { date: "2027-02-05", amountCents: 950_00 },
+      { date: "2027-02-20", amountCents: -180_50 },
+      { date: "2027-03-15", amountCents: -40_00 },
+      { date: "2026-12-31", amountCents: 950_00 },
+      { date: "2027-03-16", amountCents: 950_00 },
+    ];
+    expect(ledgerTotals(movements, "2027-01-01", "2027-03-15")).toEqual({
+      receivedCents: 1_900_00,
+      paidCents: 220_50,
+      netCents: 1_679_50,
+      count: 4,
+    });
+    expect(ledgerTotals([], "2027-01-01", "2027-03-15")).toEqual({ receivedCents: 0, paidCents: 0, netCents: 0, count: 0 });
+  });
+
+  it("décale un mois à travers les années", () => {
+    expect(shiftMonth("2027-03", -3)).toBe("2026-12");
+    expect(shiftMonth("2026-12", 1)).toBe("2027-01");
+    expect(monthName("2026-12")).toBe("décembre 2026");
+    expect(ofMonth("2026-10")).toBe("d'octobre 2026");
+    expect(ofMonth("2027-03")).toBe("de mars 2027");
+    expect(ofMonth("2027-08")).toBe("d'août 2027");
+  });
+
+  it("signale un loyer qui ne se voit pas, passé le délai de grâce", () => {
+    // Le 15 mars : janvier et février sont payés, mars (dû le 5, grâce jusqu'au 10) manque.
+    const paid = [
+      { date: "2027-01-06", amountCents: 950_00 },
+      { date: "2027-02-04", amountCents: 950_00 },
+    ];
+    expect(missingRents([rent()], paid, today)).toEqual([
+      { month: "2027-03", dueOn: "2027-03-05", expectedCents: 900_00, receivedCents: 0 },
+    ]);
+    // Reçu en partie : toujours signalé, avec ce qui a été vu.
+    expect(missingRents([rent()], [...paid, { date: "2027-03-08", amountCents: 500_00 }], today)).toEqual([
+      { month: "2027-03", dueOn: "2027-03-05", expectedCents: 900_00, receivedCents: 500_00 },
+    ]);
+    expect(missingRents([rent()], [...paid, { date: "2027-03-08", amountCents: 950_00 }], today)).toEqual([]);
+  });
+
+  it("attend la fin du délai de grâce, et ne demande rien avant le début ni après le départ", () => {
+    const paid = [
+      { date: "2027-01-06", amountCents: 950_00 },
+      { date: "2027-02-04", amountCents: 950_00 },
+    ];
+    // Dû le 12, grâce jusqu'au 17 : le 15, rien à dire pour mars.
+    expect(missingRents([rent({ paymentDay: 12 })], paid, today)).toEqual([]);
+    // Bail commencé le 1er mars, payable le 5 : seul mars est attendu.
+    expect(missingRents([rent({ startsOn: "2027-03-01" })], [], today).map((m) => m.month)).toEqual(["2027-03"]);
+    // Parti fin janvier : février et mars ne sont pas dus.
+    expect(missingRents([rent({ endedOn: "2027-01-31" })], [], today).map((m) => m.month)).toEqual(["2027-01"]);
+    // Sans jour de paiement : le 1er. Un jour 31 en février : le dernier jour du mois.
+    expect(missingRents([rent({ paymentDay: null })], [], today)[0]).toMatchObject({ month: "2027-01", dueOn: "2027-01-01" });
+    expect(missingRents([rent({ paymentDay: 31 })], [], today).map((m) => m.dueOn)).toEqual(["2027-01-31", "2027-02-28"]);
+  });
+
+  it("additionne les loyers de plusieurs baux du même bien ; une sortie ne paie pas un loyer", () => {
+    const leases = [rent(), rent({ rentCents: 400_00, paymentDay: 1 })];
+    const movements = [
+      { date: "2027-03-02", amountCents: 400_00 },
+      { date: "2027-03-06", amountCents: -2_000_00 },
+    ];
+    expect(missingRents(leases, movements, today, 5, 1)).toEqual([
+      { month: "2027-03", dueOn: "2027-03-05", expectedCents: 1_300_00, receivedCents: 400_00 },
+    ]);
   });
 });

@@ -207,6 +207,47 @@ test("un problème : noté avec sa tâche et son artisan, photo déposée, coût
   await expectNoA11yViolations(page);
 });
 
+test("montants réels : un loyer saisi à la main, une règle, et les loyers qui ne se voient pas", async () => {
+  await page.goto("/finances/biens");
+  await page.getByRole("link", { name: NAME }).click();
+  await page.waitForURL(/\/finances\/biens\/[0-9a-f-]{36}$/);
+  const real = page.locator("#reel");
+  await expect(real.getByText("Aucun montant réel cette année.")).toBeVisible();
+  // Tant que rien n'est suivi, SYLAS ne pose pas la question du loyer.
+  await expect(page.getByText(/vus sur 900,00\s€\./)).toHaveCount(0);
+
+  await real.getByText("Saisir un mouvement à la main").click();
+  const move = page.getByRole("form", { name: "Saisir un mouvement" });
+  await move.getByLabel("Montant (€)").fill("900");
+  await move.getByLabel("Libellé").fill("Loyer fictif en liquide");
+  await move.getByRole("button", { name: "Saisir le mouvement" }).click();
+  await expect(real.getByText("Loyer fictif en liquide")).toBeVisible();
+  await expect(page.getByLabel(/Montants réels de/)).toContainText("900,00 €");
+  // Le bien est suivi : le mois en cours est couvert, les deux précédents ne se voient pas (bail depuis 2026).
+  await expect(page.getByText(/vus sur 900,00\s€\./)).toHaveCount(2);
+
+  await real.getByText("Rattacher une transaction d'Actual").click();
+  const rule = page.getByRole("form", { name: "Ajouter une règle" });
+  await rule.getByLabel("Le libellé contient").fill("Locataire Fictif");
+  await rule.getByRole("button", { name: "Ajouter la règle" }).click();
+  await expect(real.getByText("Le libellé contient « locataire fictif »")).toBeVisible();
+  await expectNoA11yViolations(page);
+  if (folder) await page.screenshot({ path: path.join(folder, "finances-bien-reel.png"), fullPage: true });
+
+  // La liste des biens le dit aussi.
+  await page.goto("/finances/biens");
+  await expect(page.getByRole("link", { name: /Loyer d.* pas vu en entier/ })).toHaveCount(2);
+
+  // Retirer la saisie et la règle : plus de suivi, plus de question.
+  await page.getByRole("link", { name: NAME }).click();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.locator("#reel").getByRole("button", { name: "Retirer la règle" }).click();
+  await expect(page.locator("#reel").getByText("Le libellé contient « locataire fictif »")).toHaveCount(0);
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.locator("#reel").getByRole("button", { name: "Retirer", exact: true }).click();
+  await expect(page.getByText(/vus sur 900,00\s€\./)).toHaveCount(0);
+});
+
 test("« j'utilise ce logement » : plus de rendement ni de logement vide, puis retrait du bien", async () => {
   await page.goto("/finances/biens");
   await page.getByRole("link", { name: NAME }).click();
