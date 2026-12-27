@@ -11,6 +11,9 @@ import { SenderContextList } from "@/components/mail/sender-context";
 import { BlockedSenders, MailRules } from "@/components/mail/sender-rules";
 import { formatDateTime } from "@/components/format";
 import { listBlockedSenders } from "@/domains/mail/blocked";
+import { oldMails } from "@/domains/mail/old-mails";
+import { OldMails } from "@/components/settings/mail-old";
+import { localDate } from "@/lib/time";
 import { listRules } from "@/domains/mail/rules";
 import { MailSignatures } from "@/components/settings/mail-signatures";
 import { WritingStyles } from "@/components/settings/writing-styles";
@@ -35,7 +38,7 @@ export default async function MailSettingsPage({
   await requireOwnerPage();
   const { branche, erreur, reconfirmer } = await searchParams;
   const pool = getPool();
-  const [apps, accounts, contexts, senders, signatures, rules, blocked, styles, scopes] = await Promise.all([
+  const [apps, accounts, contexts, senders, signatures, rules, blocked, styles, scopes, old] = await Promise.all([
     listOAuthApps(pool),
     listMailAccounts(pool),
     listContexts(pool),
@@ -45,6 +48,7 @@ export default async function MailSettingsPage({
     listBlockedSenders(pool),
     listStyles(pool),
     styleScopes(pool),
+    oldMails(pool, localDate()),
   ]);
   const projects = contexts.filter((c) => !c.archived_at && isProjectContext(c)).map((c) => ({ id: c.id, label: c.label }));
   const activeContexts = contexts.filter((c) => !c.archived_at).map((c) => ({ id: c.id, label: c.label }));
@@ -156,6 +160,16 @@ export default async function MailSettingsPage({
       </Panel>
       <Panel id="bloques" title="Expéditeurs bloqués" span={12} aside={<b>{blocked.length}</b>}>
         <BlockedSenders blocked={blocked.map((b) => ({ ...b, since: formatDateTime(b.since) }))} />
+      </Panel>
+      <Panel id="anciens" title="Mails anciens" span={12} aside={old.count ? <b>{old.count}</b> : undefined}>
+        <OldMails
+          days={old.days}
+          count={old.count}
+          oldest={old.oldest ? formatDateTime(old.oldest) : null}
+          lastCleanup={
+            old.lastCleanup && { at: formatDateTime(old.lastCleanup.at), mails: old.lastCleanup.mails, days: old.lastCleanup.days }
+          }
+        />
       </Panel>
       <Link className="lnk" id="slack" href="/reglages/messages">
         Slack est dans les réglages des messages →

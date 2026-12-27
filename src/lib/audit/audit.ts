@@ -86,6 +86,8 @@ export const AUDIT_ACTIONS = [
   "mail.sender_context_linked",
   "mail.sender_context_unlinked",
   "mail.triage_corrected",
+  "mail.old_mails_cleaned",
+  "mail.old_mails_restored",
   // Lot 2 · Centre d'automatisations
   "automations.rule_toggled",
   "automations.rule_saved",

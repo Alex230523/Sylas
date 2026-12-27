@@ -40,6 +40,8 @@ import {
   updateFollowup,
 } from "../domains/mail/followups";
 import { decidePossibleReply, followupDecisionInput } from "../domains/mail/followup-elsewhere";
+import { cleanOldMails, mailAgeInput, setMailMaxAge, undoOldMailsCleanup } from "../domains/mail/old-mails";
+import { localDate } from "../lib/time";
 import { defineAction, keyringOf } from "./action";
 
 /**
@@ -520,6 +522,40 @@ export const decideFollowupAction = defineAction({
   agents: "validation",
   input: followupDecisionInput,
   run: ({ db, actor }, input) => decidePossibleReply(db, input, actor),
+});
+
+/**
+ * Vieux mails (27/12/2026). Régler la limite d'âge change ce qu'Aujourd'hui montre et ce que l'IA trie ; le ménage
+ * marque traités beaucoup de mails d'un coup : une IA propose, Alex valide. Rien ne part chez le fournisseur.
+ */
+export const setMailMaxAgeAction = defineAction({
+  name: "mail.old.limit.set",
+  module: "mails",
+  summary: "Régler l'âge au-delà duquel un mail n'est plus proposé ni trié",
+  effect: "update",
+  agents: "validation",
+  input: mailAgeInput,
+  run: ({ db, actor }, input) => setMailMaxAge(db, input, actor),
+});
+
+export const cleanOldMailsAction = defineAction({
+  name: "mail.old.clean",
+  module: "mails",
+  summary: "Marquer traités les mails plus vieux que la limite d'âge (dans SYLAS seulement)",
+  effect: "update",
+  agents: "validation",
+  input: z.strictObject({}),
+  run: ({ db, actor }) => cleanOldMails(db, localDate(), actor),
+});
+
+export const undoOldMailsCleanupAction = defineAction({
+  name: "mail.old.restore",
+  module: "mails",
+  summary: "Annuler le dernier ménage des vieux mails",
+  effect: "update",
+  agents: "validation",
+  input: z.strictObject({}),
+  run: ({ db, actor }) => undoOldMailsCleanup(db, actor),
 });
 
 export const setFollowupDelayAction = defineAction({
