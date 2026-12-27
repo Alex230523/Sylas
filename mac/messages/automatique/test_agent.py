@@ -128,6 +128,18 @@ class Test(unittest.TestCase):
         self.m.request=old
         self.assertEqual(self.sync()["status"],"À jour")
         self.assertEqual(b.status(),"1/1 comptes à jour")
+    def test_report_without_files_for_an_older_server(self):
+        self.cfg.update(write=True,send={"demo":True})
+        request=self.m.request
+        def old(host,route,token,body=None):
+            if host and "status" in body and any("files" in r for r in body["status"]["accounts"]):
+                err=self.m.Failure("SYLAS · HTTP 400."); err.status=400
+                raise err
+            return request(host,route,token,body)
+        self.m.request=old
+        self.sync()
+        self.assertIs(self.reports[-1]["accounts"][0]["send"],True)
+        self.assertNotIn("files",self.reports[-1]["accounts"][0])
     def test_missing_repository(self):
         def gone(): raise self.m.Failure("Domaine SYLAS absent de deploy/.env.")
         self.m.domain=gone
@@ -182,7 +194,7 @@ class Test(unittest.TestCase):
         self.assertFalse(any("send" in r for r in self.reports[-1]["accounts"]))
         self.cfg["send"]["deux"]=False
         self.sync()
-        self.assertTrue(all(r["send"] is True for r in self.reports[-1]["accounts"]))
+        self.assertTrue(all(r["send"] is True and r["files"] is True for r in self.reports[-1]["accounts"]))
         self.cfg["write"]=False
         self.sync()
         self.assertFalse(any("send" in r for r in self.reports[-1]["accounts"]))

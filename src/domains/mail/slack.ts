@@ -44,6 +44,8 @@ export type SlackWaiting = {
   revision?: number;
   /** Sa conversation gardée, pour un message privé (V7, 16A). */
   threadId?: string | null;
+  /** Le canal gardé d'une mention, et son message quand il y est (18A). Elle garde sa propre ligne. */
+  inChannel?: { threadId: string; entryId: string | null; private: boolean } | null;
 };
 
 export { type SlackMessageLite, slackExcerpt, pendingInConversation, mentionAnswered, slackPermalink } from "../messages/slack";
@@ -111,7 +113,9 @@ status = CASE
 export async function listSlackWaiting(db: Queryable, options: { limit?: number } = {}): Promise<SlackWaiting[]> {
   const { rows } = await db.query<SlackWaiting>(
     `SELECT w.id, w.kind, w.place, w.author,
-            CASE WHEN t.private_mode THEN 'Conversation privée' ELSE w.excerpt END AS excerpt, w.messages, w.permalink, w.received_at AS "receivedAt", w.task_id AS "taskId",w.person_id AS "personId",w.context_id AS "contextId",w.reply_due::text AS due,w.show_identity AS "showIdentity",w.link_revision AS revision, w.thread_id AS "threadId"
+            CASE WHEN t.private_mode THEN 'Conversation privée' ELSE w.excerpt END AS excerpt, w.messages, w.permalink, w.received_at AS "receivedAt", w.task_id AS "taskId",w.person_id AS "personId",w.context_id AS "contextId",w.reply_due::text AS due,w.show_identity AS "showIdentity",w.link_revision AS revision,
+            CASE WHEN w.kind = 'dm' THEN w.thread_id END AS "threadId",
+            CASE WHEN w.kind = 'mention' AND w.thread_id IS NOT NULL THEN json_build_object('threadId', w.thread_id, 'entryId', w.entry_id, 'private', t.private_mode) END AS "inChannel"
        FROM slack_waiting w JOIN connectors c ON c.id = w.connector_id AND c.enabled
        -- Exclue ou privée : la règle de la conversation vaut aussi pour ce qui attend.
        LEFT JOIN message_threads t ON t.id = w.thread_id

@@ -1,6 +1,6 @@
 """Relève locale facultative. Lecture seule, sauf si Alex a activé l'écriture (agent.py ecriture) :
 marquer lu ce qu'il a lu dans SYLAS, envoyer ce qu'il y a envoyé. Jamais rien d'autre dans Beeper.
-Un fichier ne quitte le Mac que si Alex l'a demandé dans SYLAS, un à la fois."""
+Un fichier ne quitte le Mac que si Alex l'a demandé dans SYLAS, un à la fois ; il n'y entre que s'il l'envoie de là."""
 from datetime import datetime, timezone, timedelta
 from getpass import getpass
 import hashlib
@@ -238,6 +238,7 @@ def backfill(account, name, archive, get_page, send):
 # Relève 2.1 : les non-lus de Beeper, puis (si Alex l'a activé) ses lectures et ses envois.
 UNREAD_CHATS = 50
 SEND_WAIT = 20
+FILE_WAIT = 60
 SPECIAL = re.compile(r"([\\`*_~\[\]<>#|])")
 
 
@@ -328,10 +329,13 @@ def literal(text):
     return re.sub(r"(?m)^(\s*)([-+]|[0-9]+(?=[.)]\s))", lambda m: m[1] + ("\\" + m[2] if m[2] in "-+" else m[2] + "\\"), out)
 
 
-def deliver(beeper, chat, text, sleep=time.sleep):
+def deliver(beeper, chat, text, sleep=time.sleep, piece=None):
     """Un envoi, une seule fois. Rend l'issue pour SYLAS ; dans le doute « uncertain », jamais un second essai."""
+    body = {"text": text} if text or not piece else {}
+    if piece:
+        body["attachment"] = piece
     try:
-        answer = request(None, chat_path(chat, "/messages"), beeper, {"text": text})
+        answer = request(None, chat_path(chat, "/messages"), beeper, body)
         pending = answer["pendingMessageID"]
         # Une conversation fusionnée part par l'une de ses conversations membres : c'est là qu'on relit le message.
         target = answer.get("chatID") or chat
@@ -345,7 +349,8 @@ def deliver(beeper, chat, text, sleep=time.sleep):
         return dict(outcome="uncertain", error="delai") if err.reached else dict(outcome="failed", error="indisponible")
     except (KeyError, TypeError, AttributeError):
         return dict(outcome="uncertain", error="autre")
-    for _ in range(SEND_WAIT // 2):
+    # Un fichier met plus longtemps à partir qu'un texte.
+    for _ in range((FILE_WAIT if piece else SEND_WAIT) // 2):
         sleep(2)
         try:
             message = request(None, chat_path(target, "/messages/" + quote(str(pending), safe="")), beeper)
@@ -379,7 +384,10 @@ def push_sends(config, sleep=time.sleep):
             if account not in tested or config["selected"].get(account) != item["platform"] or chat.get("isReadOnly") is True:
                 result = dict(outcome="failed", error="refuse")
             else:
-                result = deliver(beeper, item["chat"], literal(item["text"]) if tested[account] else item["text"], sleep)
+                text = literal(item["text"]) if tested[account] else item["text"]
+                piece, error = prepare_file(config, chat, item, text) if item.get("file") else (None, None)
+                # Le fichier n'est pas arrivé jusqu'à Beeper : aucun message n'est parti, pas même le texte seul.
+                result = dict(outcome="failed", error=error) if error else deliver(beeper, item["chat"], text, sleep, piece)
         except Failure as err:
             result = dict(outcome="failed", error="introuvable" if err.status == 404 else "indisponible")
         result.pop("text", None)
@@ -434,6 +442,93 @@ def upload(host, path, token, data):
         raise failure("SYLAS inaccessible ou réponse non reconnue.") from None
     finally:
         conn.close()
+
+
+# Relève 2.3 : une photo ou un fichier qu'Alex envoie depuis SYLAS, un par message.
+def number(value):
+    return value if isinstance(value, (int, float)) else 0
+
+
+def limits(chat, item, text):
+    """Ce que cette messagerie dit refuser, su avant d'envoyer. Sans information, c'est Beeper qui tranche."""
+    known = chat.get("capabilities")
+    known = known.get("attachments") if isinstance(known, dict) else None
+    if not isinstance(known, dict) or not known:
+        return None
+    mime = item["file"].get("mime") or "application/octet-stream"
+    family = mime.split("/")[0]
+    rule = known.get("m." + family if family in ("image", "video", "audio") else "m.file")
+    if not isinstance(rule, dict):
+        return "format"
+    levels = rule.get("mimeTypes")
+    if isinstance(levels, dict) and not any(number(levels.get(k)) > 0 for k in (mime, family + "/*", "*/*")):
+        return "format"
+    if 0 < number(rule.get("maxSize")) < item["file"]["size"]:
+        return "trop_lourd"
+    # Une légende refusée serait perdue sans rien dire : mieux vaut ne rien envoyer et l'expliquer.
+    if text and ("caption" in rule and number(rule["caption"]) <= 0 or 0 < number(rule.get("maxCaptionLength")) < len(text)):
+        return "legende"
+    return None
+
+
+def download(host, path, token):
+    # Comme request() : HTTPS vérifié, aucun proxy, aucune redirection ; borné pendant la lecture.
+    conn = http.client.HTTPSConnection(host, timeout=60)
+    try:
+        conn.request("GET", path, None, {"Authorization": "Bearer " + token})
+        res = conn.getresponse()
+        if res.status != 200:
+            raise failure(f"SYLAS · HTTP {res.status}.", res.status, True)
+        return res.read(MEDIA_MAX + 1)
+    except (OSError, http.client.HTTPException):
+        raise failure("SYLAS inaccessible ou réponse non reconnue.") from None
+    finally:
+        conn.close()
+
+
+def put_asset(token, data, name, mime):
+    """Confie les octets au Beeper de ce Mac (dossier temporaire à lui). Rien n'est encore envoyé à personne."""
+    mark = "sylas" + os.urandom(16).hex()
+    fields = dict(fileName=name, **({"mimeType": mime} if mime else {}))
+    head = "".join(f'--{mark}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n' + re.sub(r"[\r\n]+", " ", value) + "\r\n"
+                   for key, value in fields.items())
+    head += (f'--{mark}\r\nContent-Disposition: form-data; name="file"; filename="fichier"\r\n'
+             f"Content-Type: {mime or 'application/octet-stream'}\r\n\r\n")
+    conn = http.client.HTTPConnection("127.0.0.1", 23373, timeout=60)
+    try:
+        conn.request("POST", "/v1/assets/upload", head.encode() + data + f"\r\n--{mark}--\r\n".encode(),
+                     {"Authorization": "Bearer " + token, "Accept": "application/json",
+                      "Content-Type": "multipart/form-data; boundary=" + mark})
+        res = conn.getresponse()
+        if not 200 <= res.status < 300:
+            raise failure(f"Beeper · HTTP {res.status}.", res.status, True)
+        answer = json.loads(res.read(65536))
+    except (OSError, ValueError, http.client.HTTPException):
+        raise failure("Beeper inaccessible ou réponse non reconnue.") from None
+    finally:
+        conn.close()
+    if not isinstance(answer, dict) or answer.get("error") or not isinstance(answer.get("uploadID"), str) or not answer["uploadID"]:
+        raise failure("Beeper n'a pas gardé le fichier.", 422, True)
+    return answer["uploadID"]
+
+
+def prepare_file(config, chat, item, text):
+    """Le fichier de cet envoi, de SYLAS vers Beeper : la référence à joindre, ou la raison de ne rien envoyer."""
+    error = limits(chat, item, text)
+    if error:
+        return None, error
+    wanted = item["file"]
+    try:
+        data = download(config["host"], "/api/capture/messages/envois/" + quote(item["id"], safe=""), config["sylas"])
+    except Failure as err:
+        return None, "introuvable" if err.status == 404 else "indisponible"
+    if not data or len(data) != wanted["size"]:
+        return None, "indisponible"
+    try:
+        upload_id = put_asset(config["beeper"], data, wanted["name"], wanted.get("mime"))
+    except Failure as err:
+        return None, {401: "refuse", 403: "refuse", 413: "trop_lourd", 415: "format"}.get(err.status, "indisponible" if not err.status else "autre")
+    return dict(uploadID=upload_id, fileName=wanted["name"], **({"mimeType": wanted["mime"]} if wanted.get("mime") else {})), None
 
 
 def find_message(beeper, account, item):

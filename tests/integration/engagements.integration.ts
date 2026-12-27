@@ -139,7 +139,8 @@ it("une promesse dite par message puis par mail n'en fait qu'une, et une seule t
   const traces = await db.pool.query(
     `SELECT payload::text AS t FROM events WHERE type = 'engagements.changed' UNION ALL SELECT content_encrypted FROM commitments`,
   );
-  expect(JSON.stringify(traces.rows)).not.toMatch(/budget|Noa/i);
+  // Le hasard d'un texte chiffré peut contenir « noa » : on n'y cherche que des mots entiers.
+  expect(JSON.stringify(traces.rows)).not.toMatch(/budget|\bNoa\b/);
 });
 
 it("la preuve est montrée, jamais appliquée ; une réponse vague reste à vérifier", async () => {

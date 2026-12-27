@@ -2,6 +2,7 @@ import { decryptField, sha256, type Keyring } from "../../lib/crypto/field-encry
 import type { Queryable } from "../../lib/db";
 import { isModuleEnabled } from "../../lib/modules/settings";
 import { stripQuotedReply } from "../mail/html";
+import { heardVoices } from "../messages/transcripts";
 
 /**
  * Les textes relus pour repérer promesses et changements (Communication V7, étape 12C) : messages et mails récents déjà
@@ -13,7 +14,7 @@ export type SourceText = {
   mine: boolean;
   at: Date;
   text: string;
-  /** « Mails » ou la plateforme. */
+  /** « Mails » ou la plateforme ; « … · vocal » quand le texte vient d'une transcription. */
   place: string;
   href: string;
   /** La conversation d'où vient le texte : un fil de messagerie, ou un fil de mails. */
@@ -60,20 +61,28 @@ export async function messageTexts(
       person: string | null;
       context_id: string | null;
     }>(
-      `SELECT e.id, e.thread_id, e.content_encrypted AS content, e.direction, e.sent_at, e.sort_key, t.title_encrypted AS title, t.kind,
+      // Un canal bavard ne prend pas la place des conversations : ses messages passent après, s'il en reste (18A).
+      `SELECT * FROM (SELECT e.id, e.thread_id, e.content_encrypted AS content, e.direction, e.sent_at, e.sort_key, t.title_encrypted AS title, t.kind,
               a.platform, t.person_id, pi.title AS person, t.context_id
          FROM message_entries e JOIN message_threads t ON t.id = e.thread_id JOIN message_accounts a ON a.id = t.account_id
          LEFT JOIN items pi ON pi.id = t.person_id AND pi.archived_at IS NULL
         WHERE e.deleted_at IS NULL AND e.kind IN ('text', 'media') AND t.excluded_at IS NULL AND NOT t.private_mode
           AND e.sent_at > $1 AND ($2::uuid IS NULL OR e.thread_id = $2)
-        ORDER BY e.sent_at DESC, e.sort_key DESC LIMIT ${MESSAGE_LIMIT}`,
+        ORDER BY t.kind = 'channel', e.sent_at DESC, e.sort_key DESC LIMIT ${MESSAGE_LIMIT}) x ORDER BY x.sent_at DESC, x.sort_key DESC`,
       [options.since, options.threadId ?? null],
     )
   ).rows;
+  const heard = await heardVoices(
+    db,
+    keys,
+    rows.map((r) => r.id),
+  );
   const titles = new Map<string, string>();
   const texts = rows.flatMap((r): SourceText[] => {
     const content = JSON.parse(decryptField(keys, r.content, `message_entries/${r.id}`)) as { author: string | null; text: string };
-    if (!content.text.trim()) return [];
+    const spoken = content.text.trim() ? "" : (heard.get(r.id)?.text ?? "");
+    const text = spoken || content.text;
+    if (!text.trim()) return [];
     if (!titles.has(r.thread_id))
       titles.set(r.thread_id, r.title ? decryptField(keys, r.title, `message_threads/${r.thread_id}`) : (r.person ?? "Conversation"));
     const title = titles.get(r.thread_id)!;
@@ -84,8 +93,8 @@ export async function messageTexts(
         ref: { type: "message", id: r.id },
         mine,
         at: r.sent_at,
-        text: content.text,
-        place: r.platform,
+        text,
+        place: spoken ? `${r.platform} · vocal` : r.platform,
         href: `/messages?fil=${r.thread_id}#bulle-${r.id}`,
         thread: r.thread_id,
         threadTitle: title,

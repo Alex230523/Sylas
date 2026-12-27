@@ -52,7 +52,7 @@ export async function linkSlackThreads(db: Queryable, keys: Keyring, connectorId
   // Une échéance tombe quand un nouveau message arrive après une réponse : la conversation suit l'échange.
   await db.query(
     `UPDATE message_threads t SET reply_due = w.reply_due FROM slack_waiting w
-      WHERE w.connector_id = $1 AND w.thread_id = t.id AND w.status = 'waiting' AND t.reply_due IS DISTINCT FROM w.reply_due`,
+      WHERE w.connector_id = $1 AND w.kind = 'dm' AND w.thread_id = t.id AND w.status = 'waiting' AND t.reply_due IS DISTINCT FROM w.reply_due`,
     [connectorId],
   );
   return linked;
@@ -63,7 +63,7 @@ export const mirrorToWaiting = (db: Queryable, threadId: string) =>
   db.query(
     `UPDATE slack_waiting w SET person_id = t.person_id, context_id = t.context_id, reply_due = t.reply_due,
             show_identity = w.show_identity AND w.person_id IS NOT DISTINCT FROM t.person_id, link_revision = w.link_revision + 1
-       FROM message_threads t WHERE t.id = $1 AND w.thread_id = t.id`,
+       FROM message_threads t WHERE t.id = $1 AND w.thread_id = t.id AND w.kind = 'dm'`,
     [threadId],
   );
 
@@ -71,7 +71,7 @@ export const mirrorToWaiting = (db: Queryable, threadId: string) =>
 export async function mirrorToThread(db: Queryable, waitingId: string): Promise<{ threadId: string; before: string | null } | null> {
   const row = (
     await db.query<{ id: string; before: string | null }>(
-      `SELECT t.id, t.context_id AS before FROM slack_waiting w JOIN message_threads t ON t.id = w.thread_id WHERE w.id = $1 FOR UPDATE OF t`,
+      `SELECT t.id, t.context_id AS before FROM slack_waiting w JOIN message_threads t ON t.id = w.thread_id WHERE w.id = $1 AND w.kind = 'dm' FOR UPDATE OF t`,
       [waitingId],
     )
   ).rows[0];
@@ -82,6 +82,30 @@ export async function mirrorToThread(db: Queryable, waitingId: string): Promise<
     [waitingId],
   );
   return { threadId: row.id, before: row.before };
+}
+
+/** L'heure Slack d'une clé d'ordre : elle y est complétée de zéros (« 0000…1767254400.000100000 »). */
+export const slackTs = (sortKey: string) => sortKey.replace(/^0+/, "").slice(0, -3);
+
+/**
+ * Une mention rejoint son message dans son canal gardé (18A) : elle s'y ouvre, et le mode privé ou l'exclusion du canal
+ * vaut pour elle. Contact, projet et échéance restent les siens : un canal n'est pas un échange.
+ */
+export async function linkSlackMentions(db: Queryable, keys: Keyring, connectorId: string): Promise<void> {
+  const mentions = (
+    await db.query<{ id: string; channel_id: string; message_ts: string }>(
+      "SELECT id, channel_id, message_ts FROM slack_waiting WHERE connector_id = $1 AND kind = 'mention' AND status = 'waiting' AND entry_id IS NULL",
+      [connectorId],
+    )
+  ).rows;
+  for (const m of mentions)
+    await db.query(
+      `UPDATE slack_waiting w SET thread_id = t.id,
+              entry_id = (SELECT e.id FROM message_entries e WHERE e.thread_id = t.id AND e.native_key = ANY($3) AND e.deleted_at IS NULL)
+         FROM message_threads t JOIN message_accounts a ON a.id = t.account_id AND a.source = 'slack'
+        WHERE w.id = $1 AND t.native_key = ANY($2)`,
+      [m.id, keyedDigests(keys, m.channel_id, THREAD_CONTEXT), keyedDigests(keys, m.message_ts, ENTRY_CONTEXT)],
+    );
 }
 
 export type SlackRoot = { chat: string; root: string; latestReply: string };
@@ -104,8 +128,7 @@ export async function staleSlackThreads(
     ).rows[0];
     if (!row || row.excluded) continue;
     if (row.last && row.last >= entrySortKey({ sortKey: r.latestReply, timestamp: "", id: r.latestReply })) continue;
-    // La clé d'ordre est l'heure Slack complétée de zéros : « 0000…1767254400.000100000 ».
-    stale.push({ ...r, since: row.last ? row.last.replace(/^0+/, "").slice(0, -3) : null });
+    stale.push({ ...r, since: row.last ? slackTs(row.last) : null });
   }
   return stale;
 }
