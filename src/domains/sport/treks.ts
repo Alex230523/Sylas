@@ -17,7 +17,10 @@ import { insertWorkout } from "./workouts";
  * jours), et les compagnons de route (fiches de Contacts).
  *
  * La trace est chiffrée (elle dit où Alex habite et où il dort) avec un
- * contexte propre à sa séance ; elle n'est déchiffrée que pour la page Trek.
+ * contexte propre à sa séance ; elle n'est déchiffrée que pour la page Trek et,
+ * depuis le 26/12/2026 (décision d'Alex), pour dire sur la fiche d'un voyage si la
+ * séance a eu lieu sur place (`travel/trip-sources.ts` : un verdict, jamais une
+ * coordonnée).
  */
 export const TRACK_CONTEXT = (workoutId: string) => `workout_tracks.points:${workoutId}`;
 /** Sports qu'on montre comme des randonnées. */

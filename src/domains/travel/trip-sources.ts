@@ -1,16 +1,26 @@
+import type { Keyring } from "../../lib/crypto/field-encryption";
 import type { Queryable } from "../../lib/db";
 import { isModuleEnabled } from "../../lib/modules/settings";
 import { addDays, startOfLocalDay } from "../../lib/time";
 import type { Sport } from "../sport/format";
+import type { TrackPoint } from "../sport/tracks";
+import { readTrack } from "../sport/treks";
+import { haversineKm } from "./geo";
 import type { SportPart } from "./sport-totals";
 
 /**
  * Atlas, lot 16 : ce que les autres modules savent d'un voyage.
  *
  * - Le sport pendant le voyage : les séances faites entre le premier et le
- *   dernier jour. Le rapprochement se fait par les DATES seulement : SYLAS ne
- *   lit pas la trace d'une séance (elle est chiffrée et dit où Alex dort), il
- *   ne prétend donc pas que la séance a eu lieu sur place. Rien n'est écrit.
+ *   dernier jour, rapprochées par les DATES. Rien n'est écrit.
+ * - Sur place ou non (décision d'Alex du 26/12/2026) : sur la fiche d'un
+ *   voyage seulement, la trace d'une séance est déchiffrée le temps de la
+ *   comparer aux étapes du voyage. Il n'en sort qu'un verdict (« sur place,
+ *   près de telle étape », « hors des étapes », « on ne sait pas ») et une
+ *   distance arrondie au kilomètre : aucune coordonnée, rien de gardé, rien
+ *   de journalisé. Sans trace (salle, séance saisie à la main) ou sans étape
+ *   située : on ne sait pas, et on le dit. Les statistiques et le bilan
+ *   restent rapprochés par les dates seules.
  * - Les sources d'un voyage : pour chacune, si elle a servi, si elle est
  *   disponible, éteinte ou pas branchée, et où la régler. Chaque source est un
  *   branchement qui existe déjà ; ce fichier n'en ajoute aucun.
@@ -19,6 +29,33 @@ import type { SportPart } from "./sport-totals";
  * Sport éteint, aucune séance n'est lue ; jamais de fréquence cardiaque ni de
  * calories (santé) ; rien de tout cela ne va à l'assistant.
  */
+/** Une séance compte « sur place » si sa trace passe à moins de tant de kilomètres d'une étape située. */
+export const SPORT_PLACE_KM = 25;
+/** Pas plus de tant de traces déchiffrées pour une fiche de voyage ; au-delà : « on ne sait pas ». */
+export const SPORT_TRACKS_READ = 100;
+
+export type WorkoutPlace =
+  /** La trace passe près d'une étape : laquelle, et à combien (kilomètres entiers). */
+  | { state: "on_site"; stop: string; km: number }
+  /** La trace ne passe près d'aucune étape située. */
+  | { state: "elsewhere" }
+  /** Pas de trace, trace illisible, ou aucune étape située. */
+  | { state: "unknown" };
+
+type LocatedStop = { name: string; latitude: number; longitude: number };
+
+/** Pur : le verdict d'une trace face aux étapes situées. La distance est la plus courte d'un point de la trace à une étape. */
+export function workoutPlace(track: readonly Pick<TrackPoint, "lat" | "lon">[] | null, stops: readonly LocatedStop[]): WorkoutPlace {
+  if (!track?.length || !stops.length) return { state: "unknown" };
+  let best: { stop: string; km: number } | null = null;
+  for (const stop of stops)
+    for (const point of track) {
+      const km = haversineKm({ latitude: point.lat, longitude: point.lon }, stop);
+      if (!best || km < best.km) best = { stop: stop.name, km };
+    }
+  return best && best.km <= SPORT_PLACE_KM ? { state: "on_site", stop: best.stop, km: Math.round(best.km) } : { state: "elsewhere" };
+}
+
 export type TripWorkout = {
   id: string;
   /** Jour de la séance, à l'heure de Bruxelles. */
@@ -30,6 +67,8 @@ export type TripWorkout = {
   elevationGainM: number | null;
   indoor: boolean | null;
   hasTrack: boolean;
+  /** Sur place ou non ; absent quand la question n'a pas été posée (pas de clé, pas d'étapes données). */
+  place?: WorkoutPlace;
 };
 export type SportTotals = {
   count: number;
@@ -38,6 +77,8 @@ export type SportTotals = {
   distanceM: number;
   elevationGainM: number;
   outdoor: number;
+  /** Séances dont la trace passe près d'une étape ; null quand la question n'a pas été posée. */
+  onSite: number | null;
 };
 export type TripSport =
   | { state: "off" }
@@ -53,6 +94,7 @@ export function sportTotals(workouts: readonly TripWorkout[]): SportTotals {
     distanceM: workouts.reduce((n, w) => n + (w.distanceM ?? 0), 0),
     elevationGainM: workouts.reduce((n, w) => n + (w.elevationGainM ?? 0), 0),
     outdoor: workouts.filter((w) => w.indoor === false || w.hasTrack).length,
+    onSite: workouts.some((w) => w.place) ? workouts.filter((w) => w.place?.state === "on_site").length : null,
   };
 }
 
@@ -99,6 +141,8 @@ export async function tripSport(
   db: Queryable,
   trip: { id: string; startsOn: string | null; endsOn: string | null },
   today: string,
+  /** Pour dire « sur place » : la clé qui déchiffre les traces, et les étapes du voyage. Absent : par les dates seulement. */
+  where?: { keyring: Keyring; stops: readonly { name: string; latitude: number | null; longitude: number | null }[] },
 ): Promise<TripSport> {
   if (!(await isModuleEnabled(db, "sport"))) return { state: "off" };
   if (!trip.startsOn || !trip.endsOn || trip.startsOn > today) return { state: "not_started" };
@@ -134,6 +178,22 @@ export async function tripSport(
     indoor: r.indoor,
     hasTrack: r.has_track,
   }));
+  if (where) {
+    const stops = where.stops.flatMap((s) =>
+      s.latitude !== null && s.longitude !== null ? [{ name: s.name, latitude: s.latitude, longitude: s.longitude }] : [],
+    );
+    let read = 0;
+    for (const workout of workouts) {
+      if (!workout.hasTrack || !stops.length || read >= SPORT_TRACKS_READ) {
+        workout.place = { state: "unknown" };
+        continue;
+      }
+      read++;
+      // Une trace illisible (clé changée, donnée abîmée) ne casse pas la fiche : on ne sait pas, c'est tout.
+      const track = await readTrack(db, where.keyring, workout.id).catch(() => null);
+      workout.place = workoutPlace(track, stops);
+    }
+  }
   return { state: "ready", from: trip.startsOn, to, workouts, totals: sportTotals(workouts) };
 }
 

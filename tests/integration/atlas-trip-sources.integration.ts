@@ -112,6 +112,54 @@ describe("sport pendant le voyage", () => {
   });
 });
 
+describe("une séance sur place ou non (la trace comparée aux étapes)", () => {
+  // La randonnée du 18 a une trace autour de (35,50 ; −5,30). L'autre séance n'en a pas.
+  const near = { name: "Étape proche fictive", latitude: 35.55, longitude: -5.3 };
+  const far = { name: "Étape lointaine fictive", latitude: 48.85, longitude: 2.35 };
+  const places = async (stops: { name: string; latitude: number | null; longitude: number | null }[], key = keyring) => {
+    const sport = await tripSport(db.pool, trip(), "2026-12-25", { keyring: key, stops });
+    if (sport.state !== "ready") throw new Error("le sport devrait être prêt");
+    return sport;
+  };
+
+  it("sur place près d'une étape ; sans trace, on ne sait pas", async () => {
+    const sport = await places([far, near]);
+    expect(sport.workouts.map((w) => w.place)).toEqual([{ state: "unknown" }, { state: "on_site", stop: "Étape proche fictive", km: 3 }]);
+    expect(sport.totals.onSite).toBe(1);
+  });
+
+  it("hors des étapes quand aucune n'est à moins de 25 km", async () => {
+    const sport = await places([far]);
+    expect(sport.workouts[1]!.place).toEqual({ state: "elsewhere" });
+    expect(sport.totals.onSite).toBe(0);
+  });
+
+  it("aucune étape située : on ne sait pas, pour toutes", async () => {
+    const sport = await places([{ name: "Étape sans position fictive", latitude: null, longitude: null }]);
+    expect(sport.workouts.map((w) => w.place?.state)).toEqual(["unknown", "unknown"]);
+    expect((await places([])).workouts.map((w) => w.place?.state)).toEqual(["unknown", "unknown"]);
+  });
+
+  it("une trace illisible (autre clé) ne casse rien : on ne sait pas", async () => {
+    const sport = await places([near], parseKeyring(`autre:${generateKey()}`));
+    expect(sport.workouts[1]!.place).toEqual({ state: "unknown" });
+  });
+
+  it("aucune coordonnée de la trace ne sort, et rien n'est écrit", async () => {
+    const before = (await db.pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM events`)).rows[0]!.n;
+    const text = JSON.stringify(await places([near, far]));
+    expect(text).not.toMatch(/35\.5\d|-5\.3/);
+    expect((await db.pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM events`)).rows[0]!.n).toBe(before);
+  });
+
+  it("sans clé ni étapes données : par les dates seulement, comme avant", async () => {
+    const sport = await tripSport(db.pool, trip(), "2026-12-25");
+    if (sport.state !== "ready") throw new Error("le sport devrait être prêt");
+    expect(sport.workouts.every((w) => w.place === undefined)).toBe(true);
+    expect(sport.totals.onSite).toBeNull();
+  });
+});
+
 describe("sport de tous les voyages, en une lecture", () => {
   it("rend les mêmes séances que la fiche de chaque voyage, en nombres seulement", async () => {
     const all = (await allTripsSport(db.pool, "2026-12-25"))!;
