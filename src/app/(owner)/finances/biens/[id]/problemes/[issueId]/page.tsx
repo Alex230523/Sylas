@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { formatDayYear } from "@/components/format";
 import { Empty, Panel, Tag } from "@/components/hud";
