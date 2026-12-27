@@ -46,3 +46,13 @@ Un clic fait exactement ce qu'il faisait : une demande de la page, une fois.
 
 `tests/e2e/sans-prechargement.spec.ts` (projet `sans-prechargement`) : quatre pages affichées, menu survolé, aucune
 requête de préchargement ; un clic du menu mène à sa page avec une seule demande.
+
+## La police « Times » chez Alex (même jour)
+
+Sa capture montre toute l'interface en police à empattements. Ce n'est pas la police du style Givre : c'est le
+repli du navigateur quand la feuille des polices n'est pas arrivée. `--font-ui` valait
+`var(--font-jakarta), var(--font-inter), …` : sans la feuille, les deux variables n'existent pas, toute la
+déclaration devient invalide et le navigateur prend sa police par défaut. Chaque `var()` a maintenant son repli :
+une feuille manquante donne la police du système, lisible et proche. Cela ne dit pas pourquoi la feuille n'est pas
+arrivée : c'est le même symptôme que les pages qui ne changent pas (des requêtes lentes ou perdues entre Safari et
+SYLAS), à vérifier sur le Mac (`tailscale ping`, direct ou relais).
