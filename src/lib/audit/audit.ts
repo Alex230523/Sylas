@@ -137,6 +137,8 @@ export const AUDIT_ACTIONS = [
   "finances.consent_updated",
   "finances.settings_changed",
   "finances.advance_marked",
+  // Biens immobiliers (ADR 0068) : le retrait d'un bien, sans adresse ni montant.
+  "finances.property_removed",
   // Lot 5 · Sport (ADR 0028) : réglages, plan, matériel, Strava ; jamais une mesure de santé.
   "sport.settings_changed",
   "sport.routine_created",

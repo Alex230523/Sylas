@@ -410,6 +410,12 @@ export const EVENT_SCHEMAS = {
   "finance.suggestion_made": z.object({ status: z.enum(["proposed", "applied", "failed"]) }),
   "finance.bank_sync_requested": z.object({ newTransactions: count, failed: z.boolean() }),
   "finance.advance_marked": z.object({ contextId: z.string().nullable() }),
+  // Biens immobiliers (ADR 0068) : ce qui a changé, jamais une adresse, un nom ni un montant.
+  "finance.property_changed": z.object({
+    part: z.enum(["property", "lease", "charge"]),
+    action: z.enum(["created", "updated", "removed"]),
+    kind: z.enum(["appartement", "maison", "studio", "kot", "garage", "commerce", "terrain", "autre"]),
+  }),
   // Lot 5 · Sport (ADR 0028) : jamais un nom de séance, une note ni une mesure de santé.
   "sport.workout_recorded": z.object({
     source: z.enum(["apple_health", "basic_fit", "manual", "strava_archive"]),
@@ -785,6 +791,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "finance.suggestion_made": "Finances : catégorie proposée",
   "finance.bank_sync_requested": "Finances : synchro bancaire",
   "finance.advance_marked": "Finances : avance à rembourser",
+  "finance.property_changed": "Finances : bien immobilier",
   "sport.workout_recorded": "Sport : séance enregistrée",
   "sport.arrival_noted": "Sport : arrivée à la salle",
   "sport.workout_dismissed": "Sport : arrivée sans séance",

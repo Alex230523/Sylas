@@ -387,6 +387,21 @@ const writesGoThroughActions = {
             message: "Séance de sport : passer par une action (ownerAction, ADR 0045).",
           },
           {
+            name: "@/domains/finances/properties",
+            importNames: [
+              "createProperty",
+              "updateProperty",
+              "removeProperty",
+              "createLease",
+              "updateLease",
+              "removeLease",
+              "createCharge",
+              "updateCharge",
+              "removeCharge",
+            ],
+            message: "Écriture d'un bien immobilier : passer par une action (ownerAction, ADR 0045).",
+          },
+          {
             name: "@/domains/inventory/objects",
             importNames: [
               "createObject",

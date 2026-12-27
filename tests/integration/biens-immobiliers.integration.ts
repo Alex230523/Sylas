@@ -1,0 +1,344 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { runAction } from "@/actions/run";
+import { listAudit } from "@/lib/audit/audit";
+import { generateKey, parseKeyring } from "@/lib/crypto/field-encryption";
+import { listEvents } from "@/lib/events/events";
+import { getItem } from "@/lib/items/items";
+import { linkItems, listLinks } from "@/lib/items/links";
+import { createPerson } from "@/domains/crm/people";
+import { storeInVault } from "@/domains/documents/documents";
+import {
+  counterpartChoices,
+  createCharge,
+  createLease,
+  createProperty,
+  getProperty,
+  listCharges,
+  listLeases,
+  listProperties,
+  propertyBook,
+  propertyDocumentCandidates,
+  propertyDocuments,
+  removeCharge,
+  removeLease,
+  removeProperty,
+  updateCharge,
+  updateLease,
+  updateProperty,
+} from "@/domains/finances/properties";
+import { createTestDatabase, type TestDatabase } from "../support/database";
+
+/**
+ * Biens immobiliers (ADR 0068) contre une vraie base : fiche, case « j'utilise
+ * ce logement », baux et contact qui loue, charges, année d'un bien, documents
+ * reliés, actions. Adresses, noms et montants fictifs.
+ */
+let db: TestDatabase;
+const keyring = parseKeyring(`test:${generateKey()}`);
+const today = "2027-03-15";
+
+beforeAll(async () => {
+  db = await createTestDatabase("biens_immobiliers");
+});
+
+afterAll(async () => {
+  await db?.drop();
+});
+
+describe("fiche d'un bien", () => {
+  it("crée un élément « property » : projet par défaut, cherchable, événement sans contenu", async () => {
+    const id = await createProperty(
+      db.pool,
+      { name: "Appartement fictif", city: "Bruxelles", postalCode: "1000", region: "bruxelles" },
+      "owner",
+    );
+    const property = (await getProperty(db.pool, id))!;
+    expect(property).toMatchObject({
+      name: "Appartement fictif",
+      kind: "appartement",
+      role: "owner",
+      stage: "projet",
+      usedByMe: false,
+      country: "BE",
+      region: "bruxelles",
+      sharePct: 100,
+      priceCents: null,
+    });
+    const item = (await getItem(db.pool, id))!;
+    expect(item).toMatchObject({ kind: "property", title: "Appartement fictif", context_id: "perso" });
+    const event = (await listEvents(db.pool, { type: "finance.property_changed", itemId: id }))[0]!;
+    expect(event.payload).toEqual({ part: "property", action: "created", kind: "appartement" });
+    expect(JSON.stringify(event.payload)).not.toContain("fictif");
+  });
+
+  it("modifie seulement ce qui est envoyé, coche « j'utilise ce logement », vide la région hors de Belgique", async () => {
+    const id = await createProperty(
+      db.pool,
+      { name: "Maison fictive", kind: "maison", stage: "actif", region: "wallonie", price: 250000, fees: 30000.5, surfaceM2: 140 },
+      "owner",
+    );
+    await updateProperty(db.pool, id, { usedByMe: true }, "owner");
+    let property = (await getProperty(db.pool, id))!;
+    expect(property).toMatchObject({
+      usedByMe: true,
+      kind: "maison",
+      stage: "actif",
+      priceCents: 250_000_00,
+      feesCents: 30_000_50,
+      surfaceM2: 140,
+    });
+
+    await updateProperty(db.pool, id, { name: "Maison renommée", price: null, country: "FR", notes: "Toit refait en 2020." }, "owner");
+    property = (await getProperty(db.pool, id))!;
+    expect(property).toMatchObject({
+      name: "Maison renommée",
+      priceCents: null,
+      feesCents: 30_000_50,
+      country: "FR",
+      region: null,
+      usedByMe: true,
+    });
+    expect(property.notes).toBe("Toit refait en 2020.");
+    await expect(updateProperty(db.pool, id, {}, "owner")).rejects.toThrow();
+    await expect(updateProperty(db.pool, "00000000-0000-4000-8000-000000000000", { usedByMe: false }, "owner")).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+  });
+
+  it("range les biens en cours avant les projets, puis les anciens", async () => {
+    await createProperty(db.pool, { name: "Ancien studio fictif", stage: "ancien" }, "owner");
+    const stages = (await listProperties(db.pool)).map((p) => p.stage);
+    expect(stages).toEqual([...stages].sort((a, b) => ["actif", "projet", "ancien"].indexOf(a) - ["actif", "projet", "ancien"].indexOf(b)));
+  });
+});
+
+describe("baux et contact qui loue", () => {
+  it("relie le locataire des Contacts au bien, et le délie quand plus aucun bail ne le nomme", async () => {
+    const propertyId = await createProperty(
+      db.pool,
+      { name: "Studio loué fictif", kind: "studio", stage: "actif", price: 120000 },
+      "owner",
+    );
+    const tenant = await createPerson(db.pool, { givenName: "Camille", familyName: "Exemple", inICloud: false }, "owner");
+    const other = await createPerson(db.pool, { givenName: "Noa", familyName: "Essai", inICloud: false }, "owner");
+    expect((await counterpartChoices(db.pool)).map((c) => c.label)).toEqual(expect.arrayContaining(["Camille Exemple", "Noa Essai"]));
+
+    const leaseId = await createLease(
+      db.pool,
+      propertyId,
+      {
+        counterpartId: tenant.id,
+        startsOn: "2026-09-01",
+        endsOn: "2029-08-31",
+        rent: 650,
+        charges: 40,
+        deposit: 1300,
+        depositKind: "compte_bloque",
+      },
+      "owner",
+    );
+    const lease = (await listLeases(db.pool, propertyId))[0]!;
+    expect(lease).toMatchObject({
+      id: leaseId,
+      counterpartId: tenant.id,
+      counterpartKind: "person",
+      counterpartName: "Camille Exemple",
+      kind: "residence_principale",
+      rentCents: 650_00,
+      chargesCents: 40_00,
+      chargesKind: "provision",
+      depositCents: 1_300_00,
+      depositKind: "compte_bloque",
+      endedOn: null,
+    });
+    // La fiche du contact montre le bien.
+    expect((await listLinks(db.pool, tenant.id)).map((l) => [l.label, l.item.title])).toEqual([["Concerné par", "Studio loué fictif"]]);
+
+    // Changer de locataire : l'ancien lien part, le nouveau arrive ; le reste du bail ne bouge pas.
+    await updateLease(db.pool, leaseId, { counterpartId: other.id }, "owner");
+    expect(await listLinks(db.pool, tenant.id)).toEqual([]);
+    expect((await listLinks(db.pool, other.id)).map((l) => l.item.title)).toEqual(["Studio loué fictif"]);
+    expect((await listLeases(db.pool, propertyId))[0]).toMatchObject({
+      counterpartName: "Noa Essai",
+      rentCents: 650_00,
+      endsOn: "2029-08-31",
+    });
+
+    // Un départ se note ; le loyer change sans toucher aux dates.
+    await updateLease(db.pool, leaseId, { endedOn: "2027-02-28", rent: 675.5 }, "owner");
+    expect((await listLeases(db.pool, propertyId))[0]).toMatchObject({ endedOn: "2027-02-28", rentCents: 675_50, startsOn: "2026-09-01" });
+
+    await removeLease(db.pool, leaseId, "owner");
+    expect(await listLeases(db.pool, propertyId)).toEqual([]);
+    expect(await listLinks(db.pool, other.id)).toEqual([]);
+    const parts = (await listEvents(db.pool, { type: "finance.property_changed", itemId: propertyId })).map(
+      (e) => `${(e.payload as { part: string }).part}:${(e.payload as { action: string }).action}`,
+    );
+    expect(parts).toEqual(expect.arrayContaining(["lease:created", "lease:updated", "lease:removed"]));
+  });
+
+  it("garde le lien tant qu'un autre bail du bien nomme le contact", async () => {
+    const propertyId = await createProperty(db.pool, { name: "Garage fictif", kind: "garage", stage: "actif" }, "owner");
+    const tenant = await createPerson(db.pool, { givenName: "Alix", familyName: "Test", inICloud: false }, "owner");
+    const first = await createLease(db.pool, propertyId, { counterpartId: tenant.id, startsOn: "2025-01-01", rent: 80 }, "owner");
+    const second = await createLease(db.pool, propertyId, { counterpartId: tenant.id, startsOn: "2026-01-01", rent: 90 }, "owner");
+    await removeLease(db.pool, first, "owner");
+    expect(await listLinks(db.pool, tenant.id)).toHaveLength(1);
+    await removeLease(db.pool, second, "owner");
+    expect(await listLinks(db.pool, tenant.id)).toEqual([]);
+  });
+
+  it("accepte un simple nom sans fiche, refuse un contact qui n'en est pas un et des dates à l'envers", async () => {
+    const propertyId = await createProperty(db.pool, { name: "Kot fictif", kind: "kot", stage: "actif" }, "owner");
+    await createLease(
+      db.pool,
+      propertyId,
+      { counterpartName: "Étudiant sans fiche", kind: "etudiant", startsOn: "2026-09-15", rent: 420 },
+      "owner",
+    );
+    expect((await listLeases(db.pool, propertyId))[0]).toMatchObject({
+      counterpartId: null,
+      counterpartName: "Étudiant sans fiche",
+      kind: "etudiant",
+    });
+
+    await expect(
+      createLease(db.pool, propertyId, { counterpartId: propertyId, startsOn: "2026-01-01", rent: 1 }, "owner"),
+    ).rejects.toMatchObject({
+      code: "INVALID_INPUT",
+    });
+    await expect(
+      createLease(db.pool, propertyId, { startsOn: "2026-01-01", endsOn: "2025-12-31", rent: 1 }, "owner"),
+    ).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    const leaseId = (await listLeases(db.pool, propertyId))[0]!.id;
+    await expect(updateLease(db.pool, leaseId, { endedOn: "2026-01-01" }, "owner")).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await expect(
+      createLease(db.pool, "00000000-0000-4000-8000-000000000000", { startsOn: "2026-01-01", rent: 1 }, "owner"),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+describe("charges et année d'un bien", () => {
+  it("calcule ce que le bien rapporte à partir des baux en cours et des charges actives", async () => {
+    const propertyId = await createProperty(
+      db.pool,
+      { name: "Appartement de rapport fictif", stage: "actif", price: 200000, fees: 25000 },
+      "owner",
+    );
+    await createLease(
+      db.pool,
+      propertyId,
+      { counterpartName: "Locataire fictif", startsOn: "2026-01-01", rent: 900, charges: 50 },
+      "owner",
+    );
+    const insurance = await createCharge(db.pool, propertyId, { label: "Assurance incendie", category: "assurance", amount: 600 }, "owner");
+    await createCharge(
+      db.pool,
+      propertyId,
+      { label: "Copropriété", category: "copropriete", amount: 100, period: "mois", recoverable: true },
+      "owner",
+    );
+    const old = await createCharge(
+      db.pool,
+      propertyId,
+      { label: "Ancien syndic", category: "gestion", amount: 300, endsOn: "2026-12-31" },
+      "owner",
+    );
+
+    // La plus lourde sur l'année d'abord.
+    expect((await listCharges(db.pool, propertyId)).map((c) => c.label)).toEqual(["Copropriété", "Assurance incendie", "Ancien syndic"]);
+    const entry = (await propertyBook(db.pool, today)).find((e) => e.property.id === propertyId)!;
+    expect(entry.figures).toMatchObject({
+      rentCents: 10_800_00,
+      chargesCents: 600_00,
+      recoverableCents: 1_200_00,
+      netCents: 10_200_00,
+      grossYieldPct: 4.8,
+      netYieldPct: 4.5,
+      runningLeases: 1,
+    });
+
+    await updateCharge(db.pool, insurance, { amount: 720 }, "owner");
+    expect((await listCharges(db.pool, propertyId)).find((c) => c.id === insurance)).toMatchObject({
+      amountCents: 720_00,
+      label: "Assurance incendie",
+      category: "assurance",
+      period: "an",
+      recoverable: false,
+    });
+    await expect(updateCharge(db.pool, old, { startsOn: "2027-01-01" }, "owner")).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await removeCharge(db.pool, old, "owner");
+    expect(await listCharges(db.pool, propertyId)).toHaveLength(2);
+    await expect(removeCharge(db.pool, old, "owner")).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+describe("liens avec le reste", () => {
+  it("montre les documents reliés au bien et propose les autres", async () => {
+    const propertyId = await createProperty(db.pool, { name: "Bien à documents fictif" }, "owner");
+    const contract = await storeInVault(
+      db.pool,
+      keyring,
+      { title: "Bail fictif signé", category: "contrat" },
+      { name: "bail.pdf", bytes: Buffer.from("%PDF-1.4\n% bail fictif\n") },
+      "owner",
+    );
+    expect((await propertyDocumentCandidates(db.pool)).map((d) => d.id)).toContain(contract);
+    await linkItems(db.pool, { fromItemId: contract, toItemId: propertyId, relation: "attached_to" }, "owner");
+    expect((await propertyDocuments(db.pool, propertyId)).map((d) => [d.title, d.category])).toEqual([["Bail fictif signé", "contrat"]]);
+  });
+});
+
+describe("retrait et actions", () => {
+  it("retire un bien : il sort des listes avec ses baux et ses charges, l'audit ne garde ni nom ni adresse", async () => {
+    const id = await createProperty(db.pool, { name: "Bien à retirer fictif", street: "Rue de l'Exemple 1", stage: "actif" }, "owner");
+    const leaseId = await createLease(db.pool, id, { counterpartName: "Locataire à retirer", startsOn: "2026-01-01", rent: 500 }, "owner");
+    const chargeId = await createCharge(db.pool, id, { label: "Charge à retirer", amount: 10 }, "owner");
+    await removeProperty(db.pool, id, "owner");
+    expect(await getProperty(db.pool, id)).toBeNull();
+    expect((await propertyBook(db.pool, today)).some((e) => e.property.id === id)).toBe(false);
+    expect((await listLeases(db.pool)).some((l) => l.id === leaseId)).toBe(false);
+    expect((await listCharges(db.pool)).some((c) => c.id === chargeId)).toBe(false);
+    await expect(updateLease(db.pool, leaseId, { rent: 1 }, "owner")).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(removeProperty(db.pool, id, "owner")).rejects.toMatchObject({ code: "NOT_FOUND" });
+    const entry = (await listAudit(db.pool, { limit: 50 })).find((e) => e.action === "finances.property_removed")!;
+    expect(entry.target).toBe(id);
+    expect(JSON.stringify(entry.details)).not.toMatch(/retirer|Exemple/);
+  });
+
+  it("passe par les actions de Finances", async () => {
+    const { id } = await runAction(db.pool, { kind: "owner" }, "finances.property.create", {
+      name: "Bien par action fictif",
+      role: "tenant",
+      stage: "actif",
+    });
+    await runAction(db.pool, { kind: "owner" }, "finances.property.update", { id, patch: { usedByMe: true } });
+    const { id: leaseId } = await runAction(db.pool, { kind: "owner" }, "finances.lease.create", {
+      propertyId: id,
+      counterpartName: "Bailleur fictif",
+      startsOn: "2026-06-01",
+      rent: 700,
+      charges: 60,
+    });
+    const { id: chargeId } = await runAction(db.pool, { kind: "owner" }, "finances.property_charge.create", {
+      propertyId: id,
+      label: "Électricité",
+      category: "energie",
+      amount: 55,
+      period: "mois",
+    });
+    await runAction(db.pool, { kind: "owner" }, "finances.lease.update", { id: leaseId, patch: { noticeMonths: 3 } });
+    await runAction(db.pool, { kind: "owner" }, "finances.property_charge.update", { id: chargeId, patch: { amount: 60 } });
+
+    const entry = (await propertyBook(db.pool, today)).find((e) => e.property.id === id)!;
+    expect(entry.property).toMatchObject({ role: "tenant", usedByMe: true });
+    expect(entry.leases[0]).toMatchObject({ noticeMonths: 3, counterpartName: "Bailleur fictif" });
+    // Locataire : 12 × (700 + 60) de bail, plus 12 × 60 d'électricité.
+    expect(entry.figures).toMatchObject({ netCents: -(9_120_00 + 720_00), netYieldPct: null });
+
+    await runAction(db.pool, { kind: "owner" }, "finances.property_charge.remove", { id: chargeId });
+    await runAction(db.pool, { kind: "owner" }, "finances.lease.remove", { id: leaseId });
+    await runAction(db.pool, { kind: "owner" }, "finances.property.remove", { id });
+    expect(await getProperty(db.pool, id)).toBeNull();
+  });
+});
