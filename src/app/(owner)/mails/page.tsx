@@ -49,6 +49,8 @@ import { formatAddress } from "@/domains/mail/addresses";
 import { pageAppearance } from "@/server/appearance";
 import { getKeyring, getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { ScrollTabs } from "@/components/scroll-tabs";
+import { MailNavBody } from "@/components/mail/nav-toggle";
 
 export const metadata = { title: "Mails" };
 
@@ -322,52 +324,54 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
             />
           )}
         </div>
-        <ul className="mail-nav-list">
-          {PRIMARY.map((id) => (
-            <li key={id}>{navLink({ vue: id }, CONVERSATION_VIEW_LABELS[id], countOf[id])}</li>
-          ))}
-        </ul>
-        <RememberedDetails id="projets" className="mail-nav-group" defaultOpen summary="Projets">
-          {projects.length === 0 ? (
-            <p className="tiny muted">Aucun projet.</p>
-          ) : (
-            <ul className="mail-nav-list">
-              {projects.map((p) => (
-                <li key={p.id}>{navLink({ projet: p.id }, p.label)}</li>
-              ))}
-            </ul>
-          )}
-        </RememberedDetails>
-        <RememberedDetails id="categories" className="mail-nav-group" defaultOpen summary="Catégories">
-          {sections.map((section) => (
-            <RememberedDetails
-              key={section.id}
-              id={`categories-${section.id}`}
-              className="mail-nav-subgroup"
-              defaultOpen={section.categories.some((c) => c.id === categoryId)}
-              summary={section.label}
-            >
+        <MailNavBody current={title}>
+          <ul className="mail-nav-list">
+            {PRIMARY.map((id) => (
+              <li key={id}>{navLink({ vue: id }, CONVERSATION_VIEW_LABELS[id], countOf[id])}</li>
+            ))}
+          </ul>
+          <RememberedDetails id="projets" className="mail-nav-group" defaultOpen summary="Projets">
+            {projects.length === 0 ? (
+              <p className="tiny muted">Aucun projet.</p>
+            ) : (
               <ul className="mail-nav-list">
-                {section.categories.map((c) => (
-                  <li key={c.id}>{navLink({ categorie: c.id }, c.label)}</li>
+                {projects.map((p) => (
+                  <li key={p.id}>{navLink({ projet: p.id }, p.label)}</li>
                 ))}
               </ul>
-            </RememberedDetails>
-          ))}
-        </RememberedDetails>
-        <ul className="mail-nav-list">
-          {SECONDARY.map((id) => (
-            <li key={id}>{navLink({ vue: id }, CONVERSATION_VIEW_LABELS[id])}</li>
-          ))}
-          <li>
-            <Link href="/engagements">
-              <span className="truncate">Promesses et changements</span>
-            </Link>
-          </li>
-        </ul>
-        <p className="tiny mail-nav-foot">
-          <Link href="/mails/digest">Digest des newsletters</Link> · <Link href="/reglages/mails">Boîtes branchées</Link>
-        </p>
+            )}
+          </RememberedDetails>
+          <RememberedDetails id="categories" className="mail-nav-group" defaultOpen summary="Catégories">
+            {sections.map((section) => (
+              <RememberedDetails
+                key={section.id}
+                id={`categories-${section.id}`}
+                className="mail-nav-subgroup"
+                defaultOpen={section.categories.some((c) => c.id === categoryId)}
+                summary={section.label}
+              >
+                <ul className="mail-nav-list">
+                  {section.categories.map((c) => (
+                    <li key={c.id}>{navLink({ categorie: c.id }, c.label)}</li>
+                  ))}
+                </ul>
+              </RememberedDetails>
+            ))}
+          </RememberedDetails>
+          <ul className="mail-nav-list">
+            {SECONDARY.map((id) => (
+              <li key={id}>{navLink({ vue: id }, CONVERSATION_VIEW_LABELS[id])}</li>
+            ))}
+            <li>
+              <Link href="/engagements">
+                <span className="truncate">Promesses et changements</span>
+              </Link>
+            </li>
+          </ul>
+          <p className="tiny mail-nav-foot">
+            <Link href="/mails/digest">Digest des newsletters</Link> · <Link href="/reglages/mails">Boîtes branchées</Link>
+          </p>
+        </MailNavBody>
       </nav>
 
       <SplitPane
@@ -404,13 +408,13 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
             </form>
             {!followViews && (
               <div className="cluster mail-segments">
-                <nav className="tabs" aria-label="Filtrer par lecture">
+                <ScrollTabs label="Filtrer par lecture">
                   {(["tous", "lus", "non-lus"] as const).map((s) => (
                     <Link key={s} href={href({ segment: s === "tous" ? undefined : s })} aria-current={segment === s ? "page" : undefined}>
                       {s === "tous" ? "Tous" : s === "lus" ? "Lus" : "Non lus"}
                     </Link>
                   ))}
-                </nav>
+                </ScrollTabs>
                 <Link className="btn small" href={href({ apercu: summaries ? undefined : "resume" })}>
                   {summaries ? "Résumé IA" : "Extrait"}
                   <span className="sr"> — passer {summaries ? "à l'extrait" : "au résumé IA"}</span>

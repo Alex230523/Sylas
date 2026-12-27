@@ -5,6 +5,7 @@ import { formatDayLong } from "@/components/format";
 import { BRIEFING_LABELS, listBriefings, type BriefingKind } from "@/domains/assistant/briefings";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { ScrollTabs } from "@/components/scroll-tabs";
 
 export const metadata = { title: "Textes de SYLAS" };
 
@@ -36,13 +37,13 @@ export default async function TextsPage({ searchParams }: { searchParams: Promis
           <Link href={`/automatisations#${RULES[kind]}`}>Horaire et interrupteur de « {BRIEFING_LABELS[kind]} »</Link>.
         </p>
       </div>
-      <nav className="tabs" aria-label="Types de textes">
+      <ScrollTabs label="Types de textes">
         {Object.entries(TYPES).map(([key, value]) => (
           <Link key={key} href={`/assistant/textes?type=${key}`} aria-current={key === slug ? "page" : undefined}>
             {BRIEFING_LABELS[value]}
           </Link>
         ))}
-      </nav>
+      </ScrollTabs>
       {texts.length === 0 ? (
         <section className="panel">
           <Empty>Aucun texte de ce type pour l&apos;instant.</Empty>

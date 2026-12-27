@@ -10,6 +10,7 @@ import { formatHours } from "@/domains/health/measures";
 import { isReportPeriod, loadHealthReport, MIN_DAYS, REPORT_PERIODS, type ReportLine } from "@/domains/health/report";
 import { getKeyring, getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { ScrollTabs } from "@/components/scroll-tabs";
 
 export const metadata = { title: "Rapport de suivi" };
 
@@ -88,13 +89,13 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
             <span>Ce qui a été mesuré</span>
             <b>{report.lines.length}</b>
           </h2>
-          <nav className="tabs" aria-label="Période du rapport">
+          <ScrollTabs label="Période du rapport">
             {(["semaine", "mois"] as const).map((p) => (
               <Link key={p} href={`/sante/mesures/rapport?periode=${p}`} aria-current={p === period ? "page" : undefined}>
                 {LABELS[p]}
               </Link>
             ))}
-          </nav>
+          </ScrollTabs>
         </div>
         {report.lines.length === 0 ? (
           <Empty>Aucune mesure sur cette période ni sur celle d&apos;avant.</Empty>

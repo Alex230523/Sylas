@@ -118,7 +118,7 @@ export default async function ContactsPage({
             notes d&apos;échanges et idées cadeaux restent ici.
           </p>
         </div>
-        <div className="cluster">
+        <div className="cluster quick-links">
           {/* Plan unique 35 : les doublons se regardent et se fusionnent avec accord, jamais d'office. */}
           <Link className="lnk" href="/contacts/doublons">
             {duplicates ? `Doublons possibles (${duplicates}) →` : "Doublons →"}

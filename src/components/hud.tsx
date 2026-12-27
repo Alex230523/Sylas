@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import Link from "@/components/link";
+import { ScrollTabs } from "./scroll-tabs";
 
 /**
  * Briques visuelles de SYLAS, thème « clair et calme » (classes de src/app/globals.css).
@@ -186,14 +187,14 @@ export function TabLinks({
   tabs: readonly { href: string; label: string; current?: boolean; count?: number | null }[];
 }) {
   return (
-    <nav className="tabs" aria-label={label}>
+    <ScrollTabs label={label}>
       {tabs.map((tab) => (
         <Link key={tab.href} href={tab.href} aria-current={tab.current ? "page" : undefined}>
           {tab.label}
           {tab.count != null && tab.count > 0 && <span className="count">{tab.count}</span>}
         </Link>
       ))}
-    </nav>
+    </ScrollTabs>
   );
 }
 

@@ -5,6 +5,7 @@ import type { ProjectFilter, ProjectOrder, ProjectStatus } from "@/domains/busin
 import type { HistoryRange } from "@/domains/business/format";
 import type { ProjectAction, SinceVisit } from "@/domains/business/project-card";
 import type { Bubbles } from "@/lib/today";
+import { ScrollTabs } from "@/components/scroll-tabs";
 
 export type ProjectCard = {
   id: string;
@@ -83,13 +84,13 @@ export function ProjectsPanel({
     <Panel id="projets" title="Projets" span={12} aside={full ? <b>{projects.length}</b> : <Link href="/hub">Tout voir</Link>}>
       {controls && (
         <div className="stack" style={{ gap: 8, marginBottom: 12 }}>
-          <nav className="tabs pilot-tabs" aria-label="Projets à montrer">
+          <ScrollTabs className="pilot-tabs" label="Projets à montrer">
             {(Object.keys(FILTER_LABELS) as ProjectFilter[]).map((f) => (
               <Link key={f} href={controls.href({ projets: f })} aria-current={f === controls.filter ? "page" : undefined}>
                 {FILTER_LABELS[f]}
               </Link>
             ))}
-          </nav>
+          </ScrollTabs>
           <p className="tiny soft">
             Trier par :{" "}
             {(Object.keys(ORDER_LABELS) as ProjectOrder[]).map((o, i) => (
