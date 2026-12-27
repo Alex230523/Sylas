@@ -35,6 +35,7 @@ Montants en **centimes** (entiers), comme Actual : une dépense est négative, u
 | `property-ledger-format.ts` | Montants réels d'un bien (ADR 0071) : totaux d'une période, loyers qui ne se voient pas ; pur                                                                                                                                                                                  |
 | `property-ledger.ts`        | Mouvements d'un bien lus de quatre sources (transaction reliée, transaction d'un problème, règle, saisie), saisies et règles                                                                                                                                                   |
 | `property-region.ts`        | Repères par région (ADR 0072) : enregistrement du bail, formule et conditions d'indexation, formules adaptées signalées, sources et date de relecture ; pur                                                                                                                    |
+| `property-facts.ts`         | Rappels des biens pour « À savoir » de la page Aujourd'hui (ADR 0073) : mêmes constats que les écrans des biens, sans montant                                                                                                                                                  |
 
 ## Tables (migration 0017)
 

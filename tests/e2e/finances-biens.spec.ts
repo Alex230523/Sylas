@@ -275,6 +275,11 @@ test("montants réels : un loyer saisi à la main, une règle, et les loyers qui
   await page.goto("/finances/biens");
   await expect(page.getByRole("link", { name: /Loyer d.* pas vu en entier/ })).toHaveCount(2);
 
+  // La page Aujourd'hui le rappelle dans « À savoir », sans montant (ADR 0073).
+  await page.goto("/");
+  await expect(page.getByText(/Appartement fictif \(e2e\) : loyer d.* pas vu en entier/)).toBeVisible();
+  await page.goto("/finances/biens");
+
   // Retirer la saisie et la règle : plus de suivi, plus de question.
   await page.getByRole("link", { name: NAME }).click();
   page.once("dialog", (dialog) => void dialog.accept());

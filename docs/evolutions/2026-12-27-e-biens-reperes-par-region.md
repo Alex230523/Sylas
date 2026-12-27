@@ -1,9 +1,9 @@
-# Biens immobiliers : repères par région (enregistrement, indexation)
+# Biens immobiliers : repères par région et rappels sur Aujourd'hui
 
 - **Date** : 27 décembre 2026
 - **Branche** : `claude/finances-biens-regles-par-region`, partie de `claude/finances-biens-montants-reels` (PR #302) parce qu'elle touche les mêmes fichiers ; à fusionner après #302.
 - **Demande d'Alex** : fiscalité, certificats et indexation du loyer ; biens à Bruxelles, en Wallonie ou à l'étranger.
-- **Décision** : [ADR 0072](../decisions/0072-reperes-par-region.md), avec les sources.
+- **Décisions** : [ADR 0072](../decisions/0072-reperes-par-region.md) (repères, avec les sources) et [ADR 0073](../decisions/0073-rappels-des-biens-sur-aujourdhui.md) (rappels).
 
 ## Ce qui change
 
@@ -15,6 +15,12 @@
   - Bail ancien avec un mauvais PEB (ou sans PEB noté) : SYLAS dit qu'une formule adaptée s'applique, montre le plafond, et renvoie à la page officielle.
 - **Rappel d'indexation** sur les écrans des biens, du mois qui précède l'anniversaire jusqu'à trois mois après.
 
+## Rappels sur Aujourd'hui (ADR 0073)
+
+- « À savoir » gagne des lignes « Biens » : loyer qui ne se voit pas, logement vide, bail à son terme, enregistrement, indexation, problèmes à régler, certificat PEB qui expire. Le nom du bien, pas de montant, un lien vers la bonne partie de la fiche. Six lignes au plus, les plus pressantes d'abord.
+- Seulement pour un bien « en cours ». Sans bien en cours, la page Aujourd'hui fait une lecture de plus, pas davantage.
+- `src/domains/finances/property-facts.ts` ; une ligne dans `src/app/(owner)/page.tsx` ; une couleur d'étiquette dans `globals.css`.
+
 ## Comment c'est fait
 
 - Migration `202612271347_finances_biens_reperes` : trois colonnes sur `properties`, quatre sur `property_leases`.
@@ -25,8 +31,8 @@
 ## Tests
 
 - Unitaire : `tests/unit/biens-reperes-region.test.ts` (15 : dates, enregistrement, formule, mois des indices, formules adaptées, conditions, rappels, remarques, sources).
-- Intégration : 1 de plus (champs gardés, indexation notée, autres modifications sans effet sur eux).
-- Bout en bout : un parcours de plus dans `finances-biens` (règle d'enregistrement, conditions, calcul 900 × 121 ÷ 110 = 990, PEB et signature notés ; accessibilité).
+- Intégration : 2 de plus (champs gardés, indexation notée ; rappels d'un bien en cours, dans l'ordre, sans montant, rien pour un projet).
+- Bout en bout : la ligne « Biens » vue sur Aujourd'hui ; un parcours de plus dans `finances-biens` (règle d'enregistrement, conditions, calcul 900 × 121 ÷ 110 = 990, PEB et signature notés ; accessibilité).
 
 ## Limites
 
@@ -37,6 +43,7 @@
 - Flandre et étranger : rien.
 - Le bouton « Noter ce loyer sur le bail » n'a pas été essayé de bout en bout (il dépend de la date du jour) : il est couvert par le test d'intégration.
 
-## Reste à faire (même demande)
+## Reste à faire
 
-1. Rappels sur Aujourd'hui : loyer qui ne se voit pas, fin de bail et préavis, enregistrement, indexation, échéances du bien (PEB, assurance, chaudière).
+- Échéances propres au bien (assurance, chaudière, contrôle électrique) : pas de date sur la fiche, donc pas de rappel ; à suivre par un document daté relié au bien, ou à ajouter si Alex le demande.
+- Garantie locative, précompte, impôt sur les loyers : non décrits.

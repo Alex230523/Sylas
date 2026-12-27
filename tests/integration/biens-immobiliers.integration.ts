@@ -41,6 +41,7 @@ import {
   removeIssue,
   updateIssue,
 } from "@/domains/finances/property-issues";
+import { propertyFacts } from "@/domains/finances/property-facts";
 import { ledgerTotals, missingRents } from "@/domains/finances/property-ledger-format";
 import {
   createMovement,
@@ -844,5 +845,67 @@ describe("retrait et actions", () => {
     await runAction(db.pool, { kind: "owner" }, "finances.lease.remove", { id: leaseId });
     await runAction(db.pool, { kind: "owner" }, "finances.property.remove", { id });
     expect(await getProperty(db.pool, id)).toBeNull();
+  });
+});
+
+describe("rappels sur Aujourd'hui (ADR 0073)", () => {
+  it("fait remonter les constats d'un bien en cours, les plus pressants d'abord, sans montant", async () => {
+    // Une base à part : les autres tests ont laissé des biens dont les constats dépendent de leurs dates.
+    const clean = await createTestDatabase("biens_rappels");
+    try {
+      expect(await propertyFacts(clean.pool, today)).toEqual([]);
+      const project = await createProperty(clean.pool, { name: "Projet sans rappel fictif" }, "owner");
+      await createLease(
+        clean.pool,
+        project,
+        { counterpartName: "Personne", startsOn: "2020-01-01", endsOn: "2021-01-01", rent: 1 },
+        "owner",
+      );
+      expect(await propertyFacts(clean.pool, today)).toEqual([]);
+
+      const id = await createProperty(
+        clean.pool,
+        { name: "Appartement à rappels fictif", stage: "actif", region: "bruxelles", pebClass: "C", pebValidUntil: "2027-04-01" },
+        "owner",
+      );
+      // Bail signé le 10 janvier, pas enregistré ; loyer payable le 5 ; un loyer saisi en février rend le bien « suivi ».
+      await createLease(
+        clean.pool,
+        id,
+        {
+          counterpartName: "Locataire à rappels",
+          signedOn: "2027-01-10",
+          startsOn: "2027-02-01",
+          endsOn: "2027-07-31",
+          rent: 800,
+          paymentDay: 5,
+        },
+        "owner",
+      );
+      await createMovement(
+        clean.pool,
+        id,
+        { bookedOn: "2027-02-04", amount: 800, direction: "in", label: "Loyer de février fictif" },
+        "owner",
+      );
+      await createIssue(clean.pool, id, { title: "Problème à rappeler fictif" }, "owner", today);
+
+      const facts = await propertyFacts(clean.pool, today);
+      expect(facts.map((f) => [f.text, f.href.replace(id, ":id"), f.tone ?? null])).toEqual([
+        ["Appartement à rappels fictif : loyer de mars 2027 pas vu en entier", "/finances/biens/:id#reel", "warning"],
+        ["Appartement à rappels fictif : le bail arrive à son terme le 31 juillet 2027", "/finances/biens/:id#baux", "warning"],
+        [
+          "Appartement à rappels fictif : bail signé le 10 janvier 2027 : l'enregistrement était à faire avant le 10 mars 2027",
+          "/finances/biens/:id#baux",
+          "warning",
+        ],
+        ["Appartement à rappels fictif : 1 problème à régler", "/finances/biens/:id#problemes", null],
+        ["Appartement à rappels fictif : certificat PEB valable jusqu'au 1 avril 2027", "/finances/biens/:id#fiche", null],
+      ]);
+      expect(JSON.stringify(facts)).not.toMatch(/800|Locataire à rappels|Problème à rappeler/);
+      expect(await propertyFacts(clean.pool, today, 2)).toHaveLength(2);
+    } finally {
+      await clean.drop();
+    }
   });
 });

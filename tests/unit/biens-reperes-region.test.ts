@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { pebRemark } from "@/domains/finances/property-facts";
 import {
   addMonths,
   indexationConditions,
@@ -190,5 +191,15 @@ describe("sources", () => {
     ];
     for (const url of urls)
       expect(url).toMatch(/^https:\/\/(be\.brussels|wallonie\.be|fin\.belgium\.be|finances\.belgium\.be|statbel\.fgov\.be)\//);
+  });
+});
+
+describe("certificat PEB (ADR 0073)", () => {
+  it("prévient dans les 90 jours avant la fin de validité, et après", () => {
+    expect(pebRemark(null, today)).toBeNull();
+    expect(pebRemark("2027-06-14", today)).toBeNull();
+    expect(pebRemark("2027-06-13", today)).toBe("certificat PEB valable jusqu'au 13 juin 2027");
+    expect(pebRemark(today, today)).toBe("certificat PEB valable jusqu'au 15 mars 2027");
+    expect(pebRemark("2027-03-14", today)).toBe("certificat PEB expiré depuis le 14 mars 2027");
   });
 });
