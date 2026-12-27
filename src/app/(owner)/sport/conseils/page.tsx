@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Empty, Panel } from "@/components/hud";
 import { CoachWeek } from "@/components/sport/coach-week";
 import { addDays, localDate, localTime, startOfWeek } from "@/lib/time";

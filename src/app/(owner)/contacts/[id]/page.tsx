@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { SourceLinks } from "@/components/transform/source-links";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";

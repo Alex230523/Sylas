@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { DirectorySearch } from "@/components/crm/directory-search";
 import { Empty, TabLinks } from "@/components/hud";
 import { PersonForm } from "@/components/crm/person-form";

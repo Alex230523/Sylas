@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import type { CSSProperties } from "react";
 import { formatAgo, formatDay, formatTime } from "../format";
 import { SwitchButtons, Switcher } from "../switcher";

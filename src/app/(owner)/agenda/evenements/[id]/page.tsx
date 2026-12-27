@@ -1,6 +1,6 @@
 import { plannedSessionOfEvent } from "@/domains/sport/planning";
 import { SourceLinks } from "@/components/transform/source-links";
-import Link from "next/link";
+import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { formatDateTime, formatDayLong } from "@/components/format";
 import { ContextChip, Empty, Panel } from "@/components/hud";

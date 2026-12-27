@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Panel, StatusDot } from "@/components/hud";
 import { embeddingsService, publicUrl } from "@/lib/env";
 import { embeddingStatus } from "@/domains/notes/semantic";

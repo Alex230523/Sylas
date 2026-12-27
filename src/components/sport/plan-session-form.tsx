@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useState } from "react";
 import { PLAN_SECTION_IDS, PLAN_SECTIONS, type PlanSection } from "@/domains/sport/running";
 import { formatDay } from "../format";

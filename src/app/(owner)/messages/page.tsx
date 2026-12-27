@@ -1,7 +1,7 @@
 import { contactOptions } from "@/domains/messages/links";
 import { listContexts } from "@/lib/contexts/contexts";
 import { localDate } from "@/lib/time";
-import Link from "next/link";
+import Link from "@/components/link";
 import { Empty } from "@/components/hud";
 import { translationService } from "@/lib/env";
 import { isModuleEnabled } from "@/lib/modules/settings";

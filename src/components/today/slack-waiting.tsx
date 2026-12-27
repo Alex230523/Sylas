@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
 import { useLeavingRow } from "../use-leaving-row";

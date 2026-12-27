@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { ProgramChanges } from "@/components/engagements/changes";
 import { Commitments } from "@/components/engagements/commitments";
 import { Panel } from "@/components/hud";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Panel } from "@/components/hud";
 import { PrintButton } from "@/components/print-button";
 import { MapImageLinks } from "@/components/travel/map-image";

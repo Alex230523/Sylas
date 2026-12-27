@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Empty } from "@/components/hud";
 import { BorrowButton } from "@/components/spaces/borrow-button";
 import { listSharedBooks } from "@/domains/inventory/shared-library";

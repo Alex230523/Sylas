@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { formatDayLong, formatTime } from "@/components/format";
 import { Empty } from "@/components/hud";
 import { listSharedOccurrences, type SharedOccurrence } from "@/domains/calendar/shared-calendar";

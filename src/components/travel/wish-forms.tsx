@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { WISH_PRIORITIES, WISH_PRIORITY_LABELS, WISH_SEASONS, WISH_SEASON_LABELS, type WishDetails } from "@/domains/travel/wish-compare";

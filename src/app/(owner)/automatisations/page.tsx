@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { CustomRuleForm, RuleControls, ScheduleEditor } from "@/components/automations/rule-controls";
 import { Empty } from "@/components/hud";
 import { formatAgo, formatDateTime } from "@/components/format";

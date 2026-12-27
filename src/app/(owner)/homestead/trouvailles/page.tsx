@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Empty, Panel } from "@/components/hud";
 import { FindCard, InboxCard, QuickAddFind, type FindChoices, type FindView } from "@/components/homestead/finds";
 import { findCounts, findFilterSchema, inboxFinds, listFinds, type Find } from "@/domains/homestead/finds";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { NetworkGraph } from "@/components/crm/network-graph";
 import { NetworkQuestions } from "@/components/crm/network-questions";
 import { NetworkCircles } from "@/components/crm/network-circles";

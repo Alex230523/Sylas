@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { CardResult, PersonCard } from "@/domains/crm/person-card";
 import { INTERACTION_KINDS } from "@/domains/crm/format";

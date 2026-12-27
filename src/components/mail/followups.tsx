@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useState, type ReactNode } from "react";
 import { Empty, Tag } from "../hud";
 import { submitHandler } from "../forms";

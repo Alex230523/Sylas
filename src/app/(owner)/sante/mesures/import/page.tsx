@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { formatTime } from "@/components/format";
 import { ReconfirmIdentity } from "@/components/auth/reconfirm";
 import { ImportForm } from "@/components/health/import-form";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { formatDayLong } from "@/components/format";
 import { Panel } from "@/components/hud";
 import { CapsForm, FixedCostActions, FixedCostForm, PriceForm } from "@/components/settings/budget-settings";

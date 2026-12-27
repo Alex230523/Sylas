@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { ReconfirmIdentity } from "@/components/auth/reconfirm";
 import { Panel } from "@/components/hud";
 import { MembersSettings } from "@/components/members/members-settings";

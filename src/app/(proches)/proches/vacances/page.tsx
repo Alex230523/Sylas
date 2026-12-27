@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Empty } from "@/components/hud";
 import { listSharedTrips } from "@/domains/travel/shared-trips";
 import { formatDateRange, TRIP_STATUS_LABELS } from "@/domains/travel/format";

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { Fragment, useEffect, useState, type CSSProperties } from "react";
 import { feedState, simultaneous, type FeedAction, type FeedEntry } from "@/lib/today-feed";
 import { spokenTime } from "@/lib/today";

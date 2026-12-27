@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import type { CSSProperties } from "react";
 import { formatDay } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";

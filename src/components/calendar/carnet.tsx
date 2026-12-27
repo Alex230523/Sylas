@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useState, type CSSProperties, type DragEvent } from "react";
 import { BusyWarning } from "../tasks/busy-warning";
 import { formatDay, formatMinutes } from "../format";

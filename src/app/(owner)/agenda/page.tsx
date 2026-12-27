@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import type { CSSProperties } from "react";
 import { formatAgo, formatDay, formatDayLong } from "@/components/format";
 import { MonthGrid } from "@/components/calendar/month-grid";

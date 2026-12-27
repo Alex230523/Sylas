@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { MANUAL_INTERACTION_KINDS, INTERACTION_KINDS, RELATIONSHIP_KINDS, RELATIONSHIP_KIND_IDS } from "@/domains/crm/format";

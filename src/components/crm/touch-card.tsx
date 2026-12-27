@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { CADENCES, RESET_ON, cadenceLabel, type Touch, type TouchSuggestion } from "@/domains/crm/touch-rules";
 import { formatDay, formatDayYear } from "../format";
 import { submitHandler } from "../forms";

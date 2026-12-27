@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { formatDay } from "@/components/format";
 import { Empty } from "@/components/hud";
 import { listSharedBucket } from "@/domains/halloffame/shared-bucket";

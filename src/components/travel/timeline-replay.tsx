@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useEffect, useMemo, useState } from "react";
 import { replayTotals, type TimelineEvent } from "@/domains/travel/stats";
 import { formatDayYear } from "../format";

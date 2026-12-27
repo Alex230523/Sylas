@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { ListenButton } from "@/components/assistant/chat";
 import { Empty } from "@/components/hud";
 import { formatDayLong } from "@/components/format";

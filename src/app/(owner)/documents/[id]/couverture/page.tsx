@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { Fragment } from "react";
 import { formatDayYear } from "@/components/format";

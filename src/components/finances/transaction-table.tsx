@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { formatDay } from "@/components/format";
 import { formatSignedCents } from "@/domains/finances/format";
 import type { CategoryOption, TransactionRow } from "@/domains/finances/overview";

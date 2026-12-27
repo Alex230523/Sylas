@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useState } from "react";
 import { CATEGORIES, CATEGORY_IDS, titleFromFileName, VAULT_ONLY, type Category } from "@/domains/documents/format";
 import { submitHandler } from "../forms";

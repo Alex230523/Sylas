@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { formatDay, formatDayLong } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";

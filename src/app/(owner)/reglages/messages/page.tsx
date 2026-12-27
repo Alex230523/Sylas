@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Panel, StatusDot } from "@/components/hud";
 import { SlackChannels, SlackConnectForm } from "@/components/settings/slack-settings";
 import { formatAgo } from "@/components/format";

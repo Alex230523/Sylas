@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Empty, Panel } from "@/components/hud";
 import { spaceChoices, elementStatuses } from "@/components/homestead/choices";
 import { ElementForm, SpaceForm } from "@/components/homestead/forms";
