@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import type { CSSProperties } from "react";
 import { HISTORY_LABELS, HISTORY_RANGES, type HistoryRange } from "@/domains/business/format";
 import { localDate } from "@/lib/time";

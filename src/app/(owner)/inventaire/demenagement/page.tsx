@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Empty, Panel } from "@/components/hud";
 import { PrintButton } from "@/components/inventory/print-button";
 import { movingPlanView } from "@/domains/inventory/library";

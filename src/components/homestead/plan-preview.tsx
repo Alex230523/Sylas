@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { NETWORKS, NETWORK_SLUGS, type Network } from "@/domains/homestead/plan-format";
 import type { PlanPreview as Preview } from "@/domains/homestead/plan-preview";
 

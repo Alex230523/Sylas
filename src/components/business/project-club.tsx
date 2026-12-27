@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import type { CSSProperties } from "react";
 import { rankingLabel } from "@/domains/business/club";
 import { ALLOWANCE_LABELS, PROJECTION_MIN_DAYS, type AllowanceKind } from "@/domains/business/format";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { memberSpaces, SPACES } from "@/domains/members/members";
 import { getPool } from "@/server/runtime";
 import { requireMemberPage } from "@/server/session";

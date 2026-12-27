@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { formatDayYear } from "@/components/format";
 import { Empty } from "@/components/hud";
 import { ReconfirmIdentity } from "@/components/auth/reconfirm";

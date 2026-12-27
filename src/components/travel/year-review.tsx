@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useEffect, useRef, useState } from "react";
 import type { ReviewSequence, ReviewSequenceId } from "@/domains/travel/year-review";
 import { submitHandler } from "../forms";

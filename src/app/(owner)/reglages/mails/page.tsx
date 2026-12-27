@@ -1,5 +1,5 @@
 import { ReconfirmIdentity } from "@/components/auth/reconfirm";
-import Link from "next/link";
+import Link from "@/components/link";
 import { Panel } from "@/components/hud";
 import { ConnectMailbox, MailAccountCard, OAuthAppForm } from "@/components/settings/mail-settings";
 import { listContexts } from "@/lib/contexts/contexts";

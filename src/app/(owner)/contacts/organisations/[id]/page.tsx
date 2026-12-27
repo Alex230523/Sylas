@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { formatAgo } from "@/components/format";
 import { Avatar, ContextChip, Empty, Panel, TabLinks, Tag } from "@/components/hud";

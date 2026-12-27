@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useEffect, useState } from "react";
 import type { Operation, PersonOperations as Content, SuggestedOperation } from "@/domains/crm/person-operations";
 import { formatSignedCents } from "@/domains/finances/format";

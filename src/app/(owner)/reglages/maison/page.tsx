@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { formatAgo } from "@/components/format";
 import { Panel, StatusDot } from "@/components/hud";
 import { HomeAssistantDisconnect, HomeAssistantForm, HomeRuleSettings } from "@/components/home/settings";

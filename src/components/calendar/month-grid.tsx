@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import type { CSSProperties } from "react";
 import { formatDayLong } from "@/components/format";
 import { SPECIAL_DAY_LABELS, type SpecialDay } from "@/lib/special-days";

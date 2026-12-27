@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { CompletionQueue } from "@/components/crm/completion-queue";
 import { listQueue, QUEUE_FILTERS, type QueueFilter } from "@/domains/crm/completion";
 import { getPool } from "@/server/runtime";

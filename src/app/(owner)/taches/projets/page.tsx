@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import type { CSSProperties } from "react";
 import { ContextChip, Empty } from "@/components/hud";
 import { ProjectCreateForm } from "@/components/tasks/project-forms";

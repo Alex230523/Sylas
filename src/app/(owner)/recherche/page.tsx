@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { UniversalSearch } from "@/components/search/universal-search";
 import { listContexts } from "@/lib/contexts/contexts";
 import { isProjectContext } from "@/lib/contexts/projects";

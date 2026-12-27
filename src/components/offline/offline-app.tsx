@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { dismissRefusals, dropConflict, offlineView, reapplyConflict, type OfflineState } from "@/domains/offline/queue";
 import { OfflineAgenda, OfflineNotes, OfflineTasks, type Act } from "./offline-lists";

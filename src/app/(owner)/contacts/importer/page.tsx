@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { ImportContacts, PastImports } from "@/components/crm/import-contacts";
 import { listImports } from "@/domains/crm/import";
 import { getPool } from "@/server/runtime";

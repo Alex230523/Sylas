@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useState } from "react";
 import { SPORT_PERIOD_LABELS, SPORT_PERIODS, type SportBucket, type SportPeriod, type SportSeries } from "@/lib/today";
 import { HealthGrid, type HealthView } from "./health-grid";

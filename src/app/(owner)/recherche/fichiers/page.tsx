@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { FileResults } from "@/components/search/file-results";
 import styles from "@/components/search/file-results.module.css";
 import { activePaperlessConnector } from "@/domains/documents/paperless";

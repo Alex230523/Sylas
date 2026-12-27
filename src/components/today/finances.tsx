@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Panel } from "../hud";
 import { formatDay, formatAgo } from "../format";
 import { formatCents, formatSignedCents } from "@/domains/finances/format";

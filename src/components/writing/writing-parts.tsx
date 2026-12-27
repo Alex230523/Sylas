@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { CATEGORY_LABEL, type Suggestion } from "@/domains/writing/checks";
 import type { DiffPart } from "@/domains/writing/diff";

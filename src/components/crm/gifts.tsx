@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useState } from "react";
 import type { ExpenseCandidate } from "@/domains/finances/match";
 import type { Gift } from "@/domains/crm/gifts";

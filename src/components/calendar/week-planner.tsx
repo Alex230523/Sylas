@@ -1,7 +1,7 @@
 "use client";
 
 import { SPECIAL_DAY_LABELS, type SpecialDay } from "@/lib/special-days";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useState, type CSSProperties, type DragEvent, type MouseEvent, type PointerEvent } from "react";
 import { addDays, zonedTimeToInstant } from "@/lib/time";
 import { formatDateTime, formatDay } from "../format";

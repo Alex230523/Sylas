@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import type { ActivityFact, ActivityKind } from "@/domains/crm/activity";
 import { formatDateTime, formatDayLong } from "../format";
 import { localDate } from "@/lib/time";

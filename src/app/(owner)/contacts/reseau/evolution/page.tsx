@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { NetworkEvolution } from "@/components/crm/network-evolution";
 import { Empty } from "@/components/hud";
 import { networkEvolution } from "@/domains/crm/evolution";

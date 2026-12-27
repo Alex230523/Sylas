@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useEffect, useState } from "react";
 import { EventEditor } from "./event-form";
 import { api, ApiError } from "../use-api";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { formatDay, formatDayYear } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { WishCreateForm } from "@/components/travel/wish-forms";

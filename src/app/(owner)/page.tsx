@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Empty, Orb, Panel } from "@/components/hud";
 import { MarkAllRead } from "@/components/notifications/mark-all-read";
 import { formatAgo, formatDay, formatDayLong, formatTime } from "@/components/format";

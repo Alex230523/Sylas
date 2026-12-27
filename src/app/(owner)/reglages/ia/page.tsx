@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Panel } from "@/components/hud";
 import { formatDateTime } from "@/components/format";
 import { ApiKeyForm, WeatherForm } from "@/components/settings/ai-settings";

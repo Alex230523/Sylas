@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { SecuritySettings } from "@/components/settings/security-settings";
 import { requireMemberPage } from "@/server/session";
 

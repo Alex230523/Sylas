@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Suspense, type CSSProperties } from "react";
 import { Empty } from "@/components/hud";
 import { formatDay, formatDue } from "@/components/format";
