@@ -18,6 +18,7 @@ import { taskSide } from "@/lib/task-side";
 import { describeRecurrence } from "@/domains/tasks/recurrence-rules";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { ScrollTabs } from "@/components/scroll-tabs";
 
 export const metadata = { title: "Tâches" };
 
@@ -91,14 +92,14 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
       </section>
       <div className="tasks-layout">
         <div className="stack tasks-main">
-          <nav className="tabs" aria-label="Vues des tâches">
+          <ScrollTabs label="Vues des tâches">
             {TASK_VIEWS.map((id) => (
               <Link key={id} href={id === "aujourdhui" ? "/taches" : `/taches?vue=${id}`} aria-current={id === view ? "page" : undefined}>
                 {VIEW_LABELS[id]}
                 {id !== "faites" && counts[id] > 0 && <span className="count">{counts[id]}</span>}
               </Link>
             ))}
-          </nav>
+          </ScrollTabs>
           {view === "faites" && (
             <section className="panel" aria-label="Rythme">
               <BarChart

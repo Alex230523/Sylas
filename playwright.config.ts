@@ -235,6 +235,8 @@ export default defineConfig({
       dependencies: ["socle"],
       use: { ...devices["Desktop Chrome"] },
     },
+    // Téléphone (audit du 27/12/2026) : onglets sur une ligne, Mails et Messages ouverts sur leur contenu.
+    { name: "telephone", testMatch: "telephone.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 15A : messages enregistrés, citations, filtres d'un groupe, projets secondaires.
     {
       name: "v7-messages-enregistres",

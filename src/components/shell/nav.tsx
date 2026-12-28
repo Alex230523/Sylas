@@ -3,6 +3,7 @@
 import Link from "@/components/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { ScrollTabs } from "../scroll-tabs";
 import { api } from "../use-api";
 import { RailIcon } from "./rail-icons";
 import { Clock } from "./clock";
@@ -399,12 +400,12 @@ export function ModuleTabs() {
   if (!here || here.module.pages.length < 2) return null;
   const current = currentPage(here.module, moduleOf(intended)?.module === here.module ? intended : realPathname);
   return (
-    <nav className="tabs module-tabs" aria-label={here.module.label}>
+    <ScrollTabs className="module-tabs" label={here.module.label}>
       {here.module.pages.map((page) => (
         <Link key={page.href} href={page.href} aria-current={page === current ? "page" : undefined}>
           {page.label}
         </Link>
       ))}
-    </nav>
+    </ScrollTabs>
   );
 }

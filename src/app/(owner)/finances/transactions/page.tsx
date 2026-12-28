@@ -4,6 +4,7 @@ import { TransactionTable } from "@/components/finances/transaction-table";
 import { listAccounts, listBudgets, listCategories, listTransactions, TRANSACTION_VIEWS } from "@/domains/finances/overview";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { ScrollTabs } from "@/components/scroll-tabs";
 
 export const metadata = { title: "Transactions" };
 
@@ -63,7 +64,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
         </p>
       </div>
 
-      <nav className="tabs" aria-label="Vues">
+      <ScrollTabs label="Vues">
         {TRANSACTION_VIEWS.map((v) => (
           <Link
             key={v}
@@ -73,7 +74,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
             {VIEW_LABELS[v]}
           </Link>
         ))}
-      </nav>
+      </ScrollTabs>
 
       <form className="cluster" style={{ alignItems: "flex-end" }} role="search" aria-label="Filtrer les transactions">
         {search.vue && <input type="hidden" name="vue" value={search.vue} />}

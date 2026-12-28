@@ -2431,6 +2431,14 @@ a.chip[aria-current="page"] {
   gap: 8px;
   padding: 0 6px;
 }
+/* Le menu des vues : toujours ouvert sur ordinateur ; sur téléphone et tablette, derrière son bouton (nav-toggle.tsx). */
+.mail-nav-body {
+  display: grid;
+  gap: 10px;
+}
+.mail-nav-toggle {
+  display: none;
+}
 .mail-nav-head .page-title {
   font-size: 22px;
   margin: 0;
@@ -2841,6 +2849,16 @@ a.chip[aria-current="page"] {
     position: static;
     max-height: none;
   }
+  /* La page s'ouvre sur les mails : le menu des vues attend derrière son bouton. */
+  .mail-nav-toggle {
+    display: inline-flex;
+    justify-content: space-between;
+    justify-self: start;
+    max-width: 100%;
+  }
+  .mail-nav-body[data-open="no"] {
+    display: none;
+  }
   .mail-workspace[data-open="yes"] .mail-nav,
   .mail-workspace[data-open="yes"] .mail-list-col {
     display: none;
@@ -3130,6 +3148,11 @@ a.chip[aria-current="page"] {
   .messages-workspace,
   .messages-workspace[data-menu="masque"] {
     grid-template-columns: minmax(0, 1fr);
+  }
+  /* Le menu est replié d'office : la page s'ouvre sur les conversations (layout.tsx). Avant l'hydratation, le
+     serveur a rendu le menu ouvert : on le cache ici pour qu'il n'apparaisse pas un instant. */
+  .messages-workspace:not([data-phone="ouvert"]) #menu-messages {
+    display: none;
   }
   .msg-bubble {
     max-width: 86%;
@@ -3657,6 +3680,63 @@ a.chip[aria-current="page"] {
 }
 .tabs .count {
   color: var(--accent);
+}
+/* Téléphone : une barre d'onglets tient sur une ligne et défile de côté, au lieu de prendre deux ou trois lignes
+   avant le contenu (les neuf onglets de Voyages). Un fondu sur le bord dit qu'il en reste (scroll-tabs.tsx). */
+@media (max-width: 700px) {
+  .tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    scroll-padding-inline: 24px;
+  }
+  /* Le résumé de Messages range ses onglets dans une rangée dont la largeur suit son contenu : sans retour à la
+     ligne, ils élargiraient la carte au-delà de l'écran. Trois onglets courts : ils gardent le retour à la ligne.
+     (telephone.spec.ts vérifie qu'aucune page ne coupe son contenu au bord droit.) */
+  .recap .tabs {
+    flex-wrap: wrap;
+    overflow: visible;
+    mask-image: none;
+  }
+  .recap .tabs > * {
+    flex: initial;
+    white-space: normal;
+  }
+  .tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .tabs > * {
+    flex: none;
+    white-space: nowrap;
+  }
+  /* Les raccourcis d'un en-tête de page (Contacts : six liens) : une ligne qui défile, pas deux ou trois. */
+  .quick-links {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    max-width: 100%;
+    gap: 0 16px;
+  }
+  .quick-links::-webkit-scrollbar {
+    display: none;
+  }
+  .quick-links > * {
+    flex: none;
+    white-space: nowrap;
+  }
+  /* Un masque, pas une couleur : « black » laisse voir la barre, « transparent » l'efface vers le bord. */
+  .tabs[data-more="end"] {
+    mask-image: linear-gradient(to right, black calc(100% - 36px), transparent);
+  }
+  .tabs[data-more="start"] {
+    mask-image: linear-gradient(to left, black calc(100% - 36px), transparent);
+  }
+  .tabs[data-more="both"] {
+    mask-image: linear-gradient(to right, transparent, black 36px, black calc(100% - 36px), transparent);
+  }
 }
 .task-list {
   list-style: none;

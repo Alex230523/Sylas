@@ -18,6 +18,7 @@ import {
 import { loadProjectCards } from "@/server/project-cards";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { ScrollTabs } from "@/components/scroll-tabs";
 
 export const metadata = { title: "Projets" };
 
@@ -167,7 +168,7 @@ export default async function HubPage({
         ))}
       </div>
 
-      <nav className="tabs" aria-label="Vues du méga hub">
+      <ScrollTabs label="Vues du méga hub">
         {HUB_VIEWS.map((id) => (
           <Link key={id} href={link({ vue: id === "tout" ? undefined : id })} aria-current={id === view ? "page" : undefined}>
             {VIEW_LABELS[id]}
@@ -176,7 +177,7 @@ export default async function HubPage({
         <Link href={link({ tri: sort === "app" ? undefined : "app" })}>
           {sort === "app" ? "Trier par urgence" : "Grouper par application"}
         </Link>
-      </nav>
+      </ScrollTabs>
 
       <section className="panel" aria-labelledby="liste-hub">
         <h2 id="liste-hub" className="lbl">

@@ -7,6 +7,7 @@ import { useAction, Feedback } from "../use-action";
 import { api } from "../use-api";
 import { formatDayYear } from "../format";
 import styles from "./catch-up.module.css";
+import { ScrollTabs } from "@/components/scroll-tabs";
 
 /**
  * « Derniers messages reçus » (Communication V7, MSG6), dans la grande surface de droite quand aucune conversation
@@ -180,7 +181,7 @@ export function MessageRecap({
           {lot.firstVisit && <p className="tiny">Premier résumé : il couvre les dernières 24 heures.</p>}
         </div>
         <div className="cluster">
-          <nav className="tabs" aria-label="Période du résumé">
+          <ScrollTabs label="Période du résumé">
             {PERIODS.map(([id, label]) => (
               <Link
                 key={id}
@@ -190,7 +191,7 @@ export function MessageRecap({
                 {label}
               </Link>
             ))}
-          </nav>
+          </ScrollTabs>
           {lot.hasPrevious && lot.period !== "precedent" && (
             <Link className="btn small" href="/messages?periode=precedent">
               Revoir le résumé précédent
@@ -235,7 +236,7 @@ export function MessageRecap({
       </p>
 
       <div className="cluster recap-filters">
-        <nav className="tabs" aria-label="Filtrer le résumé">
+        <ScrollTabs label="Filtrer le résumé">
           {(
             [
               ["toutes", "Toutes"],
@@ -247,7 +248,7 @@ export function MessageRecap({
               {label}
             </button>
           ))}
-        </nav>
+        </ScrollTabs>
         {entryIds.length > 0 && (
           <button
             type="button"

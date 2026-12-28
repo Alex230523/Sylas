@@ -9,6 +9,7 @@ import { listHistory, listProfiles, listResume, mediaStats } from "@/domains/str
 import { localDate } from "@/lib/time";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { ScrollTabs } from "@/components/scroll-tabs";
 
 export const metadata = { title: "Streameo" };
 
@@ -40,7 +41,7 @@ export default async function StreameoPage({ searchParams }: { searchParams: Pro
       </div>
 
       {profiles.length > 1 && (
-        <nav className="tabs" aria-label="Profils">
+        <ScrollTabs label="Profils">
           <Link href="/streameo" aria-current={!profileId ? "page" : undefined}>
             Tous
           </Link>
@@ -49,7 +50,7 @@ export default async function StreameoPage({ searchParams }: { searchParams: Pro
               {p.name}
             </Link>
           ))}
-        </nav>
+        </ScrollTabs>
       )}
 
       {profiles.length === 0 ? (

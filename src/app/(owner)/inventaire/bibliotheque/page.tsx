@@ -6,6 +6,7 @@ import { genreCounts, genreProposals } from "@/domains/inventory/genres";
 import { libraryView, shelfTargets } from "@/domains/inventory/library";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { ScrollTabs } from "@/components/scroll-tabs";
 
 export const metadata = { title: "Bibliothèque" };
 export const dynamic = "force-dynamic";
@@ -43,13 +44,13 @@ export default async function LibraryPage({ searchParams }: { searchParams: Sear
           Homestead (le <Link href="/inventaire/demenagement">déménagement</Link> en découle).
         </p>
       </div>
-      <nav className="tabs" aria-label="Maison">
+      <ScrollTabs label="Maison">
         {(["home", "homestead"] as const).map((s) => (
           <Link key={s} href={`/inventaire/bibliotheque?maison=${s}`} aria-current={s === site ? "page" : undefined}>
             {SITES[s]}
           </Link>
         ))}
-      </nav>
+      </ScrollTabs>
 
       <div className="g">
         <Panel id="ranges" title="Rangés" aside={<b>{view.placed}</b>} span={4}>

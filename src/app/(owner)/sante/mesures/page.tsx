@@ -41,6 +41,7 @@ import { describeReadiness } from "@/domains/sport/readiness";
 import { getReadiness } from "@/domains/sport/readiness-store";
 import { getKeyring, getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { ScrollTabs } from "@/components/scroll-tabs";
 
 export const metadata = { title: "Mesures" };
 
@@ -346,7 +347,7 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
           <h2 id="t-courbes" className="lbl">
             <span>Évolution</span>
           </h2>
-          <nav className="tabs" aria-label="Période des courbes">
+          <ScrollTabs label="Période des courbes">
             {(["7", "30", "90", "365"] as const).map((p) => (
               <Link key={p} href={`/sante/mesures?periode=${p}`} aria-current={period.key === p ? "page" : undefined}>
                 {PERIOD_LABELS[p]}
@@ -355,7 +356,7 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
             <Link href="/sante/mesures?periode=tout" aria-current={period.key === "tout" ? "page" : undefined}>
               Tout
             </Link>
-          </nav>
+          </ScrollTabs>
         </div>
         <form className="cluster" method="get" action="/sante/mesures" aria-label="Choisir deux dates">
           <label className="field">
