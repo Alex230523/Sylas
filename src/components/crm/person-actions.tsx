@@ -4,6 +4,7 @@ import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { MANUAL_INTERACTION_KINDS, INTERACTION_KINDS, RELATIONSHIP_KINDS, RELATIONSHIP_KIND_IDS } from "@/domains/crm/format";
+import { fromDateTimeInput } from "../format";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
@@ -45,9 +46,9 @@ export function InteractionForm({ personId }: { personId: string }) {
     <form
       className="stack"
       onSubmit={submitHandler(async (data, form) => {
-        // Champ vide = maintenant (l'heure du navigateur, donc celle d'Alex).
+        // Champ vide = maintenant ; une heure saisie est une heure de Bruxelles.
         const raw = String(data.get("occurredAt") ?? "");
-        const occurredAt = (raw ? new Date(raw) : new Date()).toISOString();
+        const occurredAt = (fromDateTimeInput(raw) ?? new Date()).toISOString();
         const ok = await run(
           () =>
             api(`/api/people/${personId}/interactions`, {

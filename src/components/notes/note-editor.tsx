@@ -9,6 +9,7 @@ import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Suggestion from "@tiptap/suggestion";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { formatTime } from "../format";
 import { api } from "../use-api";
 import { suggestionPopup, type PopupItem } from "./suggestion-popup";
 
@@ -158,7 +159,7 @@ export function NoteEditor({
         },
       });
       setStatus("saved");
-      setMessage(`Enregistré à ${new Intl.DateTimeFormat("fr-BE", { hour: "2-digit", minute: "2-digit" }).format(new Date())}`);
+      setMessage(`Enregistré à ${formatTime(new Date())}`);
     } catch (error) {
       setStatus("error");
       setMessage((error as Error).message);

@@ -1,13 +1,12 @@
 "use client";
 
+import { formatLongDateTime } from "@/components/format";
 import Link from "@/components/link";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { dismissRefusals, dropConflict, offlineView, reapplyConflict, type OfflineState } from "@/domains/offline/queue";
 import { OfflineAgenda, OfflineNotes, OfflineTasks, type Act } from "./offline-lists";
 import { loadOfflineState, offlineSupported, updateOfflineState } from "./store";
 import { syncOffline, type SyncResult } from "./sync";
-
-const DATE_TIME = new Intl.DateTimeFormat("fr-BE", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 
 const noSubscription = () => () => undefined;
 function onConnectivity(change: () => void) {
@@ -97,7 +96,7 @@ export function OfflineApp() {
           <span>{online ? "En ligne" : "Sans réseau"}</span>
         </h2>
         <div className="cluster offline-status" role="status">
-          <span>{syncedAt ? `Dernière synchro : ${DATE_TIME.format(new Date(syncedAt))}` : "Jamais synchronisé sur cet appareil."}</span>
+          <span>{syncedAt ? `Dernière synchro : ${formatLongDateTime(syncedAt)}` : "Jamais synchronisé sur cet appareil."}</span>
           <span className="muted">
             {state === null
               ? "Lecture de la copie…"

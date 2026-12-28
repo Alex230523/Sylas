@@ -268,6 +268,8 @@ export default defineConfig({
     { name: "homestead-apercu", testMatch: "homestead-apercu.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 11B : suggestions « Important ».
     { name: "v7-mails-important", testMatch: "v7-mails-important.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Pages d'erreur (audit du 27/12/2026) : une page qui échoue montre l'écran de SYLAS, avec « Réessayer ».
+    { name: "erreurs", testMatch: "erreurs.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Vieux mails (27/12/2026) : limite d'âge dans « À traiter », ménage et annulation.
     { name: "mails-anciens", testMatch: "mails-anciens.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 12A : pièces à la demande et galerie (faux Beeper, même port que v7-releve).

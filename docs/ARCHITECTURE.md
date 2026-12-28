@@ -119,7 +119,7 @@ La base doit être en UTF-8 avec la locale `builtin` (`C.UTF-8`) : sinon les let
 | `calendar_occurrences`                            | 0009      | Occurrences calculées sur une fenêtre glissante (−90 / +400 jours)                                        |
 | `calendar_outbox`                                 | 0009      | Changements à envoyer vers Apple Calendar (un seul en attente par événement)                              |
 
-Une colonne `date` (échéance) arrive en texte `AAAA-MM-JJ` dans le code (`src/lib/db/index.ts`) : une date du calendrier n'a pas de fuseau. Les heures d'Alex sont celles de Bruxelles (`src/lib/time.ts`), quel que soit le fuseau du serveur.
+Une colonne `date` (échéance) arrive en texte `AAAA-MM-JJ` dans le code (`src/lib/db/index.ts`) : une date du calendrier n'a pas de fuseau. Les heures d'Alex sont celles de Bruxelles (`src/lib/time.ts`), quel que soit le fuseau du serveur, de la base ou de l'appareil : un écran formate par `src/components/format.ts`, un champ `datetime-local` se lit comme une heure de Bruxelles (`fromDateTimeInput`), et une requête reçoit « aujourd'hui » en paramètre (`localDate()`) au lieu de `current_date`, qui suit l'horloge de la base.
 
 ### Agenda dans les deux sens ([ADR 0014](decisions/0014-agenda-deux-sens.md))
 

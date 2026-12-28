@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { lastReloadAt, rememberReload } from "./auto-reload";
 import { errorKind, shouldAutoReload } from "./error-kind";
 
-const RELOADED_AT = "sylas:rechargement-auto";
 /** Un clic sur un lien de SYLAS juste avant l'erreur : c'est là qu'Alex voulait aller. */
 const CLICK_WINDOW_MS = 4_000;
 
@@ -18,15 +18,6 @@ function isEditing(): boolean {
     if (el.value !== el.defaultValue) return true;
   }
   return false;
-}
-
-function lastReloadAt(): number | null {
-  try {
-    const value = Number(window.sessionStorage.getItem(RELOADED_AT));
-    return Number.isFinite(value) && value > 0 ? value : null;
-  } catch {
-    return null;
-  }
 }
 
 /**
@@ -54,10 +45,8 @@ export function ErrorAlerts() {
       if (kind === "ignore") return;
       if (kind === "stale") {
         if (shouldAutoReload({ editing: isEditing(), lastReloadAt: lastReloadAt(), now: Date.now() })) {
-          try {
-            window.sessionStorage.setItem(RELOADED_AT, String(Date.now()));
-          } catch {
-            // Sans stockage de session, on ne saurait pas éviter une boucle : on demande plutôt à Alex.
+          // Sans stockage de session, on ne saurait pas éviter une boucle : on demande plutôt à Alex.
+          if (!rememberReload(Date.now())) {
             return setNotice({ tone: "info", text: "SYLAS a été mis à jour : recharge la page pour continuer.", reload: true });
           }
           const target = clicked && Date.now() - clicked.at < CLICK_WINDOW_MS ? clicked.href : null;

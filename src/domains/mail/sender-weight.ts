@@ -1,4 +1,5 @@
 import type { Queryable } from "../../lib/db";
+import { localDate } from "../../lib/time";
 import { CIRCLES, circleOfType } from "../crm/network-proximity";
 import type { SenderWeight } from "./important-rules";
 
@@ -24,10 +25,11 @@ export async function senderWeights(
               coalesce((SELECT jsonb_agg(jsonb_build_object('type', t.id, 'family', t.family, 'label', t.label, 'context', r.context_id, 'project', x.label)
                                 ORDER BY t.position)
                           FROM crm_person_roles r JOIN crm_relation_types t ON t.id = r.type_id LEFT JOIN contexts x ON x.id = r.context_id
-                         WHERE r.person_item_id = p.item_id AND r.validation = 'validated' AND (r.ended_on IS NULL OR r.ended_on > current_date)), '[]') AS roles
+                         WHERE r.person_item_id = p.item_id AND r.validation = 'validated' AND (r.ended_on IS NULL OR r.ended_on > $2::date)), '[]') AS roles
          FROM crm_emails e JOIN crm_people p ON p.item_id = e.person_item_id JOIN items i ON i.id = p.item_id AND i.archived_at IS NULL
         WHERE e.email = ANY($1) AND p.merged_into IS NULL`,
-      [addresses],
+      // Un rôle se termine un jour de Bruxelles, pas un jour de l'horloge de la base.
+      [addresses, localDate()],
     )
   ).rows;
   const close = (type: string, family: string) => CIRCLES.find((c) => c.key === circleOfType(type, family))?.close ?? false;

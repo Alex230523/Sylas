@@ -119,9 +119,10 @@ export async function updateFlowBlock(
     );
     // Une tâche rangée un jour que la période ne couvre plus retourne au carnet.
     await client.query(
-      `DELETE FROM flow_tasks WHERE flow_block_id = $1 AND on_date >= current_date
+      `DELETE FROM flow_tasks WHERE flow_block_id = $1 AND on_date >= $3::date
           AND NOT (extract(isodow FROM on_date)::smallint = ANY($2::smallint[]))`,
-      [id, next.weekdays],
+      // « À partir d'aujourd'hui » à Bruxelles : l'horloge de la base peut être en UTC.
+      [id, next.weekdays, localDate()],
     );
     await emitEvent(client, { type: "flow.block_changed", actor, payload: { change: "updated", days: next.weekdays.length } });
     return toBlock((await client.query<BlockRow>(`${BLOCK_SELECT} WHERE b.id = $1`, [id])).rows[0]!);
