@@ -82,7 +82,11 @@ export function calisthenicsAdvice(skills: readonly Skill[], sessionDays: readon
   if (skills.length === 0) reasons.push("Aucune figure suivie : ajoute celles que tu travailles, avec leurs étapes.");
   else if (!focus) reasons.push("Toutes tes figures sont au bout de leurs étapes : ajoute une étape ou une nouvelle figure.");
   else if (focus.daysSince === null) reasons.push(`Accent sur ${focus.name} : aucune étape franchie pour l'instant.`);
-  else reasons.push(`Accent sur ${focus.name} : c'est la figure qui n'a plus avancé depuis le plus longtemps (${focus.daysSince} jours).`);
+  else if (open.length === 1) reasons.push(`Accent sur ${focus.name} : c'est ta seule figure en cours.`);
+  else {
+    const since = focus.daysSince === 0 ? "aujourd'hui" : `il y a ${focus.daysSince} jour${focus.daysSince > 1 ? "s" : ""}`;
+    reasons.push(`Accent sur ${focus.name} : c'est la figure qui n'a plus avancé depuis le plus longtemps (dernière étape ${since}).`);
+  }
 
   const restart = lastSessionDays === null || lastSessionDays > RESTART_AFTER_DAYS;
   if (skills.length > 0) {

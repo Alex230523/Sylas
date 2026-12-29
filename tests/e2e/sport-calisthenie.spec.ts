@@ -39,7 +39,9 @@ test("l'onglet Calisthénie existe dans Sport et s'ouvre sans figure", async () 
 
 test("une figure ajoutée ici se suit étape par étape, et le conseil la met en avant", async () => {
   const figures = page.getByRole("region", { name: /Figures et étapes/ });
-  await figures.getByText("Ajouter une compétence").click();
+  // Le formulaire est déjà déplié tant qu'aucune figure n'existe : on ne l'ouvre que s'il est fermé.
+  const add = figures.locator("details", { has: page.locator("summary", { hasText: "Ajouter une compétence" }) });
+  if (!(await add.evaluate((d) => (d as HTMLDetailsElement).open))) await add.locator("summary").click();
   await figures.getByLabel("Compétence", { exact: true }).fill("Planche e2e");
   await figures.getByLabel("Étapes, de la plus facile à la plus dure (une par ligne)").fill("Lean\nTuck\nStraddle");
   await figures.getByRole("button", { name: "Ajouter la compétence" }).click();

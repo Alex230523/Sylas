@@ -85,7 +85,9 @@ describe("calisthenicsAdvice", () => {
       ["Handstand", "Libre", false],
     ]);
     expect(advice.sessions28).toBe(2);
-    expect(advice.reasons[0]).toContain("Muscle-up");
+    expect(advice.reasons[0]).toBe(
+      "Accent sur Muscle-up : c'est la figure qui n'a plus avancé depuis le plus longtemps (dernière étape il y a 150 jours).",
+    );
   });
 
   it("une figure jamais avancée passe avant toutes", () => {
@@ -104,6 +106,12 @@ describe("calisthenicsAdvice", () => {
   it("sans séance enregistrée ni figure, le dit sans rien inventer", () => {
     expect(calisthenicsAdvice([], [], today)).toMatchObject({ focus: null, work: [], sessions28: 0, lastSessionDays: null });
     expect(calisthenicsAdvice(skills, [], today).reasons.join(" ")).toContain("Aucune séance de calisthénie enregistrée");
+  });
+
+  it("une seule figure en cours : le dit simplement", () => {
+    expect(calisthenicsAdvice([skills[1]!, skills[2]!], ["2026-12-22"], today).reasons[0]).toBe(
+      "Accent sur Muscle-up : c'est ta seule figure en cours.",
+    );
   });
 
   it("toutes les figures terminées : propose d'en ajouter", () => {
