@@ -18,6 +18,8 @@ L'icône est **l'orbe du briefing, bleue sur verre clair** (piste A du canevas �
 | `icon-192.png`, `icon-512.png` | App installée (Dock du Mac, Android), notifications                                | `public/icon.svg`                 |
 | `icon-maskable-512.png`        | Android, qui découpe l'icône : fond plein, orbe plus petite                        | `docs/icone/icon-maskable.svg`    |
 | `apple-touch-icon.png`         | Écran d'accueil de l'iPhone, qui arrondit lui-même : fond plein, sans transparence | `docs/icone/apple-touch-icon.svg` |
+| `apple-touch-icon-512.png`     | Dock du Mac (Safari › Ajouter au Dock) : la même, en 512 px                        | `docs/icone/apple-touch-icon.svg` |
+| `favicon.ico`                  | Safari, qui ne lit pas une icône SVG : onglet, favoris, repli du Dock              | `public/icon.svg`                 |
 
 Pour les refaire après un changement du dessin (`rsvg-convert`, paquet `librsvg`) :
 
@@ -26,9 +28,15 @@ rsvg-convert -w 512 -h 512 public/icon.svg -o public/icon-512.png
 rsvg-convert -w 192 -h 192 public/icon.svg -o public/icon-192.png
 rsvg-convert -w 512 -h 512 docs/icone/icon-maskable.svg -o public/icon-maskable-512.png
 rsvg-convert -w 180 -h 180 docs/icone/apple-touch-icon.svg -o public/apple-touch-icon.png
+rsvg-convert -w 512 -h 512 docs/icone/apple-touch-icon.svg -o public/apple-touch-icon-512.png
+# favicon.ico (16, 32 et 48 px), avec ImageMagick :
+for s in 16 32 48; do rsvg-convert -w $s -h $s public/icon.svg -o /tmp/fav-$s.png; done
+convert /tmp/fav-16.png /tmp/fav-32.png /tmp/fav-48.png public/favicon.ico
 ```
 
-Une app déjà installée garde l'ancienne icône : sur l'iPhone, la retirer de l'écran d'accueil puis la remettre ; sur le Mac, Safari › Fichier › Ajouter au Dock à nouveau.
+`favicon.ico` et `apple-touch-icon-512.png` sont pour Safari sur le Mac (29 décembre 2026) : il ne lit pas une icône SVG, et sans image matricielle « Ajouter au Dock » dessine la première lettre du titre de la page. Non vérifié sur un Mac depuis l'environnement de développement : à confirmer par Alex.
+
+Une app déjà installée garde l'ancienne icône : sur l'iPhone, la retirer de l'écran d'accueil puis la remettre ; sur le Mac, ouvrir l'app du Dock › Réglages › Général › Icône et choisir `public/apple-touch-icon-512.png`, ou la retirer du Dock et refaire Safari › Fichier › Ajouter au Dock.
 
 ## Couleurs (`:root`)
 
