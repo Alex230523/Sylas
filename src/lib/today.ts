@@ -449,6 +449,10 @@ export type SportWeek = {
   gymTarget: number | null;
   runKm: number;
   runs: number;
+  /** La semaine d'avant, entière (du lundi au dimanche) : pour dire le progrès d'une semaine à l'autre. */
+  previous: { gymDone: number; runKm: number; runs: number };
+  /** Semaines d'affilée avec au moins une séance (salle ou course) ; la semaine en cours ne casse pas la série tant qu'elle est vide. */
+  streakWeeks: number;
 };
 
 /**
@@ -473,12 +477,25 @@ export function sportWeek(
     const gym: SportWeekMark = gymDays.has(day) ? "done" : !training ? "rest" : day < today ? "missed" : "planned";
     return { day, today: day === today, gym, run: runDays.has(day) ? ("done" as const) : ("rest" as const) };
   });
+  const lastMonday = addDays(monday, -7);
+  const lastWeek = workouts.filter((w) => w.day >= lastMonday && w.day < monday);
+  const lastRuns = lastWeek.filter((w) => w.sport === "running");
+  // Les semaines où il s'est passé quelque chose, repérées par leur lundi.
+  const activeWeeks = new Set(workouts.filter((w) => w.day <= today && (w.gym || w.sport === "running")).map((w) => startOfWeek(w.day)));
+  let streakWeeks = 0;
+  for (let week = activeWeeks.has(monday) ? monday : lastMonday; activeWeeks.has(week); week = addDays(week, -7)) streakWeeks++;
   return {
     days,
     gymDone: gymDays.size,
     gymTarget: trainingWeekdays.length || null,
     runKm: Math.round(runs.reduce((n, w) => n + (w.distanceM ?? 0), 0) / 100) / 10,
     runs: runs.length,
+    previous: {
+      gymDone: new Set(lastWeek.filter((w) => w.gym).map((w) => w.day)).size,
+      runKm: Math.round(lastRuns.reduce((n, w) => n + (w.distanceM ?? 0), 0) / 100) / 10,
+      runs: lastRuns.length,
+    },
+    streakWeeks,
   };
 }
 

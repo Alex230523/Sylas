@@ -162,7 +162,7 @@ export function ShoppingList({ items, store = false }: { items: ShoppingRow[]; s
           </label>
           <label className="field" style={{ flex: "0 1 190px" }}>
             <span>Rayon</span>
-            <select className="input" name="aisle" defaultValue="">
+            <select className="select" name="aisle" defaultValue="">
               <option value="">Deviné d&apos;après le nom</option>
               {AISLES.map((a) => (
                 <option key={a.id} value={a.id}>

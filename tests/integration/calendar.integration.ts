@@ -334,13 +334,18 @@ describe("tâches et agenda", () => {
       { label: "Matin calme", weekdays: [1, 2, 3, 4, 5], startTime: "08:00", endTime: "10:00" },
       "owner",
     );
+    // Une tâche, un seul endroit (29/12/2026) : rangée dans une période, elle perd déjà son créneau à venir.
     await assignTaskToFlow(db.pool, { taskId: task.id, blockId: block.id, date: "2027-01-12" }, "owner", "2026-12-17");
-
-    const result = await unplanTask(db.pool, task.id, "owner", now);
-    expect(result).toMatchObject({ slotsRemoved: 1, task: { plannedOn: null } });
     expect(await getCalendarEvent(db.pool, future.event.id)).toBeUndefined();
     expect(await getCalendarEvent(db.pool, past.event.id)).toBeDefined();
+
+    expect(await unplanTask(db.pool, task.id, "owner", now)).toMatchObject({ slotsRemoved: 0, task: { plannedOn: null } });
     expect((await db.pool.query(`SELECT 1 FROM flow_tasks WHERE task_item_id = $1`, [task.id])).rowCount).toBe(0);
+    // Replacée dans un créneau, puis remise au carnet : le créneau à venir part, le passé reste.
+    const again = await planTaskInCalendar(db.pool, task.id, { date: "2027-01-13", time: "14:00" }, "owner");
+    expect(await unplanTask(db.pool, task.id, "owner", now)).toMatchObject({ slotsRemoved: 1, task: { plannedOn: null } });
+    expect(await getCalendarEvent(db.pool, again.event.id)).toBeUndefined();
+    expect(await getCalendarEvent(db.pool, past.event.id)).toBeDefined();
     expect((await listUnscheduledTasks(db.pool, "2026-12-17")).map((t) => t.id)).toContain(task.id);
     // Une IA ne réorganise pas l'agenda seule (ADR 0050).
     expect(getAction("tasks.unplan").agents).toBe("validation");

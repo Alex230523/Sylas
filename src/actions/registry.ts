@@ -6,6 +6,7 @@ import * as crm from "./crm";
 import * as documents from "./documents";
 import * as finances from "./finances";
 import * as hof from "./hall-of-fame";
+import * as objectives from "./objectives";
 import * as health from "./health";
 import * as homestead from "./homestead";
 import * as hub from "./hub";
@@ -243,6 +244,7 @@ const ACTIONS = {
   "messages.thread.read": messages.threadReadAction,
   "messages.thread.flag": messages.threadFlagAction,
   "messages.thread.categories": messages.threadCategoriesAction,
+  "messages.thread.handled": messages.threadHandledAction,
   "messages.thread.projects": messages.threadProjectsAction,
   "messages.thread.associate": messages.associateThreadAction,
   "messages.entry.save": messages.saveEntryAction,
@@ -425,6 +427,15 @@ const ACTIONS = {
   "journal.habit.update": journal.updateHabitAction,
   "journal.habit.move": journal.moveHabitAction,
   "journal.habit.archive": journal.archiveHabitAction,
+  "objectives.learning.create": objectives.createLearningAction,
+  "objectives.learning.update": objectives.updateLearningAction,
+  "objectives.learning.remove": objectives.removeLearningAction,
+  "objectives.learning_step.add": objectives.addLearningStepAction,
+  "objectives.learning_step.update": objectives.updateLearningStepAction,
+  "objectives.learning_step.remove": objectives.removeLearningStepAction,
+  "objectives.learning_time.add": objectives.addLearningTimeAction,
+  "objectives.learning_time.remove": objectives.removeLearningTimeAction,
+  "objectives.learning_task.add": objectives.addLearningTaskAction,
   "hof.ticket.create": hof.createTicketAction,
   "hof.ticket.update": hof.updateTicketAction,
   "hof.ticket.remove": hof.removeTicketAction,

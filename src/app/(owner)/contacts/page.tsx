@@ -131,13 +131,9 @@ export default async function ContactsPage({
           <Link className="lnk" href="/contacts/relations">
             Relations à entretenir →
           </Link>
-          {/* V7 C10 : toi au centre, tes cercles et cinq couronnes de proximité. */}
+          {/* « Ma carte » : les liens (toi au centre, tes cercles) et les lieux (adresses actuelles), en deux onglets. */}
           <Link className="lnk" href="/contacts/reseau">
-            Mon réseau →
-          </Link>
-          {/* V7 C9 : la carte générale, à partir des adresses actuelles. */}
-          <Link className="lnk" href="/contacts/carte">
-            Carte →
+            Ma carte →
           </Link>
           <Link className="lnk" href="/reglages/contacts">
             Réglages des contacts →

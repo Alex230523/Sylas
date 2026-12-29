@@ -8,6 +8,7 @@ import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
 import { relayOverview } from "./relay";
 import { ENTRY_CONTEXT } from "./contexts";
+import { parseEntry, plainMessageText } from "./plain-text";
 import { dropDraftFile, fileEcho, forgetSentFiles, returnFileToDraft, sendFile, takeDraftFile, type OutFile } from "./outgoing-files";
 import type { EntryMedia } from "./threads";
 
@@ -54,7 +55,7 @@ async function entryPreview(db: Queryable, keys: Keyring, entryId: string) {
   ).rows[0];
   if (!row) return null;
   if (row.deleted_at) return { entryId, author: null, excerpt: "Message supprimé" };
-  const content = JSON.parse(decryptField(keys, row.content_encrypted, `message_entries/${row.id}`)) as {
+  const content = parseEntry(decryptField(keys, row.content_encrypted, `message_entries/${row.id}`)) as {
     author: string | null;
     text: string;
   };
@@ -76,7 +77,8 @@ export async function getMessageDraft(db: Queryable, keys: Keyring, input: z.inp
   const { text } = JSON.parse(decryptField(keys, row.content_encrypted, `message_drafts/${row.id}`)) as StoredDraft;
   return {
     id: row.id,
-    text,
+    // Un texte collé depuis un mail ou proposé avec des `<br>` : le brouillon montre de vrais retours à la ligne.
+    text: plainMessageText(text),
     replyTo: row.reply_to_entry ? await entryPreview(db, keys, row.reply_to_entry) : null,
     revision: row.revision,
     updatedAt: row.updated_at,

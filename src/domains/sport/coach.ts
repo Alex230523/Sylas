@@ -384,6 +384,7 @@ export function proposeWeek(input: CoachInput): WeekProposal {
 
 function sectionOfSport(sport: Sport): CoachSection | null {
   if (sport === "running") return "course";
-  if (sport === "strength" || sport === "calisthenics" || sport === "hiit") return "salle";
+  // La calisthénie a sa propre section : un objectif de calisthénie en retard ne réclame pas une séance de salle.
+  if (sport === "strength" || sport === "hiit") return "salle";
   return null;
 }

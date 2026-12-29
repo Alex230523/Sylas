@@ -295,6 +295,41 @@ test("l'étoile d'un contact et celle d'un projet s'allument au clic ; un refus 
   await expect(star).toBeEnabled();
 });
 
+test("valider ou refuser une proposition se voit au clic ; un refus du serveur la remet en attente", async () => {
+  const pool = createPool({ connectionString: process.env.SYLAS_E2E_DATABASE_URL!, applicationName: "sylas-e2e" });
+  await pool.query(`DELETE FROM ai_proposals WHERE summary LIKE '%(immédiat)%'`);
+  await pool.query(
+    `INSERT INTO ai_proposals (kind, payload, summary, source)
+     VALUES ('create_task', '{"title":"Tâche proposée (immédiat)"}', 'Créer la tâche « Tâche proposée (immédiat) »', 'assistant')`,
+  );
+  await page.goto("/assistant");
+  await pageReady(page);
+  const card = page.locator(".proposal", { hasText: "Tâche proposée (immédiat)" });
+  await expect(card).toHaveAttribute("data-status", "proposed");
+
+  // Le serveur refuse : « Refusée » s'affiche au clic, puis la proposition revient en attente avec le message.
+  let hold = await holdWrite("**/api/assistant/proposals/*", "POST", true);
+  await card.getByRole("button", { name: /^Refuser/ }).click();
+  await expect(card).toHaveAttribute("data-status", "rejected");
+  await expect(card.getByRole("button", { name: /^Valider/ })).toHaveCount(0);
+  await expect.poll(() => hold.asked()).toBe(1);
+  hold.release();
+  await expect(card).toHaveAttribute("data-status", "proposed");
+  await expect(card.getByRole("alert")).toBeVisible();
+  await page.unrouteAll({ behavior: "wait" });
+
+  // Le serveur accepte : même geste, et la base suit.
+  hold = await holdWrite("**/api/assistant/proposals/*", "POST");
+  await card.getByRole("button", { name: /^Refuser/ }).click();
+  await expect(card).toHaveAttribute("data-status", "rejected");
+  await expect.poll(() => hold.asked()).toBe(1);
+  expect((await pool.query(`SELECT status FROM ai_proposals WHERE summary LIKE '%(immédiat)%'`)).rows[0].status).toBe("proposed");
+  hold.release();
+  await page.unrouteAll({ behavior: "wait" });
+  await expect
+    .poll(async () => (await pool.query(`SELECT status FROM ai_proposals WHERE summary LIKE '%(immédiat)%'`)).rows[0].status)
+    .toBe("rejected");
+
 test("point de fin de journée : « Faite » coche, « Demain » reporte, au clic ; rien d'autre ne bouge", async () => {
   const pool = createPool({ connectionString: process.env.SYLAS_E2E_DATABASE_URL!, applicationName: "sylas-e2e" });
   // La règle allumée, à minuit : le point est dû quelle que soit l'heure du test.

@@ -19,6 +19,8 @@ import { flowOccurrences, listFlowBlocks, listFlowTasks } from "@/domains/calend
 import { listContexts } from "@/lib/contexts/contexts";
 import { pendingChangesCount } from "@/domains/calendar/outbox";
 import { listUnscheduledTasks, tasksPlannedIn } from "@/domains/tasks/tasks";
+import { doneTaskSlots, listPlacedTasks } from "@/domains/calendar/placed";
+import { TargetMark } from "@/components/target-mark";
 import { listConnectors } from "@/connectors/store";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -92,23 +94,34 @@ export default async function AgendaPage({
       .filter((t) => t.blockId === o.blockId && t.date === o.date)
       .map((t) => ({ id: t.id, title: t.title, estimateMinutes: t.estimateMinutes, done: t.status === "done" })),
   }));
-  const plannedTasks = await tasksPlannedIn(pool, [...new Set(occurrences.map((o) => o.eventId))]);
+  const eventIds = [...new Set(occurrences.map((o) => o.eventId))];
+  const [plannedTasks, doneTasks, placed] = await Promise.all([
+    tasksPlannedIn(pool, eventIds),
+    doneTaskSlots(pool, eventIds),
+    listPlacedTasks(pool, today),
+  ]);
+  // Une tâche et un rendez-vous peuvent se chevaucher (un appel pendant la salle), deux tâches aussi : le créneau
+  // d'une tâche ne compte jamais dans les chevauchements à trancher (demande d'Alex du 29/12/2026).
+  const isTaskSlot = (o: { eventId: string; recurring: boolean }) =>
+    !o.recurring && (plannedTasks.has(o.eventId) || doneTasks.has(o.eventId));
   // Plan unique 15 : les chevauchements de la semaine, ceux qu'Alex a gardés, et les activités flexibles.
   const flexible = await flexibleEvents(
     pool,
     occurrences.map((o) => o.eventId),
   );
-  const slots: (Slot & { date: string })[] = occurrences.map((o) => ({
-    kind: "event",
-    id: o.eventId,
-    title: o.title,
-    start: o.start,
-    end: o.end,
-    flexible: flexible.has(o.eventId),
-    cancelled: o.status === "cancelled",
-    allDay: o.allDay,
-    date: localDate(o.start),
-  }));
+  const slots: (Slot & { date: string })[] = occurrences
+    .filter((o) => !isTaskSlot(o))
+    .map((o) => ({
+      kind: "event",
+      id: o.eventId,
+      title: o.title,
+      start: o.start,
+      end: o.end,
+      flexible: flexible.has(o.eventId),
+      cancelled: o.status === "cancelled",
+      allDay: o.allDay,
+      date: localDate(o.start),
+    }));
   const accepted = await acceptedOverlaps(pool, slots.map(slotKey));
   const overlaps: OverlapView[] = findOverlaps(slots, accepted).map((o) => {
     const side = (s: Slot) => ({ title: s.title, time: `${localTime(s.start)}–${localTime(s.end)}`, slot: slotKey(s), eventId: s.id });
@@ -231,25 +244,29 @@ export default async function AgendaPage({
         </nav>
       )}
 
+      <TargetMark key={`${view}-${days[0]}`} />
       {view === "mois" ? (
         <MonthGrid
           days={days}
           month={range.anchor.slice(0, 7)}
           today={today}
           label={monthLabel}
-          segments={toWeekSegments(occurrences, days, plannedTasks, flexible)}
+          segments={toWeekSegments(occurrences, days, plannedTasks, flexible, doneTasks)}
           specials={specials}
           dayHref={(day) => agendaHref("jour", day === today ? null : day, hidden)}
         />
       ) : (
         <WeekPlanner
+          // Une clé par période : `TargetMark` relit l'ancre (#tache-…) à chaque changement de jour ou de semaine.
+          key={`${view}-${days[0]}`}
           days={days}
           today={today}
-          segments={toWeekSegments(occurrences, days, plannedTasks, flexible)}
+          segments={toWeekSegments(occurrences, days, plannedTasks, flexible, doneTasks)}
           overlaps={overlaps}
           specials={specials}
           flows={flows}
           tasks={carnet}
+          placed={placed}
           canPlan={writable.length > 0}
           calendars={writable.map((c) => ({ id: c.id, label: c.displayName }))}
         />

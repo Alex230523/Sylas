@@ -81,3 +81,12 @@ Détail technique : [src/domains/calendar/README.md](../../src/domains/calendar/
 - **Connecteurs** : `src/connectors/icloud-caldav.ts` (+ `caldav/remote.ts`), `src/connectors/pcm-calendar.ts`, `src/connectors/calendar-accounts.ts`.
 - **Tests** : `tests/unit/calendar-ics.test.ts`, `tests/integration/calendar.integration.ts` (faux serveur), `tests/integration/caldav.integration.ts` (Radicale réel), parcours E2E « agenda ».
 - **Recette** : [VERIFICATION-01.md](../recette/VERIFICATION-01.md).
+
+## Tâches et événements, carnet commun (29 décembre 2026, demande d'Alex)
+
+- Une tâche planifiée ne ressemble pas à un rendez-vous : bloc blanc en pointillés avec un rond, vert et titre barré quand elle est faite.
+- Une tâche peut se poser pendant un rendez-vous, et deux tâches au même moment : côte à côte, sans alerte. Le créneau d'une tâche ne compte jamais dans les chevauchements à trancher ; deux rendez-vous qui se chevauchent restent signalés.
+- Filtre « Tout · Événements · Tâches » au-dessus de la grille : il cache, rien n'est relu.
+- **Une tâche, un seul endroit** : « À placer », un créneau, une période de flow ou un jour seul. La placer ailleurs la déplace (un créneau à venir au plus, jamais créneau et période à la fois). Remplace la règle du plan unique 03 qui limitait cela aux tâches du foyer.
+- Carnet à deux onglets, avec recherche : « À placer » (tâches sans jour à venir) et « Dans l'agenda » (tâches placées à partir d'aujourd'hui, avec le jour et l'endroit). « Voir » ouvre le jour sur la tâche, entourée.
+- La case d'une tâche se coche depuis son bloc ; une tâche « ce jour-là, sans heure » apparaît dans la ligne « Journée ».

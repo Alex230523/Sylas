@@ -118,6 +118,8 @@ export default defineConfig({
     { name: "givre-fiches", testMatch: "givre-fiches.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Finances › Biens immobiliers (ADR 0068) : fiche, bail, charges, « j'utilise ce logement ».
     { name: "finances-biens", testMatch: "finances-biens.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Objectifs (ADR 0074) : aperçu, perso, sport, et le Hall of Fame en dernier onglet.
+    { name: "objectifs", testMatch: "objectifs.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Documents : proposition au dépôt, d'après le nom du fichier.
     {
       name: "documents-proposition",
@@ -274,6 +276,8 @@ export default defineConfig({
     { name: "erreurs", testMatch: "erreurs.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Vieux mails (27/12/2026) : limite d'âge dans « À traiter », ménage et annulation.
     { name: "mails-anciens", testMatch: "mails-anciens.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Calisthénie (29/12/2026) : un onglet de Sport à part, figures, avancement et conseil de la semaine.
+    { name: "sport-calisthenie", testMatch: "sport-calisthenie.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 12A : pièces à la demande et galerie (faux Beeper, même port que v7-releve).
     { name: "v7-messages-medias", testMatch: "v7-messages-medias.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 12B : recherche de fichiers et rangement d'une pièce.

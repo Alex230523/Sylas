@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "@/components/link";
+import { useState } from "react";
 import { CADENCES, RESET_ON, cadenceLabel, type Touch, type TouchSuggestion } from "@/domains/crm/touch-rules";
 import { formatDay, formatDayYear } from "../format";
 import { submitHandler } from "../forms";
@@ -42,6 +43,49 @@ function LastContacts({ of }: { of: Pick<TouchView, "lastExchange" | "lastEncoun
   );
 }
 
+/**
+ * Le rythme d'un rappel : les durées courantes, ou « Autre durée » pour un nombre de jours propre à cette personne
+ * (7 à 730). Le champ envoyé s'appelle toujours `days`.
+ */
+export function CadenceField({ days, label = "Rythme" }: { days: number; label?: string }) {
+  const standard = (CADENCES as readonly number[]).includes(days);
+  const [choice, setChoice] = useState(standard ? String(days) : "autre");
+  const [custom, setCustom] = useState(String(days));
+  return (
+    <>
+      <label className="field">
+        <span>{label}</span>
+        <select className="select" value={choice} onChange={(e) => setChoice(e.target.value)}>
+          {CADENCES.map((d) => (
+            <option key={d} value={d}>
+              {cadenceLabel(d)}
+            </option>
+          ))}
+          <option value="autre">Autre durée…</option>
+        </select>
+      </label>
+      {choice === "autre" ? (
+        <label className="field">
+          <span>Nombre de jours</span>
+          <input
+            className="input"
+            name="days"
+            type="number"
+            inputMode="numeric"
+            min={7}
+            max={730}
+            required
+            value={custom}
+            onChange={(e) => setCustom(e.target.value)}
+          />
+        </label>
+      ) : (
+        <input type="hidden" name="days" value={choice} />
+      )}
+    </>
+  );
+}
+
 function RhythmForm({
   personId,
   days,
@@ -59,7 +103,6 @@ function RhythmForm({
   busy: boolean;
   onSubmit: (body: Record<string, unknown>) => unknown;
 }) {
-  const options = [...new Set([...CADENCES, days])].sort((a, b) => a - b);
   return (
     <form
       className={styles.form}
@@ -75,16 +118,7 @@ function RhythmForm({
       )}
     >
       <div className="form-grid">
-        <label className="field">
-          <span>Rythme</span>
-          <select className="select" name="days" defaultValue={days}>
-            {options.map((d) => (
-              <option key={d} value={d}>
-                {cadenceLabel(d)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <CadenceField days={days} />
         <label className="field">
           <span>Ce qui remet le compteur à zéro</span>
           <select className="select" name="resetOn" defaultValue={resetOn}>

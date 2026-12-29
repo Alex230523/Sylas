@@ -234,7 +234,7 @@ test("parcours de référence : annuaire filtré, fiche, rencontre, groupe, mail
   expect(seen["2020"]).toEqual(expect.arrayContaining(["Ada Recette e2e10d", "Bo Recette e2e10d"]));
   await capture("4-evolution");
   await page.getByRole("link", { name: "Quitter" }).click();
-  await expect(page.getByRole("heading", { name: "Mon réseau", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ma carte", level: 1 })).toBeVisible();
   // Un rappel personnalisé, depuis la fiche.
   await page.goto(`/contacts/${people.ada}?onglet=relation`);
   await page.getByText(/^Activer un rappel/).click();
