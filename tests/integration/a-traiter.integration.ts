@@ -7,6 +7,7 @@ import { setMailHandled } from "@/domains/mail/inbox";
 import { snoozeMails } from "@/domains/mail/manage";
 import { threadsNeedingReply } from "@/domains/messages/attention";
 import { receiveThreads } from "@/domains/messages/bridge";
+import { markThreadHandled } from "@/domains/messages/reading";
 import { listThreads, relayBatchInput, setThreadPrivate } from "@/domains/messages/threads";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 
@@ -127,5 +128,17 @@ it("les messages : non lus ou questions en direct, jamais une conversation priv�
   expect(rows.map((r) => r.title)).toEqual(["Direct"]);
   expect(rows[0]!.reasons).toEqual(["unread", "question"]);
   expect(rows[0]!.excerpt).not.toContain("123456");
-  expect((await listThreads(db.pool, keys)).threads.find((t) => t.title === "Direct")!.unread).toBe(1);
+  const direct = (await listThreads(db.pool, keys)).threads.find((t) => t.title === "Direct")!;
+  expect(direct.unread).toBe(1);
+
+  // « Traité » : la conversation quitte la liste sans être marquée lue, et revient au prochain message reçu.
+  await markThreadHandled(db.pool, { threadId: direct.id }, owner);
+  expect(await threadsNeedingReply(db.pool, keys)).toEqual([]);
+  const after = (await listThreads(db.pool, keys)).threads.find((t) => t.title === "Direct")!;
+  expect(after.handled).toBe(true);
+  expect(after.unread).toBe(1);
+  await db.pool.query("UPDATE message_threads SET handled_at = now() - interval '1 hour' WHERE id = $1", [direct.id]);
+  await say("Direct", "Et dimanche ?");
+  expect((await threadsNeedingReply(db.pool, keys)).map((r) => r.title)).toEqual(["Direct"]);
+  await expect(markThreadHandled(db.pool, { threadId: "00000000-0000-4000-8000-000000000000" }, owner)).rejects.toThrow("introuvable");
 });

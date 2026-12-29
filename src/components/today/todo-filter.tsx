@@ -62,3 +62,29 @@ export function HandledButton({ id, subject }: { id: string; subject: string }) 
     </>
   );
 }
+
+/**
+ * « Traité » sur une conversation (29/12/2026) : elle se finit, rien à répondre. Elle quitte « À traiter » au clic
+ * et y revient au prochain message reçu ; rien n'est marqué lu.
+ */
+export function ThreadHandledButton({ id, subject }: { id: string; subject: string }) {
+  const { busy, error, run } = useAction();
+  const leave = useLeavingRow(busy);
+  return (
+    <>
+      <button
+        type="button"
+        className="btn small"
+        disabled={busy}
+        aria-label={`Traité : ${subject}`}
+        onClick={(event) => {
+          leave(event.currentTarget);
+          void run(() => api("/api/messages/fils/traite", { body: { threadId: id } }));
+        }}
+      >
+        Traité
+      </button>
+      <Feedback error={error} />
+    </>
+  );
+}

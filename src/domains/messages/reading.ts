@@ -199,6 +199,22 @@ export async function setThreadFlag(db: Queryable, input: z.input<typeof threadF
   });
 }
 
+export const threadHandledInput = z.strictObject({ threadId: z.uuid() });
+
+/**
+ * « Traité » depuis « À traiter » : la conversation n'attend plus de réponse (elle se finit, rien à répondre).
+ * Elle y revient au prochain message reçu ; rien n'est marqué lu, l'échéance de réponse n'est pas touchée.
+ */
+export async function markThreadHandled(db: Queryable, input: z.input<typeof threadHandledInput>, actor: Actor) {
+  const data = threadHandledInput.parse(input);
+  return withTransaction(db, async (client) => {
+    const updated = await client.query(`UPDATE message_threads SET handled_at = now() WHERE id = $1`, [data.threadId]);
+    if (!updated.rowCount) throw new AppError("NOT_FOUND", "Conversation introuvable.");
+    await emitEvent(client, { type: "messages.thread_settings_changed", actor, payload: { setting: "handled", value: true } });
+    return { handled: true };
+  });
+}
+
 export const threadCategoriesInput = z.strictObject({
   threadId: z.uuid(),
   categoryIds: z

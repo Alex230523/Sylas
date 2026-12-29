@@ -20,12 +20,15 @@ export function QuickAdd({
   categories,
   destination,
   label = "Nouvelle tâche",
+  help = true,
 }: {
   today: string;
   contexts: QuickAddOption[];
   categories: QuickAddOption[];
   destination: "inbox" | "todo";
   label?: string;
+  /** Faux : pas de rappel de la syntaxe sous le champ vide (capture d'Aujourd'hui) ; l'aperçu de la saisie reste. */
+  help?: boolean;
 }) {
   const [text, setText] = useState("");
   // `writing` : on peut enchaîner les ajouts sans attendre la relecture de la page.
@@ -87,9 +90,9 @@ export function QuickAdd({
           <>
             « {preview.title} »{parts.length ? ` · ${parts.join(" · ")}` : ""}
           </>
-        ) : (
+        ) : help ? (
           "Dates (demain, lundi, 15/11), heures (14h), #contexte, @catégorie, !haute, ~30min, « tous les lundis »."
-        )}
+        ) : null}
       </p>
       <Feedback error={error} notice={notice} />
     </form>
