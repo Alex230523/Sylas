@@ -86,7 +86,12 @@ export function MapAsk({
 
   const answer = result?.answer;
   const onMap = result?.lit.filter((k) => k.onMap) ?? [];
-  const outside = [...(result?.lit.filter((k) => !k.onMap) ?? []), ...(result?.missing ?? [])];
+  // Les personnes déjà nommées avec leur raison ne sont pas répétées sous « Hors de la carte » : la raison le dit.
+  const reasoned = answer && answer.paths.length === 0 && answer.people.some((p) => p.detail) ? answer.people.slice(0, 8) : [];
+  const offMap = new Set([...(result?.lit.filter((k) => !k.onMap) ?? []), ...(result?.missing ?? [])].map((p) => p.id));
+  const outside = [...(result?.lit.filter((k) => !k.onMap) ?? []), ...(result?.missing ?? [])].filter(
+    (p) => !reasoned.some((r) => r.id === p.id),
+  );
   const never = answer?.rule?.kind === "silence" ? known.filter((k) => k.contactDays === null).length : 0;
   return (
     <section className={`panel ${styles.ask}`} aria-labelledby="demander-carte">
@@ -157,11 +162,15 @@ export function MapAsk({
               ))}
             </div>
           )}
-          {answer.people.some((p) => p.detail) && answer.paths.length === 0 && (
+          {reasoned.length > 0 && (
             <ul className={styles.reasons} aria-label="Pourquoi ces personnes">
-              {answer.people.slice(0, 8).map((p) => (
+              {reasoned.map((p) => (
                 <li key={p.id}>
-                  <Link href={`/contacts/${p.id}`}>{p.label}</Link> <span className="tiny muted">{p.detail}</span>
+                  <Link href={`/contacts/${p.id}`}>{p.label}</Link>{" "}
+                  <span className="tiny muted">
+                    {p.detail}
+                    {offMap.has(p.id) && " · hors de la carte"}
+                  </span>
                 </li>
               ))}
             </ul>

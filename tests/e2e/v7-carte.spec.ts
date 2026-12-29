@@ -160,7 +160,9 @@ test("Ma carte, vue Lieux : villes du volet, fiche d'une ville, Google Maps sans
     await expect(page).toHaveURL(/\/contacts\/reseau\?ville=BE%7Czorgand$/);
     const answer = page.getByRole("region", { name: "Demander à la carte" }).getByRole("status");
     await expect(answer).toContainText("À Zorgand (Belgique) : 1 personne");
-    await expect(answer.getByRole("link", { name: "Nora Carte e2e09" }).first()).toBeVisible();
+    // Nommée une seule fois, avec sa raison ; pas répétée sous « Hors de la carte ».
+    await expect(answer.getByRole("link", { name: "Nora Carte e2e09" })).toHaveCount(1);
+    await expect(answer.getByRole("list", { name: "Pourquoi ces personnes" })).toContainText("travail · hors de la carte");
     await expectNoA11yViolations(page);
     if (process.env.SYLAS_E2E_CAPTURES) await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/ma-carte-lieux-liens.png` });
     await answer.getByRole("link", { name: "Retour à la vue Lieux" }).click();
