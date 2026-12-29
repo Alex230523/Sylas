@@ -329,6 +329,8 @@ test("valider ou refuser une proposition se voit au clic ; un refus du serveur l
   await expect
     .poll(async () => (await pool.query(`SELECT status FROM ai_proposals WHERE summary LIKE '%(immédiat)%'`)).rows[0].status)
     .toBe("rejected");
+  await pool.end();
+});
 
 test("point de fin de journée : « Faite » coche, « Demain » reporte, au clic ; rien d'autre ne bouge", async () => {
   const pool = createPool({ connectionString: process.env.SYLAS_E2E_DATABASE_URL!, applicationName: "sylas-e2e" });
