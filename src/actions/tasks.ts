@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { planTaskInCalendar, planTaskSchema, unplanTask } from "../automations/plan-task";
+import { moveTaskDaySchema, moveTaskToDay, planTaskInCalendar, planTaskSchema, unplanTask } from "../automations/plan-task";
 import { markMaintenanceDone } from "../domains/sport/equipment";
 import { captureInputSchema, captureTask } from "../domains/tasks/capture";
 import {
@@ -156,6 +156,17 @@ export const unplanTaskAction = defineAction({
   agents: "validation",
   input: z.object({ id: z.uuid() }),
   run: ({ db, actor }, { id }) => unplanTask(db, id, actor),
+});
+
+export const moveTaskDayAction = defineAction({
+  name: "tasks.move_day",
+  module: "taches",
+  summary: "Changer le jour prévu d'une tâche (hors de sa période de flow, ses créneaux à venir retirés)",
+  effect: "update",
+  // ADR 0050 : réorganiser l'agenda se fait sur validation, comme placer une tâche.
+  agents: "validation",
+  input: z.object({ id: z.uuid(), date: moveTaskDaySchema.shape.date }),
+  run: ({ db, actor }, { id, date }) => moveTaskToDay(db, id, { date }, actor),
 });
 
 export const maintenanceDoneAction = defineAction({

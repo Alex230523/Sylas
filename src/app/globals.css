@@ -12985,3 +12985,36 @@ strong.pw-amount {
     text-align: center;
   }
 }
+
+/* Point de fin de journée (29/12/2026) : une ligne par tâche prévue aujourd'hui, ses choix à droite. */
+.day-review-list {
+  gap: 0;
+}
+.day-review-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.day-review-what {
+  flex: 1 1 220px;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.day-review-what a[data-done],
+.day-review-row[data-settled] .day-review-what a {
+  color: var(--muted);
+}
+.day-review-what a[data-done] {
+  text-decoration: line-through;
+}
+.day-review-pick {
+  flex-basis: 100%;
+  align-items: flex-end;
+}

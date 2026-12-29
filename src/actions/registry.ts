@@ -50,6 +50,7 @@ const ACTIONS = {
   "tasks.archive": tasks.archiveTaskAction,
   "tasks.plan": tasks.planTaskAction,
   "tasks.unplan": tasks.unplanTaskAction,
+  "tasks.move_day": tasks.moveTaskDayAction,
   "sport.maintenance_done": tasks.maintenanceDoneAction,
   "business.allowance_cap.save": business.saveAllowanceCapAction,
   "business.project.settings": business.setProjectSettingsAction,
