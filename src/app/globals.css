@@ -2489,6 +2489,40 @@ a.chip[aria-current="page"] {
   font-size: 13px;
   color: var(--text-soft);
 }
+/* Ces groupes se replient depuis la V7, mais rien ne le disait : un chevron à droite, qui tourne à l'ouverture
+   (menus de Mails et de Messages : Épinglées, Plateformes, Projets, Catégories). */
+.mail-nav-group > summary,
+.mail-nav-subgroup > summary {
+  justify-content: space-between;
+  gap: 8px;
+}
+.mail-nav-group > summary::after,
+.mail-nav-subgroup > summary::after {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  border-right: 1.6px solid currentColor;
+  border-bottom: 1.6px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+.mail-nav-group[open] > summary::after,
+.mail-nav-subgroup[open] > summary::after {
+  transform: rotate(45deg) translate(-2px, -2px);
+}
+.mail-nav-group > summary:hover,
+.mail-nav-subgroup > summary:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .mail-nav-group > summary::after,
+  .mail-nav-subgroup > summary::after {
+    transition: none;
+  }
+}
 .mail-nav-subgroup .mail-nav-list {
   padding-left: 10px;
 }
@@ -10003,8 +10037,9 @@ strong.pw-amount {
   background: var(--tile);
   box-shadow: var(--tile-shadow);
 }
+/* La grille des jours prend sa largeur, les chiffres prennent le reste : plus de grand vide entre les deux. */
 .sport-week-track {
-  flex: 3 1 320px;
+  flex: 0 1 auto;
   min-width: 0;
 }
 .sport-week table {
@@ -10093,10 +10128,10 @@ strong.pw-amount {
   height: 8px;
 }
 .sport-week-stats {
-  flex: 2 1 240px;
+  flex: 1 1 320px;
   display: grid;
-  /* Deux tuiles zone santé fermée (une rangée), quatre ouverte avec les pas d'hier et le poids (deux rangées de deux). */
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* De deux à cinq tuiles (salle, course, régularité, pas d'hier, poids) : autant par rangée que la place le permet. */
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 12px;
   margin: 0;
 }

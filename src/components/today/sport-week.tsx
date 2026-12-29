@@ -72,6 +72,7 @@ export function SportWeekSummary({ week, health }: { week: SportWeek; health?: R
           <dd className="sport-week-note">
             {reached ? "objectif de la semaine atteint" : `séance${week.gymDone > 1 ? "s" : ""} cette semaine`}
           </dd>
+          <dd className="sport-week-note">{week.previous.gymDone} la semaine passée</dd>
         </div>
         <div>
           <dt>Course</dt>
@@ -82,7 +83,20 @@ export function SportWeekSummary({ week, health }: { week: SportWeek; health?: R
           <dd className="sport-week-note">
             {week.runs === 0 ? "pas encore de sortie cette semaine" : `${week.runs} sortie${week.runs > 1 ? "s" : ""} cette semaine`}
           </dd>
+          <dd className="sport-week-note">
+            {week.previous.runs === 0 ? "aucune la semaine passée" : `${km(week.previous.runKm)} km la semaine passée`}
+          </dd>
         </div>
+        {week.streakWeeks >= 2 && (
+          <div>
+            <dt>Régularité</dt>
+            <dd className="mono">
+              {week.streakWeeks}
+              <span className="sport-week-of"> semaines</span>
+            </dd>
+            <dd className="sport-week-note">d&apos;affilée avec au moins une séance</dd>
+          </div>
+        )}
         {health}
       </dl>
     </section>

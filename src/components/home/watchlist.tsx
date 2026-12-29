@@ -77,7 +77,7 @@ export function Watchlist({ items, kinds, today }: { items: WatchlistRow[]; kind
           </label>
           <label className="field" style={{ flex: "0 1 130px" }}>
             <span>Genre</span>
-            <select className="input" name="kind" defaultValue="movie">
+            <select className="select" name="kind" defaultValue="movie">
               {kinds.map((k) => (
                 <option key={k.id} value={k.id}>
                   {k.label}

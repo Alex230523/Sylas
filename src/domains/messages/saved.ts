@@ -5,6 +5,7 @@ import { withTransaction, type Queryable } from "../../lib/db";
 import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
 import { foldText } from "../tasks/quick-add";
+import { parseEntry } from "./plain-text";
 
 /**
  * « Messages enregistrés » (Communication V7, MSG5, étape 15A) : des repères vers des bulles, dans SYLAS seulement. Le
@@ -82,7 +83,7 @@ export async function listSaved(
     const state = r.deleted ? "deleted" : r.private_mode ? "private" : "ok";
     const content =
       state === "ok"
-        ? (JSON.parse(decryptField(keys, r.content_encrypted, `message_entries/${r.id}`)) as {
+        ? (parseEntry(decryptField(keys, r.content_encrypted, `message_entries/${r.id}`)) as {
             author: string | null;
             text: string;
             media: unknown[];

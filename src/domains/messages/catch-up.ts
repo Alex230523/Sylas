@@ -8,6 +8,7 @@ import { pointsOf, type PointEntry, type Points } from "../engagements/points";
 import { quotedEntries } from "./quotes";
 import { instantOf } from "./transcript-text";
 import { heardVoices, type HeardVoice } from "./transcripts";
+import { parseEntry } from "./plain-text";
 
 /**
  * « Rattraper cette conversation » (Communication V7, MSG6, choix 31 à 34, étape 17A) : ce qui compte dans une période
@@ -183,7 +184,7 @@ export async function readForPoints(
   threadId: string,
   rows: readonly Pick<Row, "id" | "direction" | "content" | "sent_at">[],
 ): Promise<(PointEntry & { content: Content; heard: HeardVoice | null })[]> {
-  const contents = rows.map((r) => JSON.parse(decryptField(keys, r.content, `message_entries/${r.id}`)) as Content);
+  const contents = rows.map((r) => parseEntry(decryptField(keys, r.content, `message_entries/${r.id}`)) as Content);
   const quoted = await quotedEntries(
     db,
     keys,
