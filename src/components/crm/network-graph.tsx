@@ -8,6 +8,7 @@ import { CONTACT_SHADES, contactAgo, contactShade, inkOn } from "@/domains/crm/n
 import { boundedPlace, fanOut, ringAt, type Point } from "@/domains/crm/network-layout";
 import { LEVEL_LABEL, UNKNOWN_LABEL, type Level } from "@/domains/crm/network-proximity";
 import { api } from "../use-api";
+import { MapAsk } from "./network-ask";
 import { ArrangeBar, ARROWS, DropCard, MovePad, type Tool } from "./network-arrange";
 import { changeMember, NodeCircles } from "./network-circles";
 import { matchesFilters, NetworkFilters, NO_FILTER, validFilters, type Filters } from "./network-filters";
@@ -140,6 +141,8 @@ export function NetworkGraph({
   const [dimension, setDimension] = useState<Dimension>("personnelle");
   const [filters, setFilters] = useState<Filters>(NO_FILTER);
   const [notice, setNotice] = useState<{ text: string; undo?: () => Promise<void> } | null>(null);
+  // « Demander à la carte » : les personnes qui répondent ; les autres s'estompent.
+  const [asked, setAsked] = useState<ReadonlySet<string> | null>(null);
 
   // 16C : les places déplacées ici, avant que le serveur ne les rende ; la bulle tenue ; le dépôt à confirmer.
   const [tool, setTool] = useState<Tool>("explorer");
@@ -434,14 +437,30 @@ export function NetworkGraph({
 
   const nodeRadius = (n: NetworkNode) => (n.kind === "me" ? 34 : n.kind === "mention" ? 13 : 18);
   const showLabel = (n: NetworkNode) =>
-    n.kind !== "person" || scale >= 1.6 || (n.level !== null && n.level <= 2) || hovered === n.id || selected === n.id || mode === "person";
+    n.kind !== "person" ||
+    scale >= 1.6 ||
+    (n.level !== null && n.level <= 2) ||
+    hovered === n.id ||
+    selected === n.id ||
+    mode === "person" ||
+    Boolean(asked?.has(n.id));
 
   const target = tool === "proximite" && held ? ringAt(held.at) : null;
   const dropped = held?.dropped ? (byId.get(held.id) ?? null) : null;
   const persons = nodes.filter((n) => n.kind === "person");
 
+  const known = useMemo(
+    () => [
+      ...initialNodes
+        .filter((n) => n.kind === "person")
+        .map((n) => ({ id: n.id, label: n.label, contactDays: n.contactDays, onMap: true })),
+      ...periphery.map((p) => ({ id: p.id, label: p.label, contactDays: p.contactDays, onMap: false })),
+    ],
+    [initialNodes, periphery],
+  );
   const map = (
     <div className="stack">
+      {mode === "me" && side && <MapAsk known={known} onLight={setAsked} />}
       <NetworkFilters
         filters={active}
         onChange={setFilters}
@@ -619,7 +638,7 @@ export function NetworkGraph({
           })}
           {nodes.map((n) => {
             const r = nodeRadius(n);
-            const dim = (filtering && !matches(n)) || (lit && !lit.has(n.id));
+            const dim = (filtering && !matches(n)) || (lit && !lit.has(n.id)) || (asked !== null && n.kind !== "me" && !asked.has(n.id));
             const segments = n.groups.slice(0, 4);
             const color = colorOf(n);
             const due = touches[n.id]?.state === "due";

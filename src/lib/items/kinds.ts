@@ -34,6 +34,10 @@ export const ITEM_KINDS = {
   goal: { label: "Objectif", module: "hall-of-fame" },
   // Compétence ou domaine de connaissance à apprendre (ADR 0075).
   learning: { label: "Apprentissage", module: "hall-of-fame" },
+  // Objectif de carrière, dans le cadre d'un projet ou de l'emploi (ADR 0076).
+  career_goal: { label: "Objectif de carrière", module: "hall-of-fame" },
+  // Objectif de finance : épargne, apport, patrimoine, budget (ADR 0077).
+  finance_goal: { label: "Objectif de finance", module: "hall-of-fame" },
   homestead_item: { label: "Homestead", module: "homestead" },
   // Lot 7 · plante du potager et annonce de terrain (ADR 0033), citation (notes, ADR 0032).
   plant: { label: "Plante", module: "homestead" },

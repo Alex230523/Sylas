@@ -1576,6 +1576,55 @@ legend {
 .avatar-badge[data-channel="signal"] {
   background: #2c5ad6;
 }
+/* Logo déposé pour la plateforme (message_platform_logos) : il remplace les deux lettres. Une règle par
+   plateforme, car une feuille de style ne sait pas composer une adresse à partir d'un attribut. */
+.shell[data-logos~="whatsapp"] .avatar-badge[data-channel="whatsapp"],
+.shell[data-logos~="linkedin"] .avatar-badge[data-channel="linkedin"],
+.shell[data-logos~="messenger"] .avatar-badge[data-channel="messenger"],
+.shell[data-logos~="instagram"] .avatar-badge[data-channel="instagram"],
+.shell[data-logos~="slack"] .avatar-badge[data-channel="slack"],
+.shell[data-logos~="imessage"] .avatar-badge[data-channel="imessage"],
+.shell[data-logos~="telegram"] .avatar-badge[data-channel="telegram"],
+.shell[data-logos~="signal"] .avatar-badge[data-channel="signal"] {
+  width: 18px;
+  min-width: 0;
+  height: 18px;
+  padding: 0;
+  overflow: hidden;
+  /* Blanc dans les deux thèmes : les logos sont dessinés pour un fond blanc. */
+  background-color: white;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  /* Les lettres restent dans la page, sans s'afficher. */
+  color: transparent;
+  font-size: 0;
+  box-sizing: content-box;
+}
+.shell[data-logos~="whatsapp"] .avatar-badge[data-channel="whatsapp"] {
+  background-image: url("/api/messages/logos/whatsapp");
+}
+.shell[data-logos~="linkedin"] .avatar-badge[data-channel="linkedin"] {
+  background-image: url("/api/messages/logos/linkedin");
+}
+.shell[data-logos~="messenger"] .avatar-badge[data-channel="messenger"] {
+  background-image: url("/api/messages/logos/messenger");
+}
+.shell[data-logos~="instagram"] .avatar-badge[data-channel="instagram"] {
+  background-image: url("/api/messages/logos/instagram");
+}
+.shell[data-logos~="slack"] .avatar-badge[data-channel="slack"] {
+  background-image: url("/api/messages/logos/slack");
+}
+.shell[data-logos~="imessage"] .avatar-badge[data-channel="imessage"] {
+  background-image: url("/api/messages/logos/imessage");
+}
+.shell[data-logos~="telegram"] .avatar-badge[data-channel="telegram"] {
+  background-image: url("/api/messages/logos/telegram");
+}
+.shell[data-logos~="signal"] .avatar-badge[data-channel="signal"] {
+  background-image: url("/api/messages/logos/signal");
+}
 /* Une étiquette de projet est légèrement teintée de la couleur du projet (M4). */
 .chip[data-tint] {
   background: color-mix(in srgb, var(--chip) 12%, var(--panel));
@@ -12935,4 +12984,37 @@ strong.pw-amount {
     padding: 8px 2px;
     text-align: center;
   }
+}
+
+/* Point de fin de journée (29/12/2026) : une ligne par tâche prévue aujourd'hui, ses choix à droite. */
+.day-review-list {
+  gap: 0;
+}
+.day-review-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.day-review-what {
+  flex: 1 1 220px;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.day-review-what a[data-done],
+.day-review-row[data-settled] .day-review-what a {
+  color: var(--muted);
+}
+.day-review-what a[data-done] {
+  text-decoration: line-through;
+}
+.day-review-pick {
+  flex-basis: 100%;
+  align-items: flex-end;
 }

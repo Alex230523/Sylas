@@ -3,7 +3,10 @@ import { createPool, type Pool } from "../../src/lib/db";
 import { archiveItem } from "../../src/lib/items/items";
 import { createLifeGoal, removeLifeGoal } from "../../src/domains/halloffame/goals";
 import { createBook, removeBook } from "../../src/domains/inventory/books";
+import { listCareerGoals, removeCareerGoal } from "../../src/domains/objectives/career";
+import { listFinanceGoals, removeFinanceGoal } from "../../src/domains/objectives/finance";
 import { listLearning, removeLearning } from "../../src/domains/objectives/learning";
+import { createProject } from "../../src/domains/tasks/projects";
 import { createGoal, removeGoal } from "../../src/domains/sport/goals";
 import { localDate } from "../../src/lib/time";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
@@ -21,7 +24,7 @@ let pool: Pool;
 const folder = process.env.SYLAS_E2E_CAPTURES;
 const today = localDate();
 const year = Number(today.slice(0, 4));
-const created: { life?: string; sport?: string; book?: string; reading?: string } = {};
+const created: { life?: string; sport?: string; book?: string; reading?: string; project?: string } = {};
 
 test.beforeAll(async ({ browser }) => {
   const context = await browser.newContext({
@@ -48,6 +51,7 @@ test.beforeAll(async ({ browser }) => {
     "owner",
   );
   created.book = (await createBook(pool, { title: "Roman fictif (e2e)", status: "read", finishedOn: today }, "owner")).id;
+  created.project = (await createProject(pool, { title: "Atelier fictif (e2e)" }, "owner")).id;
   created.reading = (await createBook(pool, { title: "Récit en cours (e2e)", status: "reading" }, "owner")).id;
 });
 
@@ -58,6 +62,11 @@ test.afterAll(async () => {
   if (created.reading) await removeBook(pool, created.reading, "owner").catch(() => undefined);
   for (const g of await listLearning(pool).catch(() => []))
     if (g.title.includes("(e2e)")) await removeLearning(pool, g.id, "owner").catch(() => undefined);
+  for (const g of await listCareerGoals(pool).catch(() => []))
+    if (g.title.includes("(e2e)")) await removeCareerGoal(pool, g.id, "owner").catch(() => undefined);
+  for (const g of await listFinanceGoals(pool).catch(() => []))
+    if (g.title.includes("(e2e)")) await removeFinanceGoal(pool, g.id, "owner").catch(() => undefined);
+  if (created.project) await archiveItem(pool, created.project, "owner").catch(() => undefined);
   // La tâche créée depuis la fiche de l'apprentissage reste dans Tâches : on la range aussi.
   const tasks = await pool.query<{ id: string }>(`SELECT id FROM items WHERE kind = 'task' AND title = $1 AND archived_at IS NULL`, [
     "Réviser le vocabulaire (e2e)",
@@ -67,11 +76,11 @@ test.afterAll(async () => {
   await page?.context().close();
 });
 
-test("aperçu : les objectifs de tous les modules, et quatre onglets dont le Hall of Fame en dernier", async () => {
+test("aperçu : les objectifs de tous les modules, et les onglets, le Hall of Fame en dernier", async () => {
   await page.goto("/objectifs");
   await expect(page.getByRole("heading", { level: 1, name: "Objectifs" })).toBeVisible();
   const tabs = page.getByRole("navigation", { name: "Objectifs" });
-  await expect(tabs.getByRole("link")).toHaveText(["Aperçu", "Perso", "Sport", "Hall of Fame"]);
+  await expect(tabs.getByRole("link")).toHaveText(["Aperçu", "Perso", "Sport", "Carrière", "Finance", "Hall of Fame"]);
   await expect(tabs.getByRole("link", { name: "Aperçu" })).toHaveAttribute("aria-current", "page");
 
   const perso = page.locator("#perso");
@@ -200,4 +209,103 @@ test("apprendre : une envie, « Je commence », un plan, du temps noté, une tâ
   const perso = page.locator("#perso");
   await expect(perso.getByRole("link", { name: "Langue fictive (e2e)" })).toBeVisible();
   await expect(perso).toContainText(/1 h 30 sur 10 h · 1 sur 2 étapes/);
+});
+
+test("carrière : « Mon emploi », puis un cadre par projet ; mesure tenue à la main, atteint, aperçu", async () => {
+  await page.goto("/objectifs/carriere");
+  await expect(page.getByRole("heading", { level: 1, name: "Objectifs de carrière" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Objectifs" }).getByRole("link", { name: "Carrière" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+
+  // Le cadre « Mon emploi » existe toujours.
+  const job = page.locator("#cadre-job");
+  await expect(job.getByRole("heading", { level: 2, name: /Mon emploi/ })).toBeVisible();
+  await job.getByText("Ajouter un objectif").click();
+  const jobForm = page.getByRole("form", { name: "Nouvel objectif : Mon emploi" });
+  await jobForm.getByLabel("Objectif").fill("Promotion fictive (e2e)");
+  await jobForm.getByRole("button", { name: "Ajouter l'objectif" }).click();
+  await expect(job.locator("strong", { hasText: "Promotion fictive (e2e)" })).toBeVisible();
+  await expect(job).toContainText("Sans mesure");
+
+  // Le premier objectif d'un projet ouvre son cadre.
+  const other = page.getByRole("form", { name: "Nouvel objectif pour un projet" });
+  await other.getByLabel("Projet").selectOption({ label: "Atelier fictif (e2e)" });
+  await other.getByLabel("Objectif").fill("Dix clients (e2e)");
+  await other.getByLabel("Cible chiffrée (facultatif)").fill("10");
+  await other.getByLabel("Unité").fill("clients");
+  await other.getByRole("button", { name: "Ajouter l'objectif" }).click();
+  const frame = page.locator(`#cadre-${created.project}`);
+  await expect(frame.getByRole("heading", { level: 2, name: /Atelier fictif \(e2e\)/ })).toBeVisible();
+  await expect(frame).toContainText("0 sur 10 clients");
+  await expect(frame.getByRole("link", { name: "Projet" })).toHaveAttribute("href", `/taches/projets/${created.project}`);
+
+  // La mesure se tient à la main.
+  const value = page.getByRole("form", { name: "Avancement : Dix clients (e2e)" });
+  await value.getByLabel(/Où j'en suis/).fill("4");
+  await value.getByRole("button", { name: /Mettre à jour/ }).click();
+  await expect(frame).toContainText("4 sur 10 clients · 40 %");
+  await expectNoA11yViolations(page);
+  if (folder) await page.screenshot({ path: `${folder}/objectifs-carriere.png`, fullPage: true });
+
+  // L'aperçu les montre, avec le nom du cadre.
+  await page.goto("/objectifs");
+  const career = page.locator("#carriere");
+  await expect(career.getByRole("link", { name: "Dix clients (e2e)" })).toBeVisible();
+  await expect(career).toContainText("Atelier fictif (e2e)");
+  await expect(career).toContainText("Mon emploi");
+
+  // Atteint.
+  await page.goto("/objectifs/carriere");
+  await frame.getByRole("button", { name: /Atteint.*Dix clients/ }).click();
+  await expect(frame).toContainText("atteint le");
+  await expect(frame.getByRole("button", { name: /Rouvrir.*Dix clients/ })).toBeVisible();
+});
+
+test("finance : une épargne tenue à la main, un budget sans lecture, puis l'aperçu", async () => {
+  await page.goto("/objectifs/finance");
+  await expect(page.getByRole("heading", { level: 1, name: "Objectifs de finance" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Objectifs" }).getByRole("link", { name: "Finance" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expectNoA11yViolations(page);
+
+  const add = page.getByRole("form", { name: "Ajouter un objectif de finance" });
+  await add.getByLabel("Sorte").selectOption({ label: "Épargne visée" });
+  await add.getByLabel("Nom").fill("Coussin fictif (e2e)");
+  await add.getByLabel("Montant visé (€)").fill("5000");
+  await add.getByLabel(/Déjà mis de côté/).fill("1000");
+  await add.getByRole("button", { name: "Ajouter l'objectif" }).click();
+  const goal = page.locator("#en-cours li", { hasText: "Coussin fictif (e2e)" });
+  await expect(goal).toContainText(/1\s000,00\s€ sur 5\s000,00\s€/);
+  await expect(goal).toContainText("Montant tenu à la main");
+
+  // Le montant se tient à la main : 2 000 € = un quart du chemin depuis 1 000 €.
+  const manual = page.getByRole("form", { name: "Montant : Coussin fictif (e2e)" });
+  await manual.getByLabel("Mis de côté (€)").fill("2000");
+  await manual.getByRole("button", { name: /Mettre à jour/ }).click();
+  await expect(goal).toContainText(/2\s000,00\s€ sur 5\s000,00\s€ · 25 %/);
+
+  // Un budget : le plafond est facultatif, l'échéance disparaît ; sans mois lu, rien n'est inventé.
+  await add.getByLabel("Sorte").selectOption({ label: "Budget à tenir" });
+  await expect(add.getByLabel("Échéance")).toHaveCount(0);
+  await add.getByLabel("Nom").fill("Budget fictif (e2e)");
+  await add.getByLabel(/Plafond du mois/).fill("800");
+  await add.getByRole("button", { name: "Ajouter l'objectif" }).click();
+  const budget = page.locator("#en-cours li", { hasText: "Budget fictif (e2e)" });
+  await expect(budget).toBeVisible();
+  await expect(budget.getByRole("button", { name: /Atteint/ })).toHaveCount(0);
+  await expectNoA11yViolations(page);
+  if (folder) await page.screenshot({ path: `${folder}/objectifs-finance.png`, fullPage: true });
+
+  await page.goto("/objectifs");
+  const finance = page.locator("#finance");
+  await expect(finance.getByRole("link", { name: "Coussin fictif (e2e)" })).toBeVisible();
+  await expect(finance).toContainText("Épargne visée");
+
+  await page.goto("/objectifs/finance");
+  await goal.getByRole("button", { name: /Atteint.*Coussin fictif/ }).click();
+  await expect(page.locator("#passes")).toContainText("Coussin fictif (e2e)");
 });

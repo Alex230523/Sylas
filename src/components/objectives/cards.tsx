@@ -8,7 +8,7 @@ const STATUS = { active: "En cours", achieved: "Atteint", abandoned: "Abandonné
 /** Ce qui se lit à droite d'un objectif : son rythme s'il est en cours et mesuré, sinon son état. */
 export function paceText(card: ObjectiveCard): string {
   if (card.status !== "active") return STATUS[card.status];
-  return card.pace ? PACE_LABELS[card.pace] : STATUS.active;
+  return card.paceLabel ?? (card.pace ? PACE_LABELS[card.pace] : STATUS.active);
 }
 
 /** Une liste d'objectifs, tous sur le même modèle : titre, origine, rythme, barre, détail. */
