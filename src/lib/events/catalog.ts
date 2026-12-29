@@ -426,9 +426,9 @@ export const EVENT_SCHEMAS = {
   }),
   // Lot 5 · Sport (ADR 0028) : jamais un nom de séance, une note ni une mesure de santé.
   "sport.workout_recorded": z.object({
-    source: z.enum(["apple_health", "basic_fit", "manual", "strava_archive"]),
+    source: z.enum(["apple_health", "basic_fit", "manual", "strava_archive", "file"]),
     sport: z.string(),
-    via: z.enum(["apple_health", "manual", "merge", "confirmation"]),
+    via: z.enum(["apple_health", "manual", "merge", "confirmation", "file"]),
   }),
   "sport.arrival_noted": z.object({ routine: z.boolean() }),
   "sport.workout_dismissed": z.object({}),
@@ -444,6 +444,8 @@ export const EVENT_SCHEMAS = {
   "sport.maintenance_done": z.object({ automatic: z.boolean() }),
   // Section Trek (17 décembre 2026) : des nombres, jamais un lieu ni une trace.
   "sport.strava_archive_imported": z.object({ created: count, updated: count, merged: count, tracks: count }),
+  // Importer des courses (29/12/2026) : ce qu'un fichier déposé a donné, jamais son nom ni un lieu.
+  "sport.activity_file_imported": z.object({ outcome: z.enum(["created", "merged", "updated"]), sport: z.string(), track: z.boolean() }),
   "sport.trek_changed": z.object({ days: count }),
   "sport.plan_changed": z.object({
     what: z.enum(["routine", "exercise", "run_template", "session"]),
@@ -829,6 +831,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "sport.record_set": "Sport : nouveau record",
   "sport.skill_progressed": "Sport : étape franchie",
   "sport.strava_archive_imported": "Sport : archive Strava importée",
+  "sport.activity_file_imported": "Sport : fichier d'activité importé",
   "sport.trek_changed": "Sport : trek regroupé",
   "sport.plan_changed": "Sport : plan d'entraînement modifié",
   "sport.maintenance_done": "Sport : entretien fait",

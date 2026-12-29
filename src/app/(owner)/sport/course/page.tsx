@@ -34,6 +34,11 @@ export default async function RunningPage({ searchParams }: { searchParams: Prom
       overview={data.overview}
       workouts={data.workouts}
       showPlan={false}
+      actions={
+        <Link className="btn" href="/sport/importer">
+          Importer des courses
+        </Link>
+      }
     >
       <Panel id="sorties" title="Modèles de sortie" span={12} aside={<Link href="/sport/planifier?section=course">Planifier</Link>}>
         <RunTemplatesEditor templates={templates} />

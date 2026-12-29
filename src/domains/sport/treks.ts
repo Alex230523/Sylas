@@ -32,7 +32,7 @@ export async function saveTrack(
   keyring: Keyring,
   workoutId: string,
   points: readonly TrackPoint[],
-  source: "strava_archive" | "apple_health",
+  source: "strava_archive" | "apple_health" | "file",
 ): Promise<number> {
   const kept = simplifyTrack(points, 5, 2000);
   if (kept.length < 2) return 0;

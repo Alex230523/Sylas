@@ -72,7 +72,8 @@ import {
 import { RUN_KIND_IDS } from "../domains/sport/running";
 import { companionsSchema, groupTrek, setCompanions, splitTrek, trekGroupSchema } from "../domains/sport/treks";
 import { applyWeek, applyWeekSchema } from "../domains/sport/coach-store";
-import { defineAction } from "./action";
+import { defineAction, keyringOf } from "./action";
+import { activityFileInputSchema, importActivityFile } from "../domains/sport/activity-files";
 
 /**
  * Actions du sport (lot 15 ; « entretien fait » est dans `tasks.ts`).
@@ -449,6 +450,17 @@ export const removeGoalAction = defineAction({
   agents: "validation",
   input: z.object({ id }),
   run: ({ db, actor }, input) => removeGoal(db, input.id, actor),
+});
+
+export const importActivityFileAction = defineAction({
+  name: "sport.activity.import_file",
+  module: "sport",
+  summary: "Importer une sortie depuis un fichier d'activité (.gpx, .tcx, .fit)",
+  effect: "create",
+  // Un fichier choisi par Alex sur son appareil : un agent n'en dépose pas à sa place.
+  agents: "forbidden",
+  input: activityFileInputSchema,
+  run: (ctx, input) => importActivityFile(ctx.db, keyringOf(ctx), input, ctx.actor),
 });
 
 export const applyWeekAction = defineAction({

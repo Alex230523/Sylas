@@ -18,7 +18,7 @@ docker compose run --rm -v "$HOME/Downloads/export_12345678:/archive:ro" worker 
   npm run import:strava -- --dossier /archive
 ```
 
-Le script dit combien de randonnées il a trouvées, combien de traces il sait lire, et montre les 15 premières. Par défaut, seules les **randonnées** (type Strava « Hike » / « Randonnée ») sont gardées ; pour ajouter les marches : `--sports hiking,walking`.
+Le script dit combien de randonnées il a trouvées, combien de traces il sait lire, et montre les 15 premières. Par défaut, seules les **randonnées** (type Strava « Hike » / « Randonnée ») sont gardées ; pour ajouter les marches : `--sports hiking,walking`. Pour les **courses à pied** : `--sports running` (ou `--sports hiking,running`).
 
 ## 3. Importer
 
