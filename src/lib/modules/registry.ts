@@ -179,13 +179,13 @@ export const MODULES: readonly ModuleDefinition[] = [
   },
   {
     id: "hall-of-fame",
-    label: "Hall of Fame et objectifs",
+    label: "Objectifs et Hall of Fame",
     lot: 6,
     difficulty: 3,
     urgency: 2,
     status: "en recette",
     toggleable: true,
-    summary: "Trophées automatiques, billets, frise de vie, objectifs annuels, récap annuel.",
+    summary: "Tous les objectifs réunis (perso, sport), trophées automatiques, billets, frise de vie, récap annuel.",
   },
   {
     id: "voyages",

@@ -1,0 +1,92 @@
+import Link from "@/components/link";
+import { formatDay } from "@/components/format";
+import { Empty, Panel } from "@/components/hud";
+import { ObjectiveList } from "@/components/objectives/cards";
+import { loadObjectives } from "@/domains/objectives/overview";
+import { localDate } from "@/lib/time";
+import { getPool } from "@/server/runtime";
+import { requireOwnerPage } from "@/server/session";
+
+export const metadata = { title: "Objectifs perso" };
+
+/**
+ * Objectifs perso : la lecture, comptée d'après la bibliothèque (un livre noté
+ * « lu » compte l'année de sa date de fin), et les objectifs de l'année.
+ */
+export default async function PersonalObjectivesPage() {
+  await requireOwnerPage();
+  const today = localDate();
+  const year = Number(today.slice(0, 4));
+  const { cards, reading, life } = await loadObjectives(getPool(), today);
+  const perso = cards.filter((c) => c.area === "perso");
+  const thisYear = reading.years.find((y) => y.year === year)?.books ?? [];
+  const booksGoal = life.find((g) => g.year === year && g.metric === "books" && g.status !== "abandoned");
+
+  return (
+    <div className="stack">
+      <div>
+        <h1 className="page-title">Objectifs perso</h1>
+        <p className="page-intro">Ta lecture, comptée depuis la bibliothèque, et tes objectifs de l&apos;année.</p>
+      </div>
+      <div className="g">
+        <Panel id="lecture" title={`Lecture ${year}`} aside={<Link href="/inventaire/bibliotheque">Bibliothèque</Link>} span={6}>
+          <p style={{ marginTop: 0 }}>
+            <strong>{thisYear.length}</strong> {thisYear.length > 1 ? "livres lus" : "livre lu"}
+            {booksGoal ? ` sur ${booksGoal.target.toLocaleString("fr-BE")} visés` : ""}
+            <span className="tiny soft">
+              {" "}
+              · {reading.reading.length} en cours · {reading.toRead} à lire
+            </span>
+          </p>
+          {!booksGoal && (
+            <p className="tiny soft">
+              Pas d&apos;objectif de lecture pour {year} : <Link href={`/hall-of-fame/objectifs?annee=${year}#ajouter`}>en fixer un</Link>.
+            </p>
+          )}
+          {thisYear.length === 0 ? (
+            <Empty>Aucun livre noté « lu » en {year}. Note-le dans la bibliothèque, avec sa date de fin.</Empty>
+          ) : (
+            <ul className="list" style={{ gap: 6 }}>
+              {thisYear.map((book) => (
+                <li key={book.id} className="row" style={{ flexWrap: "wrap" }}>
+                  <span>
+                    <Link href={`/inventaire/livres/${book.id}`}>{book.title}</Link>
+                    {book.authors.length > 0 && <span className="tiny soft"> · {book.authors.join(", ")}</span>}
+                  </span>
+                  <span className="mono tiny">{formatDay(book.finishedOn!)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {reading.undated.length > 0 && (
+            <p className="tiny soft">
+              {reading.undated.length} {reading.undated.length > 1 ? "livres lus n'ont" : "livre lu n'a"} pas de date de fin : sans date, un
+              livre ne compte dans aucune année.
+            </p>
+          )}
+        </Panel>
+        <Panel id="lecture-passee" title="Années passées" span={6}>
+          {reading.years.filter((y) => y.year !== year).length === 0 ? (
+            <Empty>Aucune lecture datée avant {year}.</Empty>
+          ) : (
+            <ul className="list" style={{ gap: 6 }}>
+              {reading.years
+                .filter((y) => y.year !== year)
+                .map((y) => (
+                  <li key={y.year} className="row">
+                    <span>{y.year}</span>
+                    <span className="mono">
+                      {y.books.length} {y.books.length > 1 ? "livres" : "livre"}
+                    </span>
+                  </li>
+                ))}
+            </ul>
+          )}
+        </Panel>
+        <Panel id="annee" title="Objectifs de l'année" aside={<Link href={`/hall-of-fame/objectifs?annee=${year}`}>Gérer</Link>} span={12}>
+          <ObjectiveList cards={perso} empty="Aucun objectif de l'année." />
+        </Panel>
+      </div>
+    </div>
+  );
+}
