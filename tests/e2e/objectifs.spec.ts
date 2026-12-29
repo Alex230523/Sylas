@@ -19,7 +19,7 @@ let pool: Pool;
 const folder = process.env.SYLAS_E2E_CAPTURES;
 const today = localDate();
 const year = Number(today.slice(0, 4));
-const created: { life?: string; sport?: string; book?: string } = {};
+const created: { life?: string; sport?: string; book?: string; reading?: string } = {};
 
 test.beforeAll(async ({ browser }) => {
   const context = await browser.newContext({
@@ -46,12 +46,14 @@ test.beforeAll(async ({ browser }) => {
     "owner",
   );
   created.book = (await createBook(pool, { title: "Roman fictif (e2e)", status: "read", finishedOn: today }, "owner")).id;
+  created.reading = (await createBook(pool, { title: "Récit en cours (e2e)", status: "reading" }, "owner")).id;
 });
 
 test.afterAll(async () => {
   if (created.life) await removeLifeGoal(pool, created.life, "owner").catch(() => undefined);
   if (created.sport) await removeGoal(pool, created.sport, "owner").catch(() => undefined);
   if (created.book) await removeBook(pool, created.book, "owner").catch(() => undefined);
+  if (created.reading) await removeBook(pool, created.reading, "owner").catch(() => undefined);
   await pool?.end();
   await page?.context().close();
 });
@@ -107,5 +109,24 @@ test("sport : en cours et passés ; puis le Hall of Fame garde ses pages", async
     "aria-current",
     "page",
   );
+  await expectNoA11yViolations(page);
+});
+
+test("en cours de lecture : dans la Bibliothèque et dans Perso ; « Fini » compte le livre dans l'année", async () => {
+  await page.goto("/inventaire/bibliotheque");
+  const shelf = page.locator("#en-cours-de-lecture");
+  await expect(shelf.getByRole("link", { name: "Récit en cours (e2e)" })).toHaveAttribute("href", `/inventaire/livres/${created.reading}`);
+  await expect(shelf).toContainText("depuis le");
+  await expectNoA11yViolations(page);
+
+  await page.goto("/objectifs/perso");
+  const current = page.locator("#en-cours-de-lecture");
+  await expect(current.getByRole("link", { name: "Récit en cours (e2e)" })).toBeVisible();
+  await expect(page.locator("#lecture").getByRole("link", { name: "Récit en cours (e2e)" })).toHaveCount(0);
+  await current.getByRole("button", { name: /Fini.*Récit en cours \(e2e\)/ }).click();
+  // Le livre quitte « en cours » et compte dans l'année, à la date du jour.
+  await expect(page.locator("#lecture").getByRole("link", { name: "Récit en cours (e2e)" })).toBeVisible();
+  await expect(current.getByRole("link", { name: "Récit en cours (e2e)" })).toHaveCount(0);
+  await expect(page.locator("#annee")).toContainText(/2 sur 12 livres/);
   await expectNoA11yViolations(page);
 });

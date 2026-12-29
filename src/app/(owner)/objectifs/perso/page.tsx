@@ -1,6 +1,7 @@
 import Link from "@/components/link";
 import { formatDay } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
+import { ReadingNow } from "@/components/inventory/reading-now";
 import { ObjectiveList } from "@/components/objectives/cards";
 import { loadObjectives } from "@/domains/objectives/overview";
 import { localDate } from "@/lib/time";
@@ -65,7 +66,10 @@ export default async function PersonalObjectivesPage() {
             </p>
           )}
         </Panel>
-        <Panel id="lecture-passee" title="Années passées" span={6}>
+        <Panel id="en-cours-de-lecture" title="En cours de lecture" aside={<b>{reading.reading.length}</b>} span={6}>
+          <ReadingNow books={reading.reading} />
+        </Panel>
+        <Panel id="lecture-passee" title="Années passées" span={12}>
           {reading.years.filter((y) => y.year !== year).length === 0 ? (
             <Empty>Aucune lecture datée avant {year}.</Empty>
           ) : (
