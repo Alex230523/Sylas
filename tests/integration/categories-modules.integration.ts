@@ -1,3 +1,5 @@
+import { assignTaskToFlow, createFlowBlock, listFlowTasks } from "@/domains/calendar/flow";
+import { doneTaskSlots, listPlacedTasks } from "@/domains/calendar/placed";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runAction } from "@/actions/run";
 import { classifyPersonalEvents } from "@/automations/event-contexts";
@@ -238,7 +240,7 @@ describe("catégories du calendrier reliées à leurs modules", () => {
     ).rejects.toThrow(/personne introuvable/);
   });
 
-  it("foyer : une tâche replanifiée garde un seul créneau ; une tâche de projet peut en avoir plusieurs", async () => {
+  it("une tâche replanifiée garde un seul créneau, foyer ou projet (une tâche, un seul endroit)", async () => {
     const menage = await runAction(db.pool, owner, "tasks.create", { title: "Aspirateur (foyer)", contextId: "foyer" });
     const projet = await runAction(db.pool, owner, "tasks.create", { title: "Dossier subside", contextId: "tigerstorm" });
     for (const id of [menage.id, projet.id]) {
@@ -251,7 +253,37 @@ describe("catégories du calendrier reliées à leurs modules", () => {
     const moved = await getCalendarEvent(db.pool, household[0]!.item.id);
     expect(localDate(moved!.start)).toBe(addDays(today, 5));
     expect((moved!.end.getTime() - moved!.start.getTime()) / 60_000).toBe(45);
-    expect(await slots(projet.id)).toHaveLength(2);
+    expect(await slots(projet.id)).toHaveLength(1);
+
+    // Rangée dans une période de flow, la tâche perd son créneau ; replacée dans un créneau, elle quitte la période.
+    const block = await createFlowBlock(
+      db.pool,
+      { label: "Dossiers", weekdays: [1, 2, 3, 4, 5, 6, 7], startTime: "09:00", endTime: "11:00" },
+      "owner",
+    );
+    await assignTaskToFlow(db.pool, { taskId: projet.id, blockId: block.id, date: addDays(today, 6) }, "owner");
+    const liveSlots = async (id: string) =>
+      (
+        await db.pool.query(
+          `SELECT 1 FROM item_links l JOIN calendar_events e ON e.item_id = l.to_item_id JOIN items i ON i.id = e.item_id
+            WHERE l.from_item_id = $1 AND l.relation = 'planned_in' AND i.archived_at IS NULL AND e.sync_state <> 'pending_delete'`,
+          [id],
+        )
+      ).rowCount;
+    expect(await liveSlots(projet.id)).toBe(0);
+    let placed = (await listPlacedTasks(db.pool, today)).find((t) => t.id === projet.id);
+    expect(placed).toMatchObject({ date: addDays(today, 6), place: "flow", flowLabel: "Dossiers", time: null, done: false });
+    await runAction(db.pool, owner, "tasks.plan", { id: projet.id, slot: { date: addDays(today, 7), time: "15:30" } });
+    expect((await listFlowTasks(db.pool, today, addDays(today, 14))).some((t) => t.id === projet.id)).toBe(false);
+    placed = (await listPlacedTasks(db.pool, today)).find((t) => t.id === projet.id);
+    expect(placed).toMatchObject({ date: addDays(today, 7), place: "slot", time: "15:30", flowLabel: null });
+    // Un jour seul, sans heure ni période.
+    const seule = await runAction(db.pool, owner, "tasks.create", { title: "Acheter des cartouches", plannedOn: addDays(today, 2) });
+    expect((await listPlacedTasks(db.pool, today)).find((t) => t.id === seule.id)).toMatchObject({ place: "day", time: null });
+    // Le créneau d'une tâche faite reste reconnu comme tel.
+    const slot = (await slots(projet.id)).at(-1)!.item.id;
+    await runAction(db.pool, owner, "tasks.update", { id: projet.id, patch: { status: "done" } });
+    expect((await doneTaskSlots(db.pool, [slot])).get(slot)).toBe(projet.id);
   });
 
   it("vacances : le séjour qui couvre un rendez-vous suit le changement de ses dates", async () => {

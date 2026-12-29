@@ -398,6 +398,34 @@ test("agenda : événement créé dans SYLAS et tâche placée dans un créneau 
   await expect(page.getByRole("status").filter({ hasText: /placée le/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /Préparer le budget du club/ }).first()).toBeVisible();
 
+  // Une tâche planifiée ne ressemble pas à un rendez-vous, et se retrouve dans l'onglet « Dans l'agenda » du carnet.
+  const taskBlock = page.locator('.week-col .event[data-kind="task"]', { hasText: "Préparer le budget du club" });
+  await expect(taskBlock).toBeVisible();
+  await expect(page.locator('.week-col .event[data-kind="event"]', { hasText: "Réunion e2e" })).toBeVisible();
+  const carnet = page.getByRole("complementary", { name: "Carnet" });
+  await carnet.getByRole("tab", { name: /^Dans l'agenda · \d+$/ }).click();
+  const placedRow = carnet.getByRole("listitem").filter({ hasText: "Préparer le budget du club" });
+  await expect(placedRow).toContainText("14:00 · créneau");
+  await expect(placedRow.getByRole("link", { name: /^Voir/ })).toHaveAttribute(
+    "href",
+    /\/agenda\?vue=jour&jour=\d{4}-\d{2}-\d{2}#tache-[0-9a-f-]{36}$/,
+  );
+  await carnet.getByRole("searchbox", { name: "Chercher une tâche" }).fill("zzz");
+  await expect(carnet.getByText("Aucune tâche placée ne contient « zzz ».")).toBeVisible();
+  await carnet.getByRole("searchbox", { name: "Chercher une tâche" }).fill("");
+  await expectNoA11yViolations(page);
+  await carnet.getByRole("tab", { name: /^À placer/ }).click();
+  await page.getByRole("button", { name: "Fermer le carnet" }).click();
+  // Le filtre cache, sans rien relire.
+  const showing = page.getByRole("group", { name: "Afficher" });
+  await showing.getByRole("button", { name: "Événements" }).click();
+  await expect(taskBlock).toBeHidden();
+  await expect(page.locator('.week-col .event[data-kind="event"]', { hasText: "Réunion e2e" })).toBeVisible();
+  await showing.getByRole("button", { name: "Tâches" }).click();
+  await expect(taskBlock).toBeVisible();
+  await expect(page.locator('.week-col .event[data-kind="event"]', { hasText: "Réunion e2e" })).toBeHidden();
+  await showing.getByRole("button", { name: "Tout" }).click();
+
   // Un clic ouvre la fenêtre de l'événement ; sa fiche complète est à un lien.
   await event.click();
   await page.getByRole("dialog", { name: "Réunion e2e" }).getByRole("link", { name: "Ouvrir la fiche complète" }).click();
@@ -436,6 +464,14 @@ test("agenda : période de flow créée, tâche du carnet rangée dedans au clav
   // Rangée, elle quitte le carnet (elle a maintenant un jour).
   await page.getByRole("button", { name: /^Carnet/ }).click();
   await expect(page.getByRole("complementary", { name: "Carnet" }).getByText("Monter le dossier de salle")).toHaveCount(0);
+  // … et se retrouve dans « Dans l'agenda », avec sa période.
+  await page
+    .getByRole("complementary", { name: "Carnet" })
+    .getByRole("tab", { name: /^Dans l'agenda/ })
+    .click();
+  await expect(
+    page.getByRole("complementary", { name: "Carnet" }).getByRole("listitem").filter({ hasText: "Monter le dossier de salle" }),
+  ).toContainText("période de flow « Écriture e2e »");
   await page.getByRole("button", { name: "Fermer le carnet" }).click();
   // La grille défile selon l'heure : la bande peut être à moitié hors de vue, ce qu'axe compte comme une cible cachée.
   await bands.getByRole("link", { name: "Monter le dossier de salle" }).scrollIntoViewIfNeeded();
