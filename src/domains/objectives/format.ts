@@ -28,6 +28,8 @@ export type ObjectiveCard = {
   /** Part atteinte, 0 à 100 ; `null` quand l'objectif ne se mesure pas (une course à venir). */
   percent: number | null;
   pace: Pace | null;
+  /** Un mot plus juste que le rythme pour cette sorte d'objectif (« Dans le budget », « Dépassé »). */
+  paceLabel?: string;
   startsOn: string | null;
   endsOn: string | null;
   status: "active" | "achieved" | "abandoned";

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { byAttention, elapsedPercent, expectedValue, paceOf, summarize, type ObjectiveCard } from "@/domains/objectives/format";
+import { careerCard, careerFrames, type CareerGoal } from "@/domains/objectives/career";
+import { budgetPace, financeCard, progressPercent, type FinanceGoal } from "@/domains/objectives/finance";
 import { learningCard, type Learning } from "@/domains/objectives/learning";
 import { formatMinutes, learningDetail, learningPercent } from "@/domains/objectives/learning-format";
 import { readingFrom } from "@/domains/objectives/overview";
@@ -152,5 +154,135 @@ describe("apprendre", () => {
     expect(learningCard(base, "2027-01-06")).toMatchObject({ percent: null, pace: null });
     expect(learningCard({ ...base, stage: "done", percent: 100 }, "2027-01-06")).toMatchObject({ status: "achieved", pace: "done" });
     expect(learningCard({ ...base, stage: "dropped", percent: 20 }, "2027-03-06")).toMatchObject({ status: "abandoned", pace: null });
+  });
+});
+
+describe("carrière", () => {
+  const goal = (over: Partial<CareerGoal>): CareerGoal => ({
+    id: "c",
+    title: "Objectif fictif",
+    notes: null,
+    frame: "job",
+    projectId: null,
+    projectTitle: null,
+    status: "active",
+    startsOn: "2027-01-01",
+    targetOn: "2027-01-11",
+    achievedOn: null,
+    target: null,
+    value: 0,
+    unit: null,
+    percent: null,
+    ...over,
+  });
+
+  it("cadres : « Mon emploi » toujours, un cadre par projet par nom, « Sans projet » à la fin", () => {
+    expect(careerFrames([]).map((f) => f.key)).toEqual(["job"]);
+    const frames = careerFrames([
+      goal({ id: "1", frame: "project", projectId: "p2", projectTitle: "Zèbre fictif" }),
+      goal({ id: "2" }),
+      goal({ id: "3", frame: "project", projectId: "p1", projectTitle: "Atelier fictif" }),
+      goal({ id: "4", frame: "project", projectId: "p2", projectTitle: "Zèbre fictif" }),
+      goal({ id: "5", frame: "project" }),
+    ]);
+    expect(frames.map((f) => [f.title, f.goals.map((g) => g.id)])).toEqual([
+      ["Mon emploi", ["2"]],
+      ["Atelier fictif", ["3"]],
+      ["Zèbre fictif", ["1", "4"]],
+      ["Sans projet", ["5"]],
+    ]);
+  });
+
+  it("carte : rythme avec une mesure ; sans mesure, seulement l'échéance passée", () => {
+    expect(careerCard(goal({ target: 10, value: 2, unit: "clients", percent: 20 }), "2027-01-06")).toMatchObject({
+      area: "carriere",
+      origin: "Mon emploi",
+      detail: "2 sur 10 clients",
+      pace: "behind",
+      href: "/objectifs/carriere#objectif-c",
+    });
+    expect(careerCard(goal({}), "2027-01-06")).toMatchObject({ percent: null, pace: null, detail: "pour le 11/01/2027" });
+    expect(careerCard(goal({}), "2027-01-12").pace).toBe("late");
+    expect(careerCard(goal({ targetOn: null }), "2027-01-12")).toMatchObject({ pace: null, detail: "sans mesure ni échéance" });
+    expect(
+      careerCard(goal({ frame: "project", projectTitle: "Atelier fictif", status: "achieved", percent: 100 }), "2027-01-06"),
+    ).toMatchObject({
+      origin: "Atelier fictif",
+      pace: "done",
+      status: "achieved",
+    });
+    expect(careerCard(goal({ status: "abandoned" }), "2027-02-01").pace).toBeNull();
+  });
+});
+
+describe("finance", () => {
+  const goal = (over: Partial<FinanceGoal>): FinanceGoal => ({
+    id: "f",
+    title: "Objectif fictif",
+    notes: null,
+    kind: "savings",
+    status: "active",
+    startsOn: "2027-01-01",
+    targetOn: "2027-01-11",
+    achievedOn: null,
+    targetCents: 1_000_000,
+    baselineCents: 200_000,
+    manualCents: 360_000,
+    propertyId: null,
+    propertyName: null,
+    accounts: [],
+    source: "manual",
+    currentCents: 360_000,
+    ceilingCents: 1_000_000,
+    breakdown: null,
+    percent: 20,
+    ...over,
+  });
+
+  it("part du chemin entre le départ et la cible", () => {
+    expect(progressPercent(360_000, 200_000, 1_000_000)).toBe(20);
+    expect(progressPercent(100_000, 200_000, 1_000_000)).toBe(0);
+    expect(progressPercent(1_200_000, 200_000, 1_000_000)).toBe(100);
+    // Parti au-dessus de la cible puis retombé : la part du montant visé.
+    expect(progressPercent(800_000, 1_100_000, 1_000_000)).toBe(80);
+  });
+
+  it("budget : dans le budget, trop vite, dépassé ; jamais « en avance »", () => {
+    // Le 16 janvier : la moitié du mois est passée.
+    expect(budgetPace(40, "2027-01-16")).toEqual({ pace: "on_track", label: "Dans le budget" });
+    expect(budgetPace(53, "2027-01-16")).toEqual({ pace: "on_track", label: "Dans le budget" });
+    expect(budgetPace(70, "2027-01-16")).toEqual({ pace: "behind", label: "Trop vite" });
+    expect(budgetPace(101, "2027-01-31")).toEqual({ pace: "behind", label: "Dépassé" });
+    expect(budgetPace(100, "2027-12-31").pace).toBe("on_track");
+  });
+
+  it("cartes : épargne avec son rythme, budget avec son mot, rien d'inventé sans lecture", () => {
+    expect(financeCard(goal({}), "2027-01-06")).toMatchObject({ area: "finance", origin: "Épargne visée", percent: 20, pace: "behind" });
+    expect(financeCard(goal({}), "2027-01-06").detail).toMatch(/3\s600,00\s€ sur 10\s000,00\s€/);
+    const budget = goal({
+      kind: "budget",
+      source: "budget",
+      targetCents: null,
+      ceilingCents: 120_000,
+      currentCents: 150_000,
+      percent: 125,
+      targetOn: null,
+    });
+    expect(financeCard(budget, "2027-01-20")).toMatchObject({
+      origin: "Budget à tenir",
+      percent: 100,
+      pace: "behind",
+      paceLabel: "Dépassé",
+    });
+    expect(financeCard(goal({ kind: "budget", source: "budget", currentCents: null, percent: null }), "2027-01-20")).toMatchObject({
+      percent: null,
+      pace: null,
+      detail: "pas de budget lu ce mois-ci",
+    });
+    expect(financeCard(goal({ kind: "net_worth", source: "net_worth", currentCents: null, percent: null }), "2027-01-20")).toMatchObject({
+      pace: null,
+      detail: "pas encore de comptes lus",
+    });
+    expect(financeCard(goal({ status: "achieved", percent: 100 }), "2027-01-20")).toMatchObject({ status: "achieved", pace: "done" });
   });
 });

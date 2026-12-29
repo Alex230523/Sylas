@@ -198,6 +198,11 @@ export const EVENT_SCHEMAS = {
   "messages.relay_changed": z.object({ accounts: count, ok: count }),
   // Communication V7 (MSG2, MSG3) : un lot de conversations rangé ; réglage d'un fil. Des nombres, jamais un nom ni un texte.
   "messages.threads_ingested": z.object({ source: z.enum(["beeper", "slack"]), created: count, updated: count, attached: count }),
+  // Logo d'une plateforme déposé ou retiré (29/12/2026) : le nom de la plateforme, jamais l'image.
+  "messages.logo_changed": z.object({
+    platform: z.enum(["whatsapp", "linkedin", "messenger", "instagram", "slack", "imessage", "telegram", "signal"]),
+    removed: z.boolean(),
+  }),
   "messages.thread_settings_changed": z.object({
     setting: z.enum([
       "excluded",
@@ -494,6 +499,13 @@ export const EVENT_SCHEMAS = {
   "hof.bucket_checked": z.object({ done: z.boolean() }),
   "hof.goal_achieved": z.object({ metric: z.string() }),
   "hof.recap_computed": z.object({ year: z.number().int().min(2000).max(2100) }),
+  // Objectifs de carrière (ADR 0076) : l'action et le cadre, jamais un titre, un projet ni un chiffre.
+  "objective.career_changed": z.object({ action: z.enum(["created", "updated", "removed"]), frame: z.enum(["project", "job"]) }),
+  // Objectifs de finance (ADR 0077) : l'action et la sorte, jamais un montant, un titre ni un compte.
+  "objective.finance_changed": z.object({
+    action: z.enum(["created", "updated", "removed"]),
+    kind: z.enum(["savings", "down_payment", "net_worth", "budget"]),
+  }),
   // Apprendre (ADR 0075) : ce qui a changé et la sorte, jamais un titre, une étape ni une note.
   "objective.learning_changed": z.object({
     part: z.enum(["goal", "step", "time", "task"]),
@@ -721,6 +733,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "messages.relay_changed": "Messages : état de la relève du Mac",
   "messages.threads_ingested": "Messages : conversations relevées",
   "messages.thread_settings_changed": "Messages : réglage d'une conversation",
+  "messages.logo_changed": "Messages : logo d'une plateforme",
   "messages.read_changed": "Messages : lu ou non lu",
   "messages.read_reported": "Messages : lectures reportées par le Mac",
   "messages.media_changed": "Messages : pièce demandée ou reçue",
@@ -849,6 +862,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "hof.bucket_checked": "Hall of Fame : bucket list",
   "hof.goal_achieved": "Hall of Fame : objectif de l'année atteint",
   "objective.learning_changed": "Objectifs : apprentissage",
+  "objective.career_changed": "Objectifs : carrière",
+  "objective.finance_changed": "Objectifs : finance",
   "hof.recap_computed": "Hall of Fame : récap de l'année",
   "hof.idea_proposed": "Hall of Fame : idée du mois",
   "note.saved": "Notes : note enregistrée",

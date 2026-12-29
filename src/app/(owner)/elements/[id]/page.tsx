@@ -68,6 +68,8 @@ export default async function ItemPage({
       const issue = await getIssue(pool, id);
       if (issue) redirect(`/finances/biens/${issue.propertyId}/problemes/${id}`);
     }
+    if (item.kind === "finance_goal") redirect(`/objectifs/finance#objectif-${id}`);
+    if (item.kind === "career_goal") redirect(`/objectifs/carriere#objectif-${id}`);
     if (item.kind === "learning" && (await getLearning(pool, id))) redirect(`/objectifs/perso/apprendre/${id}`);
     // Un élément de santé n'a pas de fiche à lui : son contenu ne se lit que dans la zone santé.
     if (item.kind === "health_record") redirect("/sante/dossier");

@@ -9,6 +9,8 @@ import { addDays, localDate } from "@/lib/time";
 import { setApiKey } from "@/ai/settings";
 import { saveOAuthApp } from "@/connectors/oauth";
 import { captureTask } from "@/domains/tasks/capture";
+import { listDayReview } from "@/domains/tasks/day-review";
+import { moveTaskToDay } from "@/automations/plan-task";
 import { createTask, getTask, setTaskStatus } from "@/domains/tasks/tasks";
 import { acceptProposal, createProposal, listProposals, rejectProposal } from "@/domains/assistant/proposals";
 import { BUILTIN_RULES } from "@/automations/catalog";
@@ -431,5 +433,39 @@ describe("Tester", () => {
     expect(briefing.summary).toContain("Rédigerait le briefing");
     expect(ai.requests).toHaveLength(calls);
     expect((await listAudit(db.pool, { limit: 1 }))[0]).toMatchObject({ action: "automations.rule_tested", target: "briefing-du-matin" });
+  });
+
+  it("point de fin de journée : une notification par jour sans titre de tâche, rien s'il ne reste rien, et le report d'une tâche", async () => {
+    const today = localDate();
+    const kept = await createTask(db.pool, { title: "Appeler le fournisseur fictif", plannedOn: today }, "owner");
+    const done = await createTask(db.pool, { title: "Relire le devis fictif", plannedOn: today }, "owner");
+    await setTaskStatus(db.pool, done.id, "done", "owner");
+    expect((await listDayReview(db.pool, today)).filter((t) => [kept.id, done.id].includes(t.id))).toMatchObject([
+      { id: kept.id, done: false },
+      { id: done.id, done: true },
+    ]);
+
+    // Essai à blanc : le nombre, et rien d'écrit.
+    const trial = await testAutomation(db.pool, deps(), "point-de-fin-de-journee", "owner");
+    expect(trial.summary).toMatch(/tâches? d'aujourd'hui à confirmer$/);
+    const before = (await listNotifications(db.pool, { limit: 200 })).filter((n) => n.href === "/#fin-de-journee").length;
+
+    await requestRuleRun(db.pool, "point-de-fin-de-journee", "owner");
+    await runDueAutomations(db.pool, deps());
+    const sent = (await listNotifications(db.pool, { limit: 200 })).filter((n) => n.href === "/#fin-de-journee");
+    expect(sent).toHaveLength(before + 1);
+    expect(sent[0]!.title).toMatch(/^\d+ tâches? d'aujourd'hui à confirmer$/);
+    expect(`${sent[0]!.title} ${sent[0]!.body}`).not.toContain("fournisseur");
+    // Relancée le même jour : pas de seconde notification tant que la première n'est pas lue.
+    await requestRuleRun(db.pool, "point-de-fin-de-journee", "owner");
+    await runDueAutomations(db.pool, deps());
+    expect((await listNotifications(db.pool, { limit: 200 })).filter((n) => n.href === "/#fin-de-journee")).toHaveLength(before + 1);
+
+    // Reporter : le jour change ; une tâche faite ou un jour passé sont refusés.
+    const moved = await moveTaskToDay(db.pool, kept.id, { date: addDays(today, 1) }, "owner");
+    expect(moved).toMatchObject({ slotsRemoved: 0, task: { plannedOn: addDays(today, 1) } });
+    await expect(moveTaskToDay(db.pool, done.id, { date: addDays(today, 1) }, "owner")).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(moveTaskToDay(db.pool, kept.id, { date: addDays(today, -1) }, "owner")).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    expect((await listDayReview(db.pool, today)).some((t) => t.id === kept.id)).toBe(false);
   });
 });

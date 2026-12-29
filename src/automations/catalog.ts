@@ -487,6 +487,16 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = [
     defaultEnabled: true,
   },
   {
+    id: "point-de-fin-de-journee",
+    name: "Point de fin de journée",
+    description:
+      "À l'heure choisie, s'il reste des tâches prévues aujourd'hui : une notification, sans titre de tâche. La page Aujourd'hui demande alors pour chacune si elle est faite, ou à quel jour la reporter. Rien n'est reporté tout seul.",
+    lot: 20,
+    modules: ["taches"],
+    schedule: { kind: "daily", at: "18:30" },
+    defaultEnabled: true,
+  },
+  {
     id: "prets-en-retard",
     name: "Prêts en retard",
     description:

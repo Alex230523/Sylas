@@ -248,6 +248,8 @@ export default defineConfig({
     },
     // Étape 14C : opérations de Finances d'une personne, proches reliés.
     { name: "v7-contacts-liens", testMatch: "v7-contacts-liens.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Logos des plateformes (29/12/2026) : pastille d'une conversation, avec et sans logo déposé.
+    { name: "messages-logos", testMatch: "messages-logos.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 14B : photo d'une personne.
     { name: "v7-contacts-photos", testMatch: "v7-contacts-photos.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 10D : recette transversale (parcours de référence, largeurs, zoom, thème sombre, contenus difficiles).

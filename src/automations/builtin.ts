@@ -28,6 +28,7 @@ import { recordMailRequest, type Priority } from "../domains/hub/requests";
 import { listHubApps } from "../domains/hub/hub";
 import { createHubWeekly } from "../domains/hub/weekly";
 import { generateDeadlineTasks, pendingDeadlineTasks } from "../domains/tasks/deadlines";
+import { listDayReview, pendingReview } from "../domains/tasks/day-review";
 import { listTemplates } from "../domains/tasks/templates";
 import { createTask, getTask, listSchedulableTasks, setTaskStatus, updateTask } from "../domains/tasks/tasks";
 import { prepareUpcomingEvents, PREPARATION_HORIZON_DAYS } from "./event-preparation";
@@ -1233,6 +1234,25 @@ export const BUILTIN_HANDLERS: Record<string, BuiltinHandler> = {
     },
   },
 
+  "point-de-fin-de-journee": {
+    async onSchedule(ctx) {
+      const pending = pendingReview(await listDayReview(ctx.pool, ctx.today));
+      if (!pending.length) return { status: "skipped", summary: "aucune tâche d'aujourd'hui à confirmer" };
+      const summary = plural(pending.length, "tâche d'aujourd'hui à confirmer", "tâches d'aujourd'hui à confirmer");
+      if (ctx.dryRun) return { summary, details: pending.map((t) => t.title) };
+      // Sans titre de tâche, comme les autres notifications ; une seule par jour.
+      await notify(ctx.pool, {
+        level: "info",
+        title: `${summary[0]!.toUpperCase()}${summary.slice(1)}`,
+        body: "Dis pour chacune si elle est faite, ou reporte-la.",
+        href: "/#fin-de-journee",
+        source: ctx.actor,
+        dedupeKey: `fin-de-journee-${ctx.today}`,
+        push: true,
+      });
+      return { summary, itemIds: pending.map((t) => t.id) };
+    },
+  },
   "prets-en-retard": {
     async onSchedule(ctx) {
       const run = await overdueLoanReminders(ctx.pool, ctx.actor, ctx.today, ctx.dryRun);
