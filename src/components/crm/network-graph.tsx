@@ -2,14 +2,18 @@
 
 import Link from "@/components/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type { Dimension, Importance, NetworkCircle, NetworkEdge, NetworkNode, NetworkView, NetworkZone } from "@/domains/crm/network";
+import { CONTACT_SHADES, contactAgo, contactShade, inkOn } from "@/domains/crm/network-colors";
 import { boundedPlace, fanOut, ringAt, type Point } from "@/domains/crm/network-layout";
 import { LEVEL_LABEL, UNKNOWN_LABEL, type Level } from "@/domains/crm/network-proximity";
 import { api } from "../use-api";
+import { MapAsk } from "./network-ask";
 import { ArrangeBar, ARROWS, DropCard, MovePad, type Tool } from "./network-arrange";
 import { changeMember, NodeCircles } from "./network-circles";
 import { matchesFilters, NetworkFilters, NO_FILTER, validFilters, type Filters } from "./network-filters";
+import { NodeReminder, type TouchBrief } from "./network-reminder";
+import board from "./map.module.css";
 import styles from "./network.module.css";
 
 /**
@@ -17,6 +21,10 @@ import styles from "./network.module.css";
  * Positions calculées sur le serveur (déterministes) ; ici : zoom, filtres, couleurs, liens mis en lumière, fenêtre
  * ancrée au nœud, « Pourquoi ici ? », changement de couronne avec confirmation et Annuler. Aucune animation
  * perpétuelle ; une liste textuelle équivalente suit le graphe.
+ *
+ * « Ma carte » (29/12/2026) : bulles pleines aux initiales lisibles, couleur au choix au-dessus de la carte (dont le
+ * dernier échange), pastille sur une personne à recontacter. Avec un volet (`side`), la fiche d'une bulle s'y pose au
+ * lieu de flotter sur la carte.
  */
 
 /** Huit teintes catégorielles validées (dataviz), dans un ordre fixe ; au-delà, gris et libellé. */
@@ -43,7 +51,13 @@ const DIMENSION_LABEL: Record<Dimension, string> = {
   professionnelle: "Professionnelle et stratégique",
   actuelle: "Dans la vie actuelle",
 };
-type ColorBy = "cercle" | "projet" | "relation";
+type ColorBy = "cercle" | "projet" | "relation" | "echange";
+const COLOR_BY: { id: ColorBy; label: string }[] = [
+  { id: "cercle", label: "Cercle" },
+  { id: "projet", label: "Projet" },
+  { id: "relation", label: "Relation" },
+  { id: "echange", label: "Dernier échange" },
+];
 
 type SavedView = {
   scale: number;
@@ -73,6 +87,7 @@ export type GraphGroup = { key: string; label: string; importance: Partial<Recor
 
 /** Une seule liste vide : une nouvelle à chaque rendu referait tous les calculs. */
 const NOBODY: NetworkView["periphery"] = [];
+const NO_TOUCH: Readonly<Record<string, TouchBrief>> = {};
 
 export function NetworkGraph({
   mode,
@@ -86,6 +101,8 @@ export function NetworkGraph({
   periphery = NOBODY,
   centerId,
   people,
+  side,
+  touches = NO_TOUCH,
 }: {
   mode: "me" | "person";
   nodes: NetworkNode[];
@@ -101,6 +118,10 @@ export function NetworkGraph({
   centerId: string;
   /** Fiches proposées pour rattacher une mention (vue d'une fiche). */
   people?: { id: string; label: string }[];
+  /** Le volet de « Ma carte » : montré à côté de la carte, remplacé par la fiche de la bulle choisie. */
+  side?: ReactNode;
+  /** Les rappels actifs, par personne : la pastille « à recontacter » et le réglage dans la fiche. */
+  touches?: Readonly<Record<string, TouchBrief>>;
 }) {
   const router = useRouter();
   const frame = useRef<HTMLDivElement>(null);
@@ -120,6 +141,8 @@ export function NetworkGraph({
   const [dimension, setDimension] = useState<Dimension>("personnelle");
   const [filters, setFilters] = useState<Filters>(NO_FILTER);
   const [notice, setNotice] = useState<{ text: string; undo?: () => Promise<void> } | null>(null);
+  // « Demander à la carte » : les personnes qui répondent ; les autres s'estompent.
+  const [asked, setAsked] = useState<ReadonlySet<string> | null>(null);
 
   // 16C : les places déplacées ici, avant que le serveur ne les rende ; la bulle tenue ; le dépôt à confirmer.
   const [tool, setTool] = useState<Tool>("explorer");
@@ -181,6 +204,7 @@ export function NetworkGraph({
   };
   const colorOf = (n: NetworkNode): string => {
     if (n.kind === "me") return "var(--accent)";
+    if (colorBy === "echange") return contactShade(n.contactDays).color;
     if (colorBy === "projet") return n.projects[0] ? (projectColor.get(n.projects[0]) ?? OTHER) : OTHER;
     if (colorBy === "relation") {
       const i = families.indexOf(n.families[0] ?? "");
@@ -413,14 +437,30 @@ export function NetworkGraph({
 
   const nodeRadius = (n: NetworkNode) => (n.kind === "me" ? 34 : n.kind === "mention" ? 13 : 18);
   const showLabel = (n: NetworkNode) =>
-    n.kind !== "person" || scale >= 1.6 || (n.level !== null && n.level <= 2) || hovered === n.id || selected === n.id || mode === "person";
+    n.kind !== "person" ||
+    scale >= 1.6 ||
+    (n.level !== null && n.level <= 2) ||
+    hovered === n.id ||
+    selected === n.id ||
+    mode === "person" ||
+    Boolean(asked?.has(n.id));
 
   const target = tool === "proximite" && held ? ringAt(held.at) : null;
   const dropped = held?.dropped ? (byId.get(held.id) ?? null) : null;
   const persons = nodes.filter((n) => n.kind === "person");
 
-  return (
+  const known = useMemo(
+    () => [
+      ...initialNodes
+        .filter((n) => n.kind === "person")
+        .map((n) => ({ id: n.id, label: n.label, contactDays: n.contactDays, onMap: true })),
+      ...periphery.map((p) => ({ id: p.id, label: p.label, contactDays: p.contactDays, onMap: false })),
+    ],
+    [initialNodes, periphery],
+  );
+  const map = (
     <div className="stack">
+      {mode === "me" && side && <MapAsk known={known} onLight={setAsked} />}
       <NetworkFilters
         filters={active}
         onChange={setFilters}
@@ -457,6 +497,19 @@ export function NetworkGraph({
           onPlace={(person, level) => void changeLevel(person, level).catch(fail)}
         />
       )}
+
+      <div className={board.lenses}>
+        <span className="tiny" id="colorer-par">
+          Colorer par
+        </span>
+        <div className="segmented" role="group" aria-labelledby="colorer-par">
+          {COLOR_BY.map((c) => (
+            <button key={c.id} type="button" aria-pressed={colorBy === c.id} onClick={() => setColorBy(c.id)}>
+              {c.label}
+            </button>
+          ))}
+        </div>
+      </div>
 
       <div ref={frame} className={styles.frame}>
         <div className={styles.controls} role="toolbar" aria-label="Commandes de la carte">
@@ -585,8 +638,10 @@ export function NetworkGraph({
           })}
           {nodes.map((n) => {
             const r = nodeRadius(n);
-            const dim = (filtering && !matches(n)) || (lit && !lit.has(n.id));
+            const dim = (filtering && !matches(n)) || (lit && !lit.has(n.id)) || (asked !== null && n.kind !== "me" && !asked.has(n.id));
             const segments = n.groups.slice(0, 4);
+            const color = colorOf(n);
+            const due = touches[n.id]?.state === "due";
             return (
               <g key={n.id}>
                 <g
@@ -594,7 +649,7 @@ export function NetworkGraph({
                   opacity={dim ? 0.22 : 1}
                   tabIndex={0}
                   role="button"
-                  aria-label={`${n.label}${n.kind === "me" ? "" : `, ${n.level ? LEVEL_LABEL[n.level] : n.kind === "mention" ? "mention sans fiche" : UNKNOWN_LABEL}`}${n.moved ? ", place choisie à l'écran" : ""}`}
+                  aria-label={`${n.label}${n.kind === "me" ? "" : `, ${n.level ? LEVEL_LABEL[n.level] : n.kind === "mention" ? "mention sans fiche" : UNKNOWN_LABEL}`}${n.moved ? ", place choisie à l'écran" : ""}${due ? ", à recontacter" : ""}`}
                   aria-pressed={selected === n.id}
                   className={styles.node}
                   data-movable={movable(n) || undefined}
@@ -637,8 +692,8 @@ export function NetworkGraph({
                     })}
                   <circle
                     r={r}
-                    fill={n.kind === "mention" ? "var(--panel)" : n.kind === "me" ? "var(--accent)" : "var(--panel-raised)"}
-                    stroke={colorOf(n)}
+                    fill={n.kind === "mention" ? "var(--panel)" : n.kind === "me" ? "var(--accent-solid)" : color}
+                    stroke={n.kind === "person" ? (n.manual ? "var(--text)" : "var(--panel)") : color}
                     strokeWidth={n.manual ? 3 : n.kind === "mention" ? 1.2 : 2}
                     strokeDasharray={n.kind === "mention" ? "3 3" : undefined}
                   />
@@ -661,12 +716,15 @@ export function NetworkGraph({
                       textAnchor="middle"
                       dy="0.35em"
                       className={n.kind === "me" ? styles.meInitials : styles.initials}
+                      style={n.kind === "person" ? { fill: inkOn(color) } : undefined}
                     >
                       {n.kind === "me" ? "Toi" : n.initials}
                     </text>
                   )}
                   {/* Une bulle déplacée ou figée le dit : sa distance ne se lit plus. */}
                   {n.moved && <rect x={r * 0.55} y={-r - 3} width={8} height={8} rx={2} className={styles.pinned} />}
+                  {/* À recontacter : le rythme choisi pour cette personne est dépassé. */}
+                  {due && <circle cx={-r * 0.75} cy={-r * 0.75} r={5.5} className={styles.due} />}
                   {showLabel(n) && n.kind !== "me" && (
                     <text aria-hidden="true" y={r + 13} textAnchor="middle" className={styles.name}>
                       {n.label.length > 22 ? `${n.label.slice(0, 21)}…` : n.label}
@@ -705,7 +763,7 @@ export function NetworkGraph({
           />
         )}
 
-        {current && !held && (
+        {current && !held && !side && (
           // La clé change avec la bulle : le choix entamé pour l'une ne passe pas à l'autre.
           <NodeCard
             key={current.id}
@@ -733,28 +791,21 @@ export function NetworkGraph({
           <summary>Légende</summary>
           {mode === "me" && (
             <p className="tiny">
-              Distance au centre : la proximité suggérée ou choisie avec toi. Une bordure épaisse : couronne choisie à la main. Un petit
-              carré : bulle déplacée ou figée, sa distance ne dit plus sa proximité.
+              Distance au centre : la proximité suggérée ou choisie avec toi. Un bord sombre épais : couronne choisie à la main. Un petit
+              carré : bulle déplacée ou figée, sa distance ne dit plus sa proximité. Une pastille : personne à recontacter.
             </p>
           )}
           {mode === "person" && (
             <p className="tiny">Distance au centre : les liens connus de cette personne (premier degré, puis ce que tu développes).</p>
           )}
-          <fieldset className={styles.legendSet}>
-            <legend className="tiny">Couleur</legend>
-            {(["cercle", "projet", "relation"] as ColorBy[]).map((c) => (
-              <label key={c} className="toggle tiny">
-                <input type="radio" name="couleur" checked={colorBy === c} onChange={() => setColorBy(c)} />
-                {c === "cercle" ? "Cercle" : c === "projet" ? "Projet" : "Relation"}
-              </label>
-            ))}
-          </fieldset>
           <ul className={styles.legendList}>
             {(colorBy === "cercle"
               ? groups.map((g) => ({ key: g.key, label: g.label, color: colorOfGroup(g.key) }))
-              : colorBy === "projet"
-                ? projects.map((p) => ({ key: p.id, label: p.label, color: p.color }))
-                : families.map((f, i) => ({ key: f, label: FAMILY_LABEL[f] ?? f, color: i < PALETTE.length ? PALETTE[i]! : OTHER }))
+              : colorBy === "echange"
+                ? CONTACT_SHADES.map((s) => ({ key: s.key, label: s.label, color: s.color }))
+                : colorBy === "projet"
+                  ? projects.map((p) => ({ key: p.id, label: p.label, color: p.color }))
+                  : families.map((f, i) => ({ key: f, label: FAMILY_LABEL[f] ?? f, color: i < PALETTE.length ? PALETTE[i]! : OTHER }))
             ).map((entry) => (
               <li key={entry.key}>
                 <span className={styles.swatch} style={{ background: entry.color }} aria-hidden="true" />
@@ -808,6 +859,42 @@ export function NetworkGraph({
       </p>
     </div>
   );
+  if (!side) return map;
+  return (
+    <div className={board.board}>
+      {map}
+      <aside className={board.side} aria-label="À côté de la carte">
+        {current && !held && (
+          <NodeCard
+            key={current.id}
+            node={current}
+            mode={mode}
+            groups={groups}
+            projects={projects}
+            circles={circles}
+            onMember={(circle, add) => void relate(() => changeMember(circle, current, add)).catch(fail)}
+            onMain={(group) => void changeMain(current, group).catch(fail)}
+            people={people ?? []}
+            docked
+            touch={touches[current.id] ?? null}
+            onClose={() => setSelected(null)}
+            onRecentre={() => setFocus({ x: current.x, y: current.y })}
+            onLevel={(level) => void changeLevel(current, level).catch(fail)}
+            onExpand={() => void expand(current).catch(fail)}
+            onAttach={(personId) => void attach(current, personId).catch(fail)}
+            centerId={centerId}
+            onMove={tool === "organiser" ? (dx, dy) => nudge(current, dx, dy) : undefined}
+            onResetPlace={() => void arrange([{ personId: current.id, position: null }], `${current.label} : remise à sa place calculée.`)}
+          />
+        )}
+        {/* Le volet reste monté : une réponse en cours n'est pas perdue en ouvrant une fiche. */}
+        {/* « hidden » perd contre une classe qui pose « display » : il vit donc sur un bloc sans classe. */}
+        <div hidden={Boolean(current && !held)}>
+          <div className={board.side}>{side}</div>
+        </div>
+      </aside>
+    </div>
+  );
 }
 
 function NodeCard({
@@ -820,6 +907,8 @@ function NodeCard({
   onMain,
   people,
   style,
+  docked = false,
+  touch = null,
   onClose,
   onRecentre,
   onLevel,
@@ -837,7 +926,10 @@ function NodeCard({
   onMember: (circle: NetworkCircle, add: boolean) => void;
   onMain: (group: string | null) => void;
   people: { id: string; label: string }[];
-  style: CSSProperties;
+  style?: CSSProperties;
+  /** Posée dans le volet de « Ma carte » au lieu de flotter sur la carte. */
+  docked?: boolean;
+  touch?: TouchBrief | null;
   onClose: () => void;
   onRecentre: () => void;
   onLevel: (level: Level | null) => void;
@@ -854,8 +946,18 @@ function NodeCard({
   const projectLabel = (id: string) => projects.find((p) => p.id === id)?.label ?? id;
   const wanted: Level | null = target === "auto" ? null : (Number(target) as Level);
   const unchanged = target === (node.manual && node.level ? String(node.level) : "auto");
+  const card = useRef<HTMLElement>(null);
+  // Sur un écran étroit, le volet est sous la carte : la fiche vient à l'écran quand on choisit une bulle.
+  useEffect(() => {
+    if (docked) card.current?.scrollIntoView({ block: "nearest" });
+  }, [docked]);
   return (
-    <section className={styles.card} style={style} aria-label={`Fiche compacte : ${node.label}`}>
+    <section
+      ref={card}
+      className={docked ? `panel ${board.docked}` : styles.card}
+      style={style}
+      aria-label={`Fiche compacte : ${node.label}`}
+    >
       <div className="row">
         <strong>{node.kind === "me" ? "Toi" : node.label}</strong>
         <button type="button" className="btn small" onClick={onClose}>
@@ -876,6 +978,7 @@ function NodeCard({
           {mode === "me" && <NodeCircles node={node} circles={circles} groupLabel={groupLabel} onMember={onMember} onMain={onMain} />}
           {node.projects.length > 0 && <p className="tiny">Projets : {node.projects.map(projectLabel).join(", ")}</p>}
           <p className="tiny">{node.lastMet ? `Dernière rencontre confirmée : ${node.lastMet}` : "Aucune rencontre confirmée."}</p>
+          {mode === "me" && <p className="tiny">Dernier échange ou rencontre : {contactAgo(node.contactDays)}.</p>}
           {node.reasons.length > 0 && (
             <details>
               <summary className="tiny">Pourquoi ici ?</summary>
@@ -905,6 +1008,7 @@ function NodeCard({
               </button>
             )}
           </div>
+          {mode === "me" && docked && <NodeReminder personId={node.id} name={node.label} touch={touch} />}
           {mode === "me" && (
             <form
               className="stack"

@@ -5,6 +5,9 @@ import { formatAgo, formatDay, formatDayLong, formatTime } from "@/components/fo
 import { ListenButton } from "@/components/assistant/chat";
 import { ProposalCard } from "@/components/assistant/proposal-card";
 import { CaptureBar } from "@/components/today/capture-bar";
+import { DayReview } from "@/components/today/day-review";
+import { dayReviewDue, listDayReview, pendingReview } from "@/domains/tasks/day-review";
+import { getRule } from "@/automations/store";
 import { FoldPanel } from "@/components/fold-panel";
 import { TaskList } from "@/components/tasks/task-list";
 import { SlotList } from "@/components/health/slots";
@@ -182,6 +185,16 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const on = (id: string) => modules.find((m) => m.id === id)?.enabled ?? false;
   const agendaOn = on("agenda");
   const tasksOn = on("taches");
+  // Point de fin de journée (29/12/2026) : à partir de l'heure de sa règle, s'il reste des tâches d'aujourd'hui à confirmer.
+  const [reviewRule, dayReview] = tasksOn
+    ? await Promise.all([getRule(pool, "point-de-fin-de-journee"), listDayReview(pool, today)])
+    : [null, []];
+  const reviewDue = dayReviewDue({
+    enabled: Boolean(reviewRule?.enabled),
+    at: reviewRule?.schedule?.kind === "daily" ? reviewRule.schedule.at : null,
+    nowTime: localTime(now),
+    pending: pendingReview(dayReview).length,
+  });
   const mailsOn = on("mails");
   const messagesOn = on("messages");
   const assistantOn = on("assistant");
@@ -1128,6 +1141,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           )}
         </Panel>
       </div>
+
+      {reviewDue && <DayReview tasks={dayReview} today={today} />}
 
       {tasksOn && (
         <section className="capture" id="capture" aria-label="Capture rapide">

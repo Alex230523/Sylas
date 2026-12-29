@@ -8,14 +8,19 @@ import type { WorkoutFact } from "./progress";
  * (distance, dénivelé, durée) est dit absent, jamais compté comme zéro.
  */
 
-export const SPORT_SECTIONS = { salle: "Salle", course: "Course", trek: "Trek", autres: "Autres" } as const;
+export const SPORT_SECTIONS = { salle: "Salle", course: "Course", calisthenie: "Calisthénie", trek: "Trek", autres: "Autres" } as const;
 export type SportSection = keyof typeof SPORT_SECTIONS;
 export const SECTION_IDS = Object.keys(SPORT_SECTIONS) as [SportSection, ...SportSection[]];
 
-const GYM_SPORTS: readonly Sport[] = ["strength", "calisthenics", "hiit", "cardio", "yoga"];
+const GYM_SPORTS: readonly Sport[] = ["strength", "hiit", "cardio", "yoga"];
 
-/** Où une séance se range : la salle (rotation, arrivée, sports de salle), la course, le trek (randonnée), le reste. */
+/**
+ * Où une séance se range : la salle (rotation, arrivée, sports de salle), la course, la calisthénie, le trek
+ * (randonnée), le reste. La calisthénie est une activité à part (29/12/2026) : ni une séance de la rotation, ni
+ * une course, même faite à la salle.
+ */
 export function sectionOf(fact: Pick<WorkoutFact, "sport" | "gym">): SportSection {
+  if (fact.sport === "calisthenics") return "calisthenie";
   if (fact.gym || GYM_SPORTS.includes(fact.sport)) return "salle";
   if (fact.sport === "running") return "course";
   if (fact.sport === "hiking") return "trek";

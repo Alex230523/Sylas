@@ -84,10 +84,10 @@ export const DAILY: SiteSection = {
       pages: [
         { href: "/contacts", label: "Personnes" },
         { href: "/contacts/organisations", label: "Organisations" },
-        { href: "/contacts/reseau", label: "Réseau" },
+        { href: "/contacts/reseau", label: "Ma carte" },
         { href: "/contacts/reseau/chemins", label: "Qui connaît qui" },
         { href: "/contacts/competences", label: "Compétences" },
-        { href: "/contacts/carte", label: "Carte" },
+        { href: "/contacts/carte", label: "Ma carte : lieux" },
       ],
     },
     {
@@ -133,6 +133,7 @@ export const SITE: readonly SiteSection[] = [
           { href: "/sport", label: "Aperçu" },
           { href: "/sport/salle", label: "Salle" },
           { href: "/sport/course", label: "Course" },
+          { href: "/sport/calisthenie", label: "Calisthénie" },
           { href: "/sport/treks", label: "Trek" },
           { href: "/sport/autres", label: "Autres" },
           { href: "/sport/materiel", label: "Matériel" },

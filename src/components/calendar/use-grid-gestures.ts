@@ -146,6 +146,9 @@ export function useGridGestures({
             !s.allDay &&
             !s.cancelled &&
             !s.flexible &&
+            // Le créneau d'une tâche ne bloque pas un rendez-vous : ils peuvent se chevaucher (29/12/2026).
+            !s.taskId &&
+            !s.doneTaskId &&
             s.eventId !== segment.eventId &&
             s.startMinutes < last.end &&
             s.endMinutes > last.start,

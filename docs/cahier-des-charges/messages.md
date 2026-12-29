@@ -56,6 +56,7 @@ l'application d'origine (le lien de chaque échange y mène).
 - **Promesses, changements de programme, décisions** (Communication V7, étape 12C, MSG9, 24/12/2026) : `/engagements` montre ce que mails et messages annoncent. Promesse : confirmer, corriger, en faire une tâche, tenue, ignorer ; la même dite dans deux canaux n'en fait qu'une. Changement : événement, ancienne et nouvelle valeur, message source ; l'agenda ne bouge qu'après validation, sur la version relue. Infos → Décisions : historique et correction ; la décision du moment dans le résumé. — **Livré**, par règles (français surtout), sans IA.
 - **Conversations relevées** (Réglages › Messages) : groupes et conversations intégrés d'office, recherche, exclusion
   qui tient au renommage, mode privé, « Effacer la copie locale » (rien n'est supprimé à la source). — **Livré**.
+- **Logo de la plateforme sur la pastille** (29/12/2026) : la pastille d'une conversation montre le logo de sa plateforme quand il est déposé, sinon ses deux lettres. Pas d'écran de réglage : le logo se dépose par l'action `messages.logo.set` (une image PNG, JPEG ou WebP de 48 Ko au plus, reconnue à ses octets), `messages.logo.remove` le retire. Les logos sont en base (`message_platform_logos`), jamais dans le dépôt public : ce sont des marques déposées. — **Livré**.
 
 ## Données et connecteurs
 

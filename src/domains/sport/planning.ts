@@ -27,7 +27,12 @@ import { confirmWorkout, insertWorkout, type Workout } from "./workouts";
  * fractionné »), sans note : ni séance type, ni exercice, ni charge.
  */
 
-const SECTION_SPORT: Record<Exclude<PlanSection, "autres">, Sport> = { salle: "strength", course: "running", trek: "hiking" };
+const SECTION_SPORT: Record<Exclude<PlanSection, "autres">, Sport> = {
+  salle: "strength",
+  course: "running",
+  calisthenie: "calisthenics",
+  trek: "hiking",
+};
 
 export const planSessionSchema = z
   .object({
@@ -66,7 +71,8 @@ export type PlannedSession = {
 };
 
 export function sectionOfPlanned(p: { sport: Sport; routineId: string | null; runTemplateId: string | null }): PlanSection {
-  if (p.routineId || p.sport === "strength" || p.sport === "calisthenics" || p.sport === "hiit") return "salle";
+  if (!p.routineId && p.sport === "calisthenics") return "calisthenie";
+  if (p.routineId || p.sport === "strength" || p.sport === "hiit") return "salle";
   if (p.runTemplateId || p.sport === "running") return "course";
   if (p.sport === "hiking") return "trek";
   return "autres";

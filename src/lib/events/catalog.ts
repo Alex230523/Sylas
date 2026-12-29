@@ -198,6 +198,11 @@ export const EVENT_SCHEMAS = {
   "messages.relay_changed": z.object({ accounts: count, ok: count }),
   // Communication V7 (MSG2, MSG3) : un lot de conversations rangé ; réglage d'un fil. Des nombres, jamais un nom ni un texte.
   "messages.threads_ingested": z.object({ source: z.enum(["beeper", "slack"]), created: count, updated: count, attached: count }),
+  // Logo d'une plateforme déposé ou retiré (29/12/2026) : le nom de la plateforme, jamais l'image.
+  "messages.logo_changed": z.object({
+    platform: z.enum(["whatsapp", "linkedin", "messenger", "instagram", "slack", "imessage", "telegram", "signal"]),
+    removed: z.boolean(),
+  }),
   "messages.thread_settings_changed": z.object({
     setting: z.enum([
       "excluded",
@@ -731,6 +736,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "messages.relay_changed": "Messages : état de la relève du Mac",
   "messages.threads_ingested": "Messages : conversations relevées",
   "messages.thread_settings_changed": "Messages : réglage d'une conversation",
+  "messages.logo_changed": "Messages : logo d'une plateforme",
   "messages.read_changed": "Messages : lu ou non lu",
   "messages.read_reported": "Messages : lectures reportées par le Mac",
   "messages.media_changed": "Messages : pièce demandée ou reçue",

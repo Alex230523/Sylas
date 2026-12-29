@@ -19,6 +19,8 @@ export function toWeekSegments(
   plannedTasks: ReadonlyMap<string, string> = new Map(),
   /** Rendez-vous flexibles (habitude, sport) : un chevauchement n'y est qu'un avertissement (plan unique 15). */
   flexible: ReadonlySet<string> = new Set(),
+  /** Créneaux nés d'une tâche déjà faite : ils gardent l'allure d'une tâche, cochée. */
+  doneTasks: ReadonlyMap<string, string> = new Map(),
 ): WeekSegment[] {
   const segments: WeekSegment[] = [];
   for (const o of occurrences) {
@@ -26,6 +28,7 @@ export function toWeekSegments(
       eventId: o.eventId,
       // Un créneau né d'une tâche se glisse vers le carnet pour l'y remettre.
       taskId: o.recurring ? null : (plannedTasks.get(o.eventId) ?? null),
+      doneTaskId: o.recurring ? null : (doneTasks.get(o.eventId) ?? null),
       title: o.title,
       location: o.location,
       cancelled: o.status === "cancelled",

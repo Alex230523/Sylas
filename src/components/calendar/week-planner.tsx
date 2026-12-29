@@ -8,6 +8,8 @@ import { formatDateTime, formatDay } from "../format";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
 import { Carnet, PLANNED_MIME, TASK_MIME, type CarnetTask } from "./carnet";
+import type { PlacedTask } from "@/domains/calendar/placed";
+import { useInstantValue } from "../use-instant";
 import { EventDetails } from "./event-details";
 import { EventWindow, rectOf } from "./event-window";
 import { NewEventWindow } from "./new-event";
@@ -40,6 +42,8 @@ export type WeekSegment = {
   eventId: string;
   /** La tâche d'où vient ce créneau : il se glisse vers le carnet. */
   taskId: string | null;
+  /** Créneau d'une tâche déjà faite : même allure qu'une tâche, cochée ; il ne se glisse plus. */
+  doneTaskId: string | null;
   title: string;
   date: string;
   startMinutes: number;
@@ -97,7 +101,7 @@ function FlowBandBlock({ band }: { band: FlowBand }) {
       {band.tasks.length > 0 && (
         <ul className="flow-band-tasks">
           {band.tasks.map((t) => (
-            <li key={t.id} data-done={t.done || undefined}>
+            <li key={t.id} id={`tache-${t.id}`} data-done={t.done || undefined}>
               <Link href={`/taches/${t.id}`} onDragStart={(event) => startReturn(event, t.id, t.title)}>
                 {t.title}
               </Link>
@@ -128,8 +132,14 @@ function EventBlock({
   onPointerDown,
   consumeClick,
   moving,
+  anchor,
+  check,
 }: {
+  /** Cocher la tâche depuis son bloc : l'action et son état viennent de la semaine (un seul message d'erreur). */
+  check?: TaskChecker;
   segment: WeekSegment;
+  /** Dans la grille seulement : le bloc porte l'ancre de sa tâche (une seule par page). */
+  anchor?: boolean;
   style?: CSSProperties;
   onOpen: (segment: WeekSegment, anchor: AnchorRect) => void;
   /** Plan unique 14 : déplacer à la souris ou au doigt (appui long) ; absent dans la liste du téléphone. */
@@ -138,6 +148,8 @@ function EventBlock({
   moving?: boolean;
 }) {
   const taskId = segment.taskId;
+  // Une tâche planifiée ne ressemble pas à un rendez-vous (29/12/2026) : bloc blanc en pointillés, avec son rond.
+  const kind = taskId || segment.doneTaskId ? "task" : "event";
   const size = segment.allDay ? "normal" : eventSize(segment.endMinutes - segment.startMinutes);
   const open = (event: MouseEvent<HTMLAnchorElement>) => {
     if (consumeClick?.()) {
@@ -148,10 +160,12 @@ function EventBlock({
     event.preventDefault();
     onOpen(segment, rectOf(event.currentTarget));
   };
-  return (
+  const link = (
     <Link
       href={segment.href}
       className="event"
+      data-kind={kind}
+      data-done={segment.doneTaskId ? "" : undefined}
       data-size={size}
       data-movable={(onPointerDown && segment.movable) || undefined}
       data-moving={moving || undefined}
@@ -162,7 +176,12 @@ function EventBlock({
       onDragStart={taskId ? (event) => startReturn(event, taskId, segment.title) : undefined}
       data-cancelled={segment.cancelled || undefined}
       data-pending={segment.pending || undefined}
-      style={{ ...style, "--chip": segment.contextColor ?? undefined } as CSSProperties}
+      // Une tâche vit dans une enveloppe qui porte sa place (et sa case) : le lien la remplit.
+      style={
+        (kind === "task"
+          ? { ...(style ? { position: "absolute", inset: 0 } : {}), "--chip": segment.contextColor ?? undefined }
+          : { ...style, "--chip": segment.contextColor ?? undefined }) as CSSProperties
+      }
     >
       {size === "normal" ? (
         <span className="event-time mono">{segment.timeLabel}</span>
@@ -172,7 +191,10 @@ function EventBlock({
           {compactTime(segment.startMinutes)}
         </span>
       )}
-      <span className="event-title">{segment.title}</span>
+      <span className="event-title">
+        {kind === "task" && <span className="sr">{segment.doneTaskId ? "Tâche faite : " : "Tâche : "}</span>}
+        {segment.title}
+      </span>
       <span className="event-more">
         {size !== "normal" && <span className="sr">{segment.timeLabel}, </span>}
         {segment.location && <span>{segment.location} · </span>}
@@ -181,6 +203,63 @@ function EventBlock({
       {segment.pending && <span className="sr"> (envoi vers Apple Calendar en cours)</span>}
       {segment.cancelled && <span className="sr"> (annulé)</span>}
     </Link>
+  );
+  if (kind !== "task") return link;
+  const id = taskId ?? segment.doneTaskId!;
+  return (
+    <span
+      className="event-task"
+      // « Voir » du carnet mène ici (#tache-<id>) : la tâche est entourée par :target.
+      id={anchor ? `tache-${id}` : undefined}
+      style={style}
+    >
+      {link}
+      <TaskCheck taskId={id} done={Boolean(segment.doneTaskId)} title={segment.title} check={check} />
+    </span>
+  );
+}
+
+/** Ce que la semaine prête à chaque tâche pour se cocher : l'écriture, et si une action est en cours. */
+export type TaskChecker = { toggle: (taskId: string, done: boolean) => void; busy: boolean };
+
+/** La case d'une tâche, dans la grille comme dans la ligne « Journée » : cochée au clic, confirmée par le serveur. */
+function TaskCheck({ taskId, done, title, check }: { taskId: string; done: boolean; title: string; check?: TaskChecker }) {
+  const [shown, choose] = useInstantValue(done, check?.busy ?? false);
+  return (
+    <button
+      type="button"
+      className="event-check"
+      aria-pressed={shown}
+      aria-label={`Faite : ${title}`}
+      disabled={!check}
+      onClick={() => {
+        choose(!shown);
+        check?.toggle(taskId, !shown);
+      }}
+    />
+  );
+}
+
+/** Une tâche « ce jour-là, sans heure » (29/12/2026) : dans la ligne « Journée », avec sa case, glissable vers le carnet. */
+function DayTask({ task, anchor, check }: { task: PlacedTask; anchor?: boolean; check?: TaskChecker }) {
+  return (
+    <span className="event-task" id={anchor ? `tache-${task.id}` : undefined}>
+      <Link
+        href={`/taches/${task.id}`}
+        className="event"
+        data-kind="task"
+        data-done={task.done ? "" : undefined}
+        draggable
+        onDragStart={(event) => startReturn(event, task.id, task.title)}
+        style={{ "--chip": task.contextColor ?? undefined } as CSSProperties}
+      >
+        <span className="event-title">
+          <span className="sr">{task.done ? "Tâche faite : " : "Tâche : "}</span>
+          {task.title}
+        </span>
+      </Link>
+      <TaskCheck taskId={task.id} done={task.done} title={task.title} check={check} />
+    </span>
   );
 }
 
@@ -210,6 +289,7 @@ export function WeekPlanner({
   segments,
   flows,
   tasks,
+  placed = [],
   canPlan,
   calendars = [],
   overlaps = [],
@@ -222,14 +302,24 @@ export function WeekPlanner({
   specials?: SpecialDay[];
   flows: FlowBand[];
   tasks: SchedulableTask[];
+  /** Les tâches déjà placées à partir d'aujourd'hui : l'onglet « Dans l'agenda » du carnet. */
+  placed?: PlacedTask[];
   canPlan: boolean;
   /** Calendriers modifiables, pour créer un rendez-vous tracé sur la grille (plan unique 14). */
   calendars?: { id: string; label: string }[];
   /** Chevauchements de la semaine, gardés ou non (plan unique 15). */
   overlaps?: OverlapView[];
 }) {
-  const { error, notice, run } = useAction();
+  const { busy, error, notice, run } = useAction();
+  const check: TaskChecker = {
+    busy,
+    toggle: (taskId, done) => void run(() => api(`/api/tasks/${taskId}`, { method: "PATCH", body: { status: done ? "done" : "todo" } })),
+  };
+  // Les tâches « ce jour-là, sans heure » : dans la ligne « Journée » de leur jour.
+  const dayTasks = placed.filter((t) => t.place === "day" && days.includes(t.date));
   const [dropDay, setDropDay] = useState<string | null>(null);
+  // « Tout · Événements · Tâches » (29/12/2026) : un simple filtre d'affichage, rien n'est relu ni modifié.
+  const [show, setShow] = useState<"all" | "events" | "tasks">("all");
   // La fenêtre d'un rendez-vous : le bloc cliqué et sa place à l'écran (plan unique 13).
   const [opened, setOpened] = useState<{ segment: WeekSegment; anchor: AnchorRect } | null>(null);
   const openEvent = (segment: WeekSegment, anchor: AnchorRect) => setOpened({ segment, anchor });
@@ -293,8 +383,21 @@ export function WeekPlanner({
   };
 
   return (
-    <div className="planner">
+    <div className="planner" data-show={show}>
       <div className="stack" style={{ minWidth: 0 }}>
+        <div className="segmented planner-show" role="group" aria-label="Afficher">
+          {(
+            [
+              ["all", "Tout"],
+              ["events", "Événements"],
+              ["tasks", "Tâches"],
+            ] as const
+          ).map(([value, label]) => (
+            <button key={value} type="button" aria-pressed={show === value} onClick={() => setShow(value)}>
+              {label}
+            </button>
+          ))}
+        </div>
         <Feedback error={error} notice={notice} />
         <p className="tiny soft" role="status">
           {grid.hint}
@@ -334,7 +437,12 @@ export function WeekPlanner({
                 {segments
                   .filter((s) => s.allDay && s.date === day)
                   .map((s) => (
-                    <EventBlock key={s.key} segment={s} onOpen={openEvent} />
+                    <EventBlock key={s.key} segment={s} onOpen={openEvent} check={check} />
+                  ))}
+                {dayTasks
+                  .filter((t) => t.date === day)
+                  .map((t) => (
+                    <DayTask key={t.id} task={t} anchor check={check} />
                   ))}
               </div>
             ))}
@@ -379,6 +487,8 @@ export function WeekPlanner({
                     <EventBlock
                       key={s.key}
                       segment={s}
+                      anchor
+                      check={check}
                       onOpen={openEvent}
                       onPointerDown={grid.startMove(s)}
                       consumeClick={grid.consumeClick}
@@ -418,10 +528,10 @@ export function WeekPlanner({
                   {formatDay(day)}
                 </h3>
                 <SpecialDays specials={specials.filter((d) => d.date === day)} />
-                {items.length || dayFlows.length ? (
+                {items.length || dayFlows.length || dayTasks.some((t) => t.date === day) ? (
                   <ul className="list" style={{ gap: 6 }}>
                     {dayFlows.map((f) => (
-                      <li key={f.key} className="flow-line">
+                      <li key={f.key} className="flow-line" data-kind="task">
                         <span className="mono tiny">
                           {f.startTime}–{f.endTime}
                         </span>{" "}
@@ -430,10 +540,17 @@ export function WeekPlanner({
                       </li>
                     ))}
                     {items.map((s) => (
-                      <li key={s.key}>
-                        <EventBlock segment={s} onOpen={openEvent} />
+                      <li key={s.key} data-kind={s.taskId || s.doneTaskId ? "task" : "event"}>
+                        <EventBlock segment={s} onOpen={openEvent} check={check} />
                       </li>
                     ))}
+                    {dayTasks
+                      .filter((t) => t.date === day)
+                      .map((t) => (
+                        <li key={t.id} data-kind="task">
+                          <DayTask task={t} check={check} />
+                        </li>
+                      ))}
                   </ul>
                 ) : (
                   <p className="empty tiny">Rien de prévu.</p>
@@ -444,7 +561,7 @@ export function WeekPlanner({
         </ol>
       </div>
 
-      <Carnet tasks={tasks} today={today} canPlan={canPlan} />
+      <Carnet tasks={tasks} placed={placed} today={today} canPlan={canPlan} />
 
       {grid.draft && (
         <NewEventWindow

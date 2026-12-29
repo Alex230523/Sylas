@@ -6,6 +6,7 @@ import { emitEvent } from "../../lib/events/events";
 import { patchOf } from "../../lib/patch";
 import { addDays, isLocalDate, localDate, weekdayOf } from "../../lib/time";
 import { getTask, listUnscheduledTasks, updateTask, type Task } from "../tasks/tasks";
+import { deleteLocalEvent } from "./events";
 
 /**
  * Périodes de flow (17 décembre 2026, demande d'Alex) : des blocs récurrents
@@ -204,7 +205,8 @@ export const flowAssignSchema = z.object({
 
 /**
  * Range une tâche dans une période de flow, ce jour-là : la tâche est « à
- * faire » ce jour (elle quitte le carnet) ; aucun événement n'est créé.
+ * faire » ce jour (elle quitte le carnet) ; aucun événement n'est créé, et
+ * ses créneaux à venir sont retirés (elle n'est qu'à un seul endroit).
  */
 export async function assignTaskToFlow(
   db: Queryable,
@@ -226,6 +228,17 @@ export async function assignTaskToFlow(
     const task = await getTask(client, data.taskId, today);
     if (!task) throw new AppError("NOT_FOUND", "tâche introuvable");
     if (task.status === "done" || task.status === "cancelled") throw new AppError("CONFLICT", "cette tâche est déjà terminée");
+    // Une tâche, un seul endroit (29/12/2026) : rangée dans une période, elle perd ses créneaux à venir
+    // (supprimés dans SYLAS, puis dans Apple Calendar). Une série répétée n'est jamais née d'une tâche.
+    const slots = (
+      await client.query<{ id: string }>(
+        `SELECT e.item_id AS id FROM item_links l JOIN calendar_events e ON e.item_id = l.to_item_id
+          WHERE l.from_item_id = $1 AND l.relation = 'planned_in' AND e.starts_at >= now()
+            AND NOT e.recurring AND e.sync_state <> 'pending_delete'`,
+        [data.taskId],
+      )
+    ).rows;
+    for (const slot of slots) await deleteLocalEvent(client, slot.id, actor);
     await client.query(
       `INSERT INTO flow_tasks (task_item_id, flow_block_id, on_date) VALUES ($1, $2, $3)
        ON CONFLICT (task_item_id) DO UPDATE SET flow_block_id = EXCLUDED.flow_block_id, on_date = EXCLUDED.on_date, created_at = now()`,
