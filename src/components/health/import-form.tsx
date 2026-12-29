@@ -170,7 +170,7 @@ export function ImportForm() {
                       </td>
                       <td>
                         <select
-                          className="input"
+                          className="select"
                           aria-label={`Contenu de la colonne ${c.header || c.index + 1}`}
                           value={role}
                           onChange={(e) => touch(setRoles)({ ...roles, [c.index]: e.target.value as Role })}
@@ -190,7 +190,7 @@ export function ImportForm() {
                       <td>
                         {kind ? (
                           <select
-                            className="input"
+                            className="select"
                             aria-label={`Unité de la colonne ${c.header || c.index + 1}`}
                             value={units[c.index] ?? unitsFor(kind)[0]}
                             onChange={(e) => touch(setUnits)({ ...units, [c.index]: e.target.value })}
@@ -203,7 +203,7 @@ export function ImportForm() {
                           </select>
                         ) : role === "systolic" || role === "diastolic" ? (
                           <select
-                            className="input"
+                            className="select"
                             aria-label="Unité de la tension"
                             value={pressureUnit}
                             onChange={(e) => touch(setPressureUnit)(e.target.value as "mmHg" | "kPa")}
@@ -218,7 +218,7 @@ export function ImportForm() {
                       <td>
                         {kind && isLimbKind(kind) ? (
                           <select
-                            className="input"
+                            className="select"
                             aria-label={`Partie du corps de la colonne ${c.header || c.index + 1}`}
                             value={segments[c.index] ?? ""}
                             onChange={(e) => touch(setSegments)({ ...segments, [c.index]: e.target.value as Segment })}
@@ -243,7 +243,7 @@ export function ImportForm() {
           <div className="form-grid">
             <label className="field">
               <span>Les dates sont écrites comme</span>
-              <select className="input" value={dateFormat} onChange={(e) => touch(setDateFormat)(e.target.value as DateFormat)}>
+              <select className="select" value={dateFormat} onChange={(e) => touch(setDateFormat)(e.target.value as DateFormat)}>
                 <option value="iso">{DATE_FORMATS.iso} (année d&apos;abord)</option>
                 <option value="dmy">{DATE_FORMATS.dmy} (jour d&apos;abord)</option>
                 <option value="mdy">{DATE_FORMATS.mdy} (mois d&apos;abord)</option>

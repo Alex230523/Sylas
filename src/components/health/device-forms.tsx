@@ -71,7 +71,7 @@ export function DeviceForm({
         </label>
         <label className="field">
           <span>Sorte d&apos;appareil</span>
-          <select className="input" name="category" defaultValue={device?.category ?? "scale"}>
+          <select className="select" name="category" defaultValue={device?.category ?? "scale"}>
             {Object.entries(DEVICE_CATEGORIES).map(([id, label]) => (
               <option key={id} value={id}>
                 {label}
@@ -89,7 +89,7 @@ export function DeviceForm({
         </label>
         <label className="field">
           <span>Par où ses mesures arrivent</span>
-          <select className="input" name="path" defaultValue={device?.path ?? "unverified"}>
+          <select className="select" name="path" defaultValue={device?.path ?? "unverified"}>
             {Object.entries(DEVICE_PATHS).map(([id, label]) => (
               <option key={id} value={id}>
                 {label}
@@ -99,7 +99,7 @@ export function DeviceForm({
         </label>
         <label className="field">
           <span>Nom dans les mesures reçues</span>
-          <select className="input" name="origin" defaultValue={device?.origin ?? ""}>
+          <select className="select" name="origin" defaultValue={device?.origin ?? ""}>
             <option value="">Pas encore reçu, ou je ne sais pas</option>
             {[...new Set([...(device?.origin ? [device.origin] : []), ...origins])].map((o) => (
               <option key={o} value={o}>
@@ -110,7 +110,7 @@ export function DeviceForm({
         </label>
         <label className="field">
           <span>Objet de l&apos;inventaire</span>
-          <select className="input" name="inventoryItemId" defaultValue={device?.inventoryItemId ?? ""}>
+          <select className="select" name="inventoryItemId" defaultValue={device?.inventoryItemId ?? ""}>
             <option value="">Aucun</option>
             {objects.map((o) => (
               <option key={o.id} value={o.id}>

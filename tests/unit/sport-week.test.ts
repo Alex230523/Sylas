@@ -28,4 +28,30 @@ describe("sportWeek", () => {
   it("deux séances de salle le même jour comptent pour un jour", () => {
     expect(sportWeek([gym("2026-12-21"), gym("2026-12-21")], today, [1]).gymDone).toBe(1);
   });
+
+  it("donne la semaine passée entière, pour comparer", () => {
+    const week = sportWeek(
+      [gym("2026-12-14"), gym("2026-12-16"), run("2026-12-20", 8.04), run("2026-12-13", 5), gym("2026-12-21")],
+      today,
+      [1, 3],
+    );
+    expect(week.previous).toEqual({ gymDone: 2, runKm: 8, runs: 1 });
+    expect(week.gymDone).toBe(1);
+  });
+
+  it("compte les semaines d'affilée avec au moins une séance", () => {
+    // Cette semaine, la passée et celle d'avant ; un trou la semaine du 30 novembre arrête la série.
+    const facts = [gym("2026-12-21"), run("2026-12-17", 5), gym("2026-12-08"), gym("2026-11-25")];
+    expect(sportWeek(facts, today, []).streakWeeks).toBe(3);
+  });
+
+  it("une semaine en cours encore vide ne casse pas la série ; une semaine passée vide, si", () => {
+    expect(sportWeek([run("2026-12-17", 5), gym("2026-12-08")], today, []).streakWeeks).toBe(2);
+    expect(sportWeek([gym("2026-12-08")], today, []).streakWeeks).toBe(0);
+    expect(sportWeek([], today, []).streakWeeks).toBe(0);
+  });
+
+  it("ignore une séance datée dans le futur", () => {
+    expect(sportWeek([gym("2026-12-29")], today, []).streakWeeks).toBe(0);
+  });
 });

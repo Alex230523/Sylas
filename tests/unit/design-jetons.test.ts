@@ -38,3 +38,30 @@ describe("jetons de design", () => {
     }
   });
 });
+
+describe("menus déroulants", () => {
+  // Un <select> habillé en `.input` garde la flèche et la hauteur natives de Safari : plus petit que le champ
+  // d'à côté (formulaire « Saisir une mesure », 29/12/2026). `.select` le dessine à la hauteur des champs.
+  it("tout <select> porte la classe `select`", async () => {
+    const { readdirSync, readFileSync, statSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const walk = (dir: string, out: string[] = []): string[] => {
+      for (const name of readdirSync(dir)) {
+        const path = join(dir, name);
+        if (statSync(path).isDirectory()) walk(path, out);
+        else if (name.endsWith(".tsx")) out.push(path);
+      }
+      return out;
+    };
+    const found: string[] = [];
+    for (const path of walk("src")) {
+      const source = readFileSync(path, "utf8");
+      for (const m of source.matchAll(/<select\b[^>]*?>/gs)) {
+        if (!/className=(?:"[^"]*\bselect\b[^"]*"|\{[^}]*\bselect\b[^}]*\})/.test(m[0])) {
+          found.push(`${path}:${source.slice(0, m.index).split("\n").length}`);
+        }
+      }
+    }
+    expect(found).toEqual([]);
+  });
+});

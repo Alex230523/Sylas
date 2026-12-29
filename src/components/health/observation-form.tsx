@@ -48,7 +48,7 @@ export function ObservationForm({ today, now }: { today: string; now: string }) 
       <div className="form-grid">
         <label className="field">
           <span>Mesure</span>
-          <select className="input" name="kind" value={kind} onChange={(e) => setKind(e.target.value as ManualKind)}>
+          <select className="select" name="kind" value={kind} onChange={(e) => setKind(e.target.value as ManualKind)}>
             {MANUAL_KINDS.map((k) => (
               <option key={k} value={k}>
                 {MEASURES[k].label}
@@ -76,7 +76,7 @@ export function ObservationForm({ today, now }: { today: string; now: string }) 
         {isLimbKind(kind) && (
           <label className="field">
             <span>Partie du corps</span>
-            <select className="input" name="segment" defaultValue="">
+            <select className="select" name="segment" defaultValue="">
               {SEGMENTS.map((segment) => (
                 <option key={segment} value={segment}>
                   {SEGMENT_LABELS[segment]}
