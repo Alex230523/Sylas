@@ -16,8 +16,19 @@ export const metadata: Metadata = {
   // Application privée : jamais indexée, même si une adresse fuitait.
   robots: { index: false, follow: false },
   icons: {
-    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
-    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
+    // Safari ne lit pas une icône SVG : sans image matricielle, « Ajouter au Dock » dessinait la première lettre
+    // du titre de la page (un « M » depuis Mails). Le .ico et les PNG sont pour lui ; le SVG reste pour les autres.
+    icon: [
+      { url: "/favicon.ico", sizes: "48x48" },
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/icon-192.png", type: "image/png", sizes: "192x192" },
+      { url: "/icon-512.png", type: "image/png", sizes: "512x512" },
+    ],
+    // 180 px pour l'iPhone ; 512 px pour le Dock du Mac, où 180 px serait flou.
+    apple: [
+      { url: "/apple-touch-icon.png", sizes: "180x180" },
+      { url: "/apple-touch-icon-512.png", sizes: "512x512" },
+    ],
   },
   appleWebApp: { capable: true, title: "SYLAS", statusBarStyle: "black-translucent" },
   formatDetection: { telephone: false },
