@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createItem } from "@/lib/items/items";
 import { searchDirectory } from "@/domains/crm/directory";
-import { contactsForDestinations, contactsMap, knownCities } from "@/domains/crm/geography";
+import { cityOf, contactsForDestinations, contactsMap, knownCities, topCities } from "@/domains/crm/geography";
+import { destinationPlace } from "@/domains/travel/countries";
 import { createPerson, getPerson, readStoredAddresses, updatePerson } from "@/domains/crm/people";
 import { parseVCard, type PostalAddress } from "@/domains/crm/vcard";
 import { createTestDatabase, type TestDatabase } from "../support/database";
@@ -122,6 +123,18 @@ describe("Carte générale", () => {
     expect(all.countries.find((c) => c.code === "PT")!.cities[0]!.position).toBeNull();
     expect(all.unplaced.map((p) => p.name)).toEqual(["Sans Lieu"]);
     expect(all.total).toBe(5);
+
+    // « Ma carte », vue Lieux : une ville retrouvée par sa clé, les villes les plus peuplées, le lien Google Maps.
+    expect(cityOf(all, brussels.key)).toMatchObject({ name: "Bruxelles", country: "Belgique" });
+    expect(cityOf(all, "BE|ville-inconnue")).toBeNull();
+    expect(cityOf(all, "'; DROP TABLE items; --")).toBeNull();
+    expect(topCities(all)[0]).toMatchObject({ name: "Bruxelles", country: "Belgique" });
+    expect(topCities(all, 1)).toHaveLength(1);
+    // La ville et le pays seulement : ni rue, ni nom de personne.
+    expect(brussels.mapsUrl).toBe("https://www.google.com/maps/search/?api=1&query=Bruxelles%2C%20Belgique");
+    expect(destinationPlace("Lisbonne, Portugal")).toEqual({ city: "Lisbonne", countryCode: "PT" });
+    expect(destinationPlace("Portugal")).toEqual({ city: null, countryCode: "PT" });
+    expect(destinationPlace("Zorgand")).toEqual({ city: "Zorgand", countryCode: null });
 
     const work = await contactsMap(db.pool, "travail");
     expect(work.countries.flatMap((c) => c.cities.flatMap((city) => city.people.map((p) => p.name))).sort()).toEqual([
