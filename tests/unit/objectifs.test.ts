@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { byAttention, elapsedPercent, expectedValue, paceOf, summarize, type ObjectiveCard } from "@/domains/objectives/format";
+import { careerCard, careerFrames, type CareerGoal } from "@/domains/objectives/career";
 import { learningCard, type Learning } from "@/domains/objectives/learning";
 import { formatMinutes, learningDetail, learningPercent } from "@/domains/objectives/learning-format";
 import { readingFrom } from "@/domains/objectives/overview";
@@ -152,5 +153,63 @@ describe("apprendre", () => {
     expect(learningCard(base, "2027-01-06")).toMatchObject({ percent: null, pace: null });
     expect(learningCard({ ...base, stage: "done", percent: 100 }, "2027-01-06")).toMatchObject({ status: "achieved", pace: "done" });
     expect(learningCard({ ...base, stage: "dropped", percent: 20 }, "2027-03-06")).toMatchObject({ status: "abandoned", pace: null });
+  });
+});
+
+describe("carrière", () => {
+  const goal = (over: Partial<CareerGoal>): CareerGoal => ({
+    id: "c",
+    title: "Objectif fictif",
+    notes: null,
+    frame: "job",
+    projectId: null,
+    projectTitle: null,
+    status: "active",
+    startsOn: "2027-01-01",
+    targetOn: "2027-01-11",
+    achievedOn: null,
+    target: null,
+    value: 0,
+    unit: null,
+    percent: null,
+    ...over,
+  });
+
+  it("cadres : « Mon emploi » toujours, un cadre par projet par nom, « Sans projet » à la fin", () => {
+    expect(careerFrames([]).map((f) => f.key)).toEqual(["job"]);
+    const frames = careerFrames([
+      goal({ id: "1", frame: "project", projectId: "p2", projectTitle: "Zèbre fictif" }),
+      goal({ id: "2" }),
+      goal({ id: "3", frame: "project", projectId: "p1", projectTitle: "Atelier fictif" }),
+      goal({ id: "4", frame: "project", projectId: "p2", projectTitle: "Zèbre fictif" }),
+      goal({ id: "5", frame: "project" }),
+    ]);
+    expect(frames.map((f) => [f.title, f.goals.map((g) => g.id)])).toEqual([
+      ["Mon emploi", ["2"]],
+      ["Atelier fictif", ["3"]],
+      ["Zèbre fictif", ["1", "4"]],
+      ["Sans projet", ["5"]],
+    ]);
+  });
+
+  it("carte : rythme avec une mesure ; sans mesure, seulement l'échéance passée", () => {
+    expect(careerCard(goal({ target: 10, value: 2, unit: "clients", percent: 20 }), "2027-01-06")).toMatchObject({
+      area: "carriere",
+      origin: "Mon emploi",
+      detail: "2 sur 10 clients",
+      pace: "behind",
+      href: "/objectifs/carriere#objectif-c",
+    });
+    expect(careerCard(goal({}), "2027-01-06")).toMatchObject({ percent: null, pace: null, detail: "pour le 11/01/2027" });
+    expect(careerCard(goal({}), "2027-01-12").pace).toBe("late");
+    expect(careerCard(goal({ targetOn: null }), "2027-01-12")).toMatchObject({ pace: null, detail: "sans mesure ni échéance" });
+    expect(
+      careerCard(goal({ frame: "project", projectTitle: "Atelier fictif", status: "achieved", percent: 100 }), "2027-01-06"),
+    ).toMatchObject({
+      origin: "Atelier fictif",
+      pace: "done",
+      status: "achieved",
+    });
+    expect(careerCard(goal({ status: "abandoned" }), "2027-02-01").pace).toBeNull();
   });
 });

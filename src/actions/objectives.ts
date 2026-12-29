@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { careerInputSchema, careerPatchSchema, createCareerGoal, removeCareerGoal, updateCareerGoal } from "../domains/objectives/career";
 import {
   addLearningStep,
   addLearningTask,
@@ -19,7 +20,7 @@ import {
 import { defineAction } from "./action";
 
 /**
- * Actions d'Objectifs › Apprendre (ADR 0075). Ce qu'Alex veut apprendre, son
+ * Actions d'Objectifs : Apprendre (ADR 0075) et Carrière (ADR 0076). Ce qu'Alex veut apprendre, son
  * plan et le temps qu'il y passe disent ce qu'il vise et ce qu'il a fait :
  * une IA ne l'écrit que sur validation, comme les objectifs de l'année.
  */
@@ -113,4 +114,38 @@ export const addLearningTaskAction = defineAction({
   agents: "validation",
   input: learningTaskInputSchema.extend({ goalId: id }),
   run: async ({ db, actor }, { goalId, ...input }) => ({ id: await addLearningTask(db, goalId, input, actor) }),
+});
+
+/**
+ * Objectifs de carrière (ADR 0076) : ce qu'Alex vise dans un projet ou dans
+ * son emploi. Sur validation pour une IA.
+ */
+export const createCareerGoalAction = defineAction({
+  name: "objectives.career.create",
+  module: "hall-of-fame",
+  summary: "Ajouter un objectif de carrière (dans un projet ou dans l'emploi)",
+  effect: "create",
+  agents: "validation",
+  input: careerInputSchema,
+  run: async ({ db, actor }, input) => ({ id: await createCareerGoal(db, input, actor) }),
+});
+
+export const updateCareerGoalAction = defineAction({
+  name: "objectives.career.update",
+  module: "hall-of-fame",
+  summary: "Modifier un objectif de carrière (avancement, état, échéance)",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ id, patch: careerPatchSchema }),
+  run: ({ db, actor }, input) => updateCareerGoal(db, input.id, input.patch, actor),
+});
+
+export const removeCareerGoalAction = defineAction({
+  name: "objectives.career.remove",
+  module: "hall-of-fame",
+  summary: "Retirer un objectif de carrière",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => removeCareerGoal(db, input.id, actor),
 });
