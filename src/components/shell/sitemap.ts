@@ -133,6 +133,7 @@ export const SITE: readonly SiteSection[] = [
           { href: "/sport", label: "Aperçu" },
           { href: "/sport/salle", label: "Salle" },
           { href: "/sport/course", label: "Course" },
+          { href: "/sport/calisthenie", label: "Calisthénie" },
           { href: "/sport/treks", label: "Trek" },
           { href: "/sport/autres", label: "Autres" },
           { href: "/sport/materiel", label: "Matériel" },
