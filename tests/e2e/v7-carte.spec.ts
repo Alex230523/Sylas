@@ -95,7 +95,7 @@ test("modifier la fiche : une adresse s'ajoute depuis le formulaire", async () =
 
 test("carte générale : par pays puis par ville, filtre personnel / professionnel ; contacts d'un voyage", async () => {
   await page.goto("/contacts/carte");
-  await expect(page.getByRole("heading", { name: "Carte des contacts", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ma carte", level: 1 })).toBeVisible();
   const list = page.getByRole("list", { name: "Contacts par pays et par ville" });
   await list.getByText("Belgique", { exact: true }).click();
   await expect(list.getByRole("link", { name: "Nora Carte e2e09" }).first()).toBeVisible();

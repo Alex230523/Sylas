@@ -109,7 +109,7 @@ test("Évolution : une date passée, le clavier, la lecture, la couche sans date
 
   // Sortir : la carte actuelle retrouve son filtre et son zoom.
   await page.getByRole("link", { name: "Quitter" }).click();
-  await expect(page.getByRole("heading", { name: "Mon réseau", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ma carte", level: 1 })).toBeVisible();
   await expect(page.getByLabel("Personne", { exact: true })).toHaveValue("Époque");
   await expect(page.getByRole("group", { name: "Carte de ton réseau" })).toHaveAttribute("viewBox", /714/);
 });
