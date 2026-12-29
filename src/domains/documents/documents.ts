@@ -17,6 +17,7 @@ import {
   type FileType,
   type Storage,
 } from "./format";
+import { normalizeFolder } from "./folders";
 import { noteEmploymentHint } from "./hints";
 import { DOCUMENT_CONTEXT, openFile, openText, sealFile, sealText } from "./secure";
 
@@ -53,6 +54,8 @@ export type DocumentRecord = {
   contextId: string | null;
   contextLabel: string | null;
   contextColor: string | null;
+  /** Sous-dossier dans le projet (29/12/2026) : un nom court, propre à SYLAS. */
+  folder: string | null;
   createdAt: Date;
 };
 
@@ -77,6 +80,7 @@ type Row = {
   context_id: string | null;
   context_label: string | null;
   context_color: string | null;
+  folder: string | null;
   created_at: Date;
   total?: number;
 };
@@ -84,7 +88,7 @@ type Row = {
 const COLUMNS = `d.item_id, d.storage, d.category, i.title, d.title_enc, d.file_name_enc, d.mime_type, d.size_bytes,
   d.connector_id, d.paperless_id, k.config->>'publicUrl' AS paperless_public_url,
   d.correspondent, d.document_type, d.tags, d.document_date, d.expires_on, d.remind_days,
-  i.context_id, c.label AS context_label, c.color AS context_color, i.created_at`;
+  i.context_id, c.label AS context_label, c.color AS context_color, d.folder, i.created_at`;
 const FROM = `
     FROM documents d
     JOIN items i ON i.id = d.item_id
@@ -120,6 +124,7 @@ function toRecord(row: Row, keyring: Keyring | null): DocumentRecord {
     contextId: row.context_id,
     contextLabel: row.context_label,
     contextColor: row.context_color,
+    folder: row.folder,
     createdAt: row.created_at,
   };
 }
@@ -130,7 +135,10 @@ export const documentFiltersSchema = z.object({
   storage: z.enum(["vault", "paperless"]).optional(),
   /** Expirés ou à renouveler (dans leur délai de rappel). */
   expiring: z.boolean().optional(),
+  /** Un projet ; « - » : les documents sans projet. */
   contextId: z.string().max(60).optional(),
+  /** Un sous-dossier ; « - » : les documents sans sous-dossier. */
+  folder: z.string().trim().max(60).optional(),
   page: z.number().int().min(1).max(1000).default(1),
 });
 export type DocumentFilters = z.input<typeof documentFiltersSchema>;
@@ -162,7 +170,8 @@ export async function listDocuments(
         AND ($2::text IS NULL OR d.category = $2)
         AND ($3::text IS NULL OR d.storage = $3)
         AND (NOT $4 OR (d.expires_on IS NOT NULL AND d.expires_on <= $5::date + d.remind_days))
-        AND ($6::text IS NULL OR i.context_id = $6)
+        AND ($6::text IS NULL OR ($6 = '-' AND i.context_id IS NULL) OR i.context_id = $6)
+        AND ($8::text IS NULL OR ($8 = '-' AND d.folder IS NULL) OR d.folder = $8)
       ORDER BY ${f.expiring ? "d.expires_on," : ""} coalesce(d.document_date, i.created_at::date) DESC, i.created_at DESC
       LIMIT ${PAGE_SIZE} OFFSET $7`,
     [
@@ -173,6 +182,7 @@ export async function listDocuments(
       today,
       f.contextId ?? null,
       (f.page - 1) * PAGE_SIZE,
+      f.folder || null,
     ],
   );
   return { documents: rows.rows.map((r) => toRecord(r, keyring)), total: rows.rows[0]?.total ?? 0 };
@@ -185,6 +195,34 @@ export async function getDocument(db: Queryable, id: string, keyring: Keyring | 
 }
 
 /** Place prise par le coffre (Réglages › Documents). */
+export type DocumentFolder = { contextId: string | null; contextLabel: string | null; folder: string | null; count: number };
+
+/**
+ * L'arborescence des documents : projet, puis sous-dossier, avec le nombre de documents. Sans projet et
+ * sans sous-dossier comptent aussi (contextId ou folder à null) : on voit ce qui reste à ranger.
+ */
+export async function listFolders(db: Queryable): Promise<DocumentFolder[]> {
+  return (
+    await db.query<{ context_id: string | null; context_label: string | null; folder: string | null; count: number }>(
+      `SELECT i.context_id, c.label AS context_label, d.folder, count(*)::int AS count
+         FROM documents d JOIN items i ON i.id = d.item_id LEFT JOIN contexts c ON c.id = i.context_id
+        WHERE i.archived_at IS NULL
+        GROUP BY i.context_id, c.label, c.position, d.folder
+        ORDER BY c.position NULLS LAST, c.label NULLS LAST, d.folder NULLS LAST`,
+    )
+  ).rows.map((r) => ({ contextId: r.context_id, contextLabel: r.context_label, folder: r.folder, count: r.count }));
+}
+
+/** Les noms de sous-dossiers déjà utilisés : proposés à la saisie, et donnés à Claude pour ranger au même endroit. */
+export async function folderNames(db: Queryable): Promise<string[]> {
+  return (
+    await db.query<{ folder: string }>(
+      `SELECT d.folder FROM documents d JOIN items i ON i.id = d.item_id
+        WHERE i.archived_at IS NULL AND d.folder IS NOT NULL GROUP BY d.folder ORDER BY count(*) DESC, d.folder LIMIT 200`,
+    )
+  ).rows.map((r) => r.folder);
+}
+
 export async function vaultUsage(db: Queryable): Promise<{ count: number; bytes: number }> {
   const row = (
     await db.query<{ count: number; bytes: string | null }>(
@@ -242,6 +280,12 @@ export const documentPatchSchema = z
     expiresOn: dateSchema.nullable(),
     remindDays: z.number().int().min(1).max(365),
     contextId: contextIdSchema.nullable(),
+    /** Sous-dossier dans le projet : un nom court, sans barre ; null pour l'enlever. */
+    folder: z
+      .string()
+      .max(200)
+      .nullable()
+      .transform((v) => normalizeFolder(v)),
   })
   .partial()
   .refine((v) => Object.keys(v).length > 0, "rien à modifier");
@@ -281,6 +325,7 @@ export async function updateDocument(
       data.expiresOn === undefined ? current.expiresOn : data.expiresOn,
       data.remindDays ?? current.remindDays,
     ]);
+    if (data.folder !== undefined) await client.query(`UPDATE documents SET folder = $2 WHERE item_id = $1`, [id, data.folder]);
     await client.query(`UPDATE items SET title = $2, context_id = $3 WHERE id = $1`, [
       id,
       current.storage === "vault" ? documentItemTitle(title, category) : current.title,

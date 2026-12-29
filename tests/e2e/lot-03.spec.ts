@@ -299,6 +299,18 @@ test("déposer : un texte en vrac trié en propositions, un contrat lu par Claud
       documentDate: "2027-02-01",
       expiresOn: "",
       tasks: [{ title: "Renvoyer le contrat signé (e2e)", dueOn: "" }],
+      // Lecture v2 (29/12/2026) : rangement proposé et personnes citées.
+      project: "perso",
+      folder: "Emploi (e2e)",
+      people: [
+        {
+          name: "Dominique Rangement",
+          organization: "Exemple SA",
+          email: "dominique.rangement@example.test",
+          phone: "",
+          role: "Gestionnaire RH",
+        },
+      ],
     }),
   );
   await page.locator('input[type="file"]').setInputFiles({
@@ -319,6 +331,43 @@ test("déposer : un texte en vrac trié en propositions, un contrat lu par Claud
   await expect(panel.getByRole("definition").filter({ hasText: "3 mois" })).toBeVisible();
   await panel.getByRole("button", { name: "Appliquer la date du document" }).click();
   await expect(page.getByText("Date du document appliquée.")).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Rangement proposé par Claude : rien n'est rangé avant le clic d'Alex.
+  await expect(page.getByText("Dossier : Emploi (e2e)")).toHaveCount(0);
+  await expect(panel.locator("[data-rangement-propose]")).toContainText("Emploi (e2e)");
+  await panel.getByRole("button", { name: "Ranger ici" }).click();
+  await expect(page.getByText("Document rangé.")).toBeVisible();
+  await expect(page.getByText("Dossier : Emploi (e2e)")).toBeVisible();
+  await expect(panel.locator("[data-rangement-propose]")).toHaveCount(0);
+  await expect(page.getByLabel("Sous-dossier")).toHaveValue("Emploi (e2e)");
+  // Le formulaire suit : « Enregistrer » ne doit pas défaire le rangement qu'on vient d'appliquer.
+  await expect(page.getByRole("region", { name: "Fiche" }).getByLabel("Contexte")).toHaveValue("perso");
+
+  // Personne citée : ajoutée aux contacts sur demande (iCloud décoché d'office), puis reliée au document.
+  await expect(panel.getByText("Dominique Rangement", { exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Ajouter aux contacts : Dominique Rangement" }).click();
+  await expect(page.getByText("Fiche de Dominique Rangement créée et reliée au document.")).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Voir la fiche" })).toBeVisible();
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/documents-fiche-rangee.png`, fullPage: true });
+  const made = await pool.query<{ title: string; sync_state: string }>(
+    `SELECT i.title, p.sync_state FROM crm_emails e JOIN crm_people p ON p.item_id = e.person_item_id JOIN items i ON i.id = p.item_id
+      WHERE e.email = 'dominique.rangement@example.test'`,
+  );
+  expect(made.rows).toEqual([{ title: "Dominique Rangement", sync_state: "local" }]);
+  await expectNoA11yViolations(page);
+
+  // La liste montre l'arborescence : le projet, puis le sous-dossier.
+  await page.goto("/documents");
+  const tree = page.getByRole("navigation", { name: "Dossiers" });
+  await tree.getByRole("link", { name: "Emploi (e2e)" }).click();
+  await expect(page).toHaveURL(/dossier=Emploi/);
+  await expect(page.getByRole("link", { name: "Contrat de travail — Exemple SA" })).toBeVisible();
+  await expect(tree.getByRole("link", { name: "Emploi (e2e)" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("search", { name: "Filtrer les documents" }).getByLabel("Contexte")).toHaveValue("perso");
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/documents-arborescence.png`, fullPage: true });
   await expectNoA11yViolations(page);
 });
 

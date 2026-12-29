@@ -389,6 +389,8 @@ export const EVENT_SCHEMAS = {
   "document.import_failed": z.object({ attempts: count }),
   // Zone « Déposer » (17 décembre 2026) : combien, jamais quoi.
   "document.read": z.object({ facts: count, tasks: count }),
+  // Personne citée par un document, ajoutée aux contacts (29/12/2026) : créée ou déjà connue, jamais qui.
+  "document.person_added": z.object({ created: z.boolean() }),
   // Plan unique 38 : un contrat de travail relevé au dépôt (état et nombre d'annexes citées, rien d'autre).
   "document.coverage_hint": z.object({ status: z.enum(["proposed", "duplicate", "accepted", "dismissed"]), annexes: count }),
   // Une demande de remboursement : son état, jamais le fait ni la garantie.
@@ -801,6 +803,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "document.import_completed": "Document rangé",
   "document.import_failed": "Document : rangement en échec",
   "document.read": "Document lu par Claude",
+  "document.person_added": "Document : personne citée ajoutée aux contacts",
   "document.coverage_changed": "Document : fiche de couverture modifiée",
   "document.coverage_hint": "Document : assurance de l'employeur relevée",
   "document.claim_changed": "Document : demande de remboursement suivie",

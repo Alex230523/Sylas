@@ -12,11 +12,14 @@ import {
   documentResultSchema,
   documentSystemPrompt,
   documentUserContent,
+  type DocumentPersonRead,
   type DocumentReading,
 } from "../../ai/prompts/document-reading";
+import { listContexts } from "../../lib/contexts/contexts";
 import { createProposal } from "../assistant/proposals";
 import { CATEGORY_IDS, type Category } from "./format";
-import { getDocument, readVaultFile, updateDocument } from "./documents";
+import { folderNames, getDocument, readVaultFile, updateDocument } from "./documents";
+import { matchFolder } from "./folders";
 import { pdfText } from "./pdf-text";
 import { openText, sealText } from "./secure";
 
@@ -37,7 +40,11 @@ const MIN_TEXT_CHARS = 40;
 export const INSIGHT_CONTEXT = {
   summary: (id: string) => `document:${id}:summary`,
   facts: (id: string) => `document:${id}:facts`,
+  people: (id: string) => `document:${id}:people`,
 } as const;
+
+/** Une personne citée par le document ; `personId` une fois qu'Alex l'a reliée à une fiche. */
+export type DocumentPerson = DocumentPersonRead & { personId?: string };
 
 export type DocumentInsight = {
   documentId: string;
@@ -45,6 +52,11 @@ export type DocumentInsight = {
   facts: { label: string; value: string }[];
   suggestedDocumentDate: string | null;
   suggestedExpiresOn: string | null;
+  /** Rangement proposé par Claude (29/12/2026) : rien n'est appliqué sans Alex. */
+  suggestedCategory: Category | null;
+  suggestedContextId: string | null;
+  suggestedFolder: string | null;
+  people: DocumentPerson[];
   pages: number;
   readAt: Date;
 };
@@ -86,16 +98,22 @@ export async function readDocumentWithClaude(
   }
 
   const categories = CATEGORY_IDS.filter((c) => !NEVER_READ.includes(c));
-  const schema = documentResultSchema(categories);
+  // Claude choisit parmi les projets d'Alex et voit les sous-dossiers déjà utilisés : il range au même endroit.
+  const [contexts, folders] = await Promise.all([listContexts(pool), folderNames(pool)]);
+  const projects = contexts.map((c) => ({ id: c.id, label: c.label }));
+  const projectIds = projects.map((p) => p.id);
+  const schema = documentResultSchema(categories, projectIds);
   const { value } = await callClaudeJson(
     pool,
     deps,
     {
       purpose: "documents",
       system: documentSystemPrompt(categories),
-      messages: [{ role: "user", content: documentUserContent({ today, fileName: file.fileName, text: extracted.text }) }],
-      jsonSchema: documentJsonSchema(categories),
-      maxTokens: 1800,
+      messages: [
+        { role: "user", content: documentUserContent({ today, fileName: file.fileName, text: extracted.text, projects, folders }) },
+      ],
+      jsonSchema: documentJsonSchema(categories, projectIds),
+      maxTokens: 2600,
       actor,
       itemId: documentId,
     },
@@ -104,11 +122,14 @@ export async function readDocumentWithClaude(
 
   await withTransaction(pool, async (client) => {
     await client.query(
-      `INSERT INTO document_insights (document_item_id, summary_enc, facts_enc, suggested_document_date, suggested_expires_on, pages, prompt_version)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO document_insights (document_item_id, summary_enc, facts_enc, suggested_document_date, suggested_expires_on, pages, prompt_version,
+                                      suggested_category, suggested_context_id, suggested_folder, people_enc)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        ON CONFLICT (document_item_id) DO UPDATE SET summary_enc = EXCLUDED.summary_enc, facts_enc = EXCLUDED.facts_enc,
          suggested_document_date = EXCLUDED.suggested_document_date, suggested_expires_on = EXCLUDED.suggested_expires_on,
-         pages = EXCLUDED.pages, prompt_version = EXCLUDED.prompt_version, read_at = now()`,
+         pages = EXCLUDED.pages, prompt_version = EXCLUDED.prompt_version, read_at = now(),
+         suggested_category = EXCLUDED.suggested_category, suggested_context_id = EXCLUDED.suggested_context_id,
+         suggested_folder = EXCLUDED.suggested_folder, people_enc = EXCLUDED.people_enc`,
       [
         documentId,
         sealText(deps.keyring, value.summary, INSIGHT_CONTEXT.summary(documentId)),
@@ -117,6 +138,11 @@ export async function readDocumentWithClaude(
         value.expiresOn,
         Math.max(1, Math.min(extracted.pages, 500)),
         DOCUMENT_PROMPT_VERSION,
+        value.category,
+        value.project,
+        // Le même dossier écrit autrement (casse, accents) reste le même dossier.
+        matchFolder(value.folder, folders),
+        value.people.length ? sealText(deps.keyring, JSON.stringify(value.people), INSIGHT_CONTEXT.people(documentId)) : null,
       ],
     );
     await client.query(`UPDATE documents SET read_status = 'done' WHERE item_id = $1`, [documentId]);
@@ -160,12 +186,21 @@ type InsightRow = {
   facts_enc: string;
   suggested_document_date: string | null;
   suggested_expires_on: string | null;
+  suggested_category: string | null;
+  suggested_context_id: string | null;
+  suggested_folder: string | null;
+  people_enc: string | null;
   pages: number;
   read_at: Date;
 };
 
-const INSIGHT_SELECT = `SELECT document_item_id, summary_enc, facts_enc, suggested_document_date::text, suggested_expires_on::text, pages, read_at
-  FROM document_insights`;
+/** Les colonnes d'une lecture, avec ou sans alias de table (la recherche joint d'autres tables). */
+const insightColumns = (alias = "") => {
+  const t = alias ? `${alias}.` : "";
+  return `${t}document_item_id, ${t}summary_enc, ${t}facts_enc, ${t}suggested_document_date::text, ${t}suggested_expires_on::text,
+  ${t}suggested_category, ${t}suggested_context_id, ${t}suggested_folder, ${t}people_enc, ${t}pages, ${t}read_at`;
+};
+const INSIGHT_SELECT = `SELECT ${insightColumns()} FROM document_insights`;
 
 function toInsight(keyring: Keyring, r: InsightRow): DocumentInsight {
   return {
@@ -174,6 +209,12 @@ function toInsight(keyring: Keyring, r: InsightRow): DocumentInsight {
     facts: JSON.parse(openText(keyring, r.facts_enc, INSIGHT_CONTEXT.facts(r.document_item_id)) ?? "[]") as DocumentInsight["facts"],
     suggestedDocumentDate: r.suggested_document_date,
     suggestedExpiresOn: r.suggested_expires_on,
+    suggestedCategory: (CATEGORY_IDS as readonly string[]).includes(r.suggested_category ?? "") ? (r.suggested_category as Category) : null,
+    suggestedContextId: r.suggested_context_id,
+    suggestedFolder: r.suggested_folder,
+    people: r.people_enc
+      ? (JSON.parse(openText(keyring, r.people_enc, INSIGHT_CONTEXT.people(r.document_item_id)) ?? "[]") as DocumentPerson[])
+      : [],
     pages: r.pages,
     readAt: r.read_at,
   };
@@ -184,7 +225,13 @@ export async function getDocumentInsight(db: Queryable, keyring: Keyring, docume
   return row ? toInsight(keyring, row) : null;
 }
 
-export type DocumentMatch = DocumentInsight & { title: string; category: Category };
+export type DocumentMatch = DocumentInsight & {
+  title: string;
+  category: Category;
+  /** Où le document est rangé : l'assistant le dit, et s'en sert pour chercher (« mes papiers du club »). */
+  project: string | null;
+  folder: string | null;
+};
 
 const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
@@ -196,7 +243,7 @@ const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCas
 export async function searchDocumentInsights(db: Queryable, keyring: Keyring, query: string, limit = 5): Promise<DocumentMatch[]> {
   const rows = (
     await db.query<InsightRow & { category: Category }>(
-      `SELECT x.document_item_id, x.summary_enc, x.facts_enc, x.suggested_document_date::text, x.suggested_expires_on::text, x.pages, x.read_at,
+      `SELECT ${insightColumns("x")},
               d.category
          FROM document_insights x JOIN documents d ON d.item_id = x.document_item_id JOIN items i ON i.id = d.item_id
         WHERE i.archived_at IS NULL
@@ -212,9 +259,13 @@ export async function searchDocumentInsights(db: Queryable, keyring: Keyring, qu
     if (!document) continue;
     const insight = toInsight(keyring, r);
     const title = document.title;
-    const haystack = fold([title, insight.summary, ...insight.facts.flatMap((f) => [f.label, f.value])].join(" "));
+    // Le projet et le sous-dossier comptent aussi : « les papiers du club » retrouve ce qui y est rangé.
+    const place = [document.contextLabel ?? "", document.folder ?? ""];
+    const haystack = fold([title, insight.summary, ...place, ...insight.facts.flatMap((f) => [f.label, f.value])].join(" "));
     const score = words.length ? words.filter((w) => haystack.includes(w)).length : 1;
-    if (score > 0) scored.push({ match: { ...insight, title, category: r.category }, score });
+    if (score > 0) {
+      scored.push({ match: { ...insight, title, category: r.category, project: document.contextLabel, folder: document.folder }, score });
+    }
   }
   return scored
     .sort((a, b) => b.score - a.score || b.match.readAt.getTime() - a.match.readAt.getTime())
