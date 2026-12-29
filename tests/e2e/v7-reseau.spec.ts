@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { createPool, type Pool } from "../../src/lib/db";
 import { addLink, addPersonRole, declareAffiliation } from "../../src/domains/crm/identities";
 import { createPerson } from "../../src/domains/crm/people";
+import { addSkill } from "../../src/domains/crm/skills";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
 
@@ -433,4 +434,40 @@ test("Ma carte : à recontacter, couleur par dernier échange, rappel réglé de
     "aria-current",
     "page",
   );
+});
+
+test("Demander à la carte : un silence, une compétence, un chemin ; la carte allume qui répond", async () => {
+  await addSkill(pool, { personId: ids.jade!, label: "Comptabilité" }, "owner");
+  await page.goto("/contacts/reseau");
+  const ask = page.getByRole("region", { name: "Demander à la carte" });
+  const bubble = (name: RegExp) => carte().getByRole("button", { name });
+  // Iris : dernier appel il y a 100 jours. Jade : aucun échange connu, donc ni allumée ni comptée comme un silence.
+  await ask.getByRole("textbox", { name: "Demander à la carte" }).fill("Sans nouvelles depuis 3 mois");
+  await ask.getByRole("button", { name: "Demander", exact: true }).click();
+  const answer = ask.getByRole("status");
+  await expect(answer).toContainText("Sans échange connu depuis 3 mois");
+  await expect(answer).toContainText("sans aucun échange connu");
+  await expect(bubble(/^Iris Réseau e2e09/)).toHaveAttribute("opacity", "1");
+  await expect(bubble(/^Jade Réseau e2e09/)).toHaveAttribute("opacity", "0.22");
+  await answer.getByRole("button", { name: "Effacer la réponse de la carte" }).click();
+  await expect(bubble(/^Jade Réseau e2e09/)).toHaveAttribute("opacity", "1");
+
+  await ask.getByRole("button", { name: "Qui peut m'aider en comptabilité ?" }).click();
+  await expect(answer).toContainText("Compétence : comptabilité : 1 personne.");
+  await expect(answer.getByRole("list", { name: "Pourquoi ces personnes" })).toContainText("Compétence notée : Comptabilité");
+  await expect(answer).toContainText("Disponibilité inconnue");
+  await expect(bubble(/^Jade Réseau e2e09/)).toHaveAttribute("opacity", "1");
+  await expect(bubble(/^Iris Réseau e2e09/)).toHaveAttribute("opacity", "0.22");
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/ma-carte-demander.png` });
+
+  await ask.getByRole("textbox", { name: "Demander à la carte" }).fill("Comment joindre Noé Réseau e2e09 ?");
+  await ask.getByRole("textbox", { name: "Demander à la carte" }).press("Enter");
+  await expect(answer).toContainText("Chemin vers Noé Réseau e2e09");
+  await expect(answer.getByRole("list", { name: "Chemins connus" }).getByRole("listitem").first()).toContainText(
+    /^Toi → .*Noé Réseau e2e09/,
+  );
+  await ask.getByRole("textbox", { name: "Demander à la carte" }).fill("Personne Inconnue e2e");
+  await ask.getByRole("button", { name: "Demander", exact: true }).click();
+  await expect(answer).toContainText("Nom contenant « Personne Inconnue e2e » : personne.");
 });
