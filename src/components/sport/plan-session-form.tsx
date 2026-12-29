@@ -37,7 +37,7 @@ export function PlanSessionForm({
   const [open, setOpen] = useState(false);
   const [planned, setPlanned] = useState<{ workoutId: string; eventId: string; date: string }[]>([]);
   const entries = section === "salle" ? library.salle : section === "course" ? library.course : [];
-  const freeSports = section === "autres" ? sports.filter((s) => !["strength", "running", "hiking"].includes(s.id)) : [];
+  const freeSports = section === "autres" ? sports.filter((s) => !["strength", "running", "hiking", "calisthenics"].includes(s.id)) : [];
   const pick = (c: Choice) => {
     setChoice(c);
     setOpen(false);

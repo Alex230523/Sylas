@@ -276,6 +276,8 @@ export default defineConfig({
     { name: "erreurs", testMatch: "erreurs.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Vieux mails (27/12/2026) : limite d'âge dans « À traiter », ménage et annulation.
     { name: "mails-anciens", testMatch: "mails-anciens.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Calisthénie (29/12/2026) : un onglet de Sport à part, figures, avancement et conseil de la semaine.
+    { name: "sport-calisthenie", testMatch: "sport-calisthenie.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 12A : pièces à la demande et galerie (faux Beeper, même port que v7-releve).
     { name: "v7-messages-medias", testMatch: "v7-messages-medias.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 12B : recherche de fichiers et rangement d'une pièce.
