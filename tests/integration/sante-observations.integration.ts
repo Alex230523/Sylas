@@ -13,6 +13,7 @@ import { loadHealthReport } from "@/domains/health/report";
 import { getTodayTiles, saveTodayTiles } from "@/domains/health/today-tiles";
 import { ingestHealthExport, lastIgnoredDetails } from "@/domains/sport/apple-health";
 import { createTestDatabase, type TestDatabase } from "../support/database";
+import { rawText } from "../support/raw-rows";
 
 /**
  * Socle des mesures (ADR 0058) : observations horodatées reçues d'Apple Santé,
@@ -66,7 +67,7 @@ describe("observations de santé", () => {
     ]);
     expect(new Set(observations.map((o) => o.sessionId)).size).toBe(1);
     expect(observations[0]!.day).toBe(DAY);
-    const raw = JSON.stringify((await db.pool.query(`SELECT * FROM health_observations`)).rows);
+    const raw = rawText((await db.pool.query(`SELECT * FROM health_observations`)).rows);
     for (const secret of ["18.4", "59.1", "72.4", "Balance"]) expect(raw).not.toContain(secret);
     const events = JSON.stringify((await db.pool.query(`SELECT type, payload FROM events WHERE type LIKE 'health.%'`)).rows);
     expect(events).toContain("health.observations_received");
