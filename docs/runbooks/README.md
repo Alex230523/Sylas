@@ -16,6 +16,7 @@ Lot 19 : [Hors ligne](hors-ligne.md) — vérifier la copie de l'appareil en mod
 | [Vérifier la version servie](verifier-la-version.md)                   | Après une mise à jour, ou quand un écran ne montre pas ce qui a été fusionné (lecture seule)              |
 | [Clés et secrets](cles-et-secrets.md)                                  | Savoir où est chaque secret, le sauvegarder, le changer                                                   |
 | [Tester la restauration](tester-la-restauration.md)                    | Chaque mois (automatique) et chaque trimestre (machine vierge)                                            |
+| [Docker bloqué, SYLAS ne répond plus](docker-bloque.md)                | La page ne se charge plus : relancer sans changer de version                                              |
 | [Restaurer](restaurer.md)                                              | Données perdues ou abîmées : revenir à une sauvegarde (SYLAS, Paperless, Actual, Immich, Home Assistant)  |
 | [Changer d'hôte](changer-d-hote.md)                                    | Passer du Mac au serveur puis au NAS, ou remplacer une machine morte ou volée                             |
 | [Téléphone perdu](telephone-perdu.md)                                  | iPhone perdu, volé ou vendu                                                                               |
