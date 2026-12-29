@@ -132,7 +132,7 @@ export function suggestedMinutes(blocks: readonly RunBlock[]): number {
 
 // ── Planification ──────────────────────────────────────────────────────
 
-export const PLAN_SECTIONS = { salle: "Salle", course: "Course", trek: "Trek", autres: "Autres" } as const;
+export const PLAN_SECTIONS = { salle: "Salle", course: "Course", calisthenie: "Calisthénie", trek: "Trek", autres: "Autres" } as const;
 export type PlanSection = keyof typeof PLAN_SECTIONS;
 export const PLAN_SECTION_IDS = Object.keys(PLAN_SECTIONS) as [PlanSection, ...PlanSection[]];
 
@@ -145,6 +145,7 @@ export const PLAN_SECTION_IDS = Object.keys(PLAN_SECTIONS) as [PlanSection, ...P
 export function agendaTitle(section: PlanSection, runKind: RunKind | null): string {
   if (section === "course") return runKind ? `Course — ${RUN_KINDS[runKind].toLowerCase()}` : "Course";
   if (section === "salle") return "Salle";
+  if (section === "calisthenie") return "Calisthénie";
   if (section === "trek") return "Trek";
   return "Sport";
 }

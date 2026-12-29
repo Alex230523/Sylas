@@ -13,6 +13,7 @@ import { PERIODS, SECTION_IDS, SPORT_SECTIONS, type Change, type Overview, type 
 const SECTION_HREF: Record<SportSection, string> = {
   salle: "/sport/salle",
   course: "/sport/course",
+  calisthenie: "/sport/calisthenie",
   trek: "/sport/treks",
   autres: "/sport/autres",
 };
