@@ -1,7 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createPool, type Pool } from "../../src/lib/db";
+import { archiveItem } from "../../src/lib/items/items";
 import { createLifeGoal, removeLifeGoal } from "../../src/domains/halloffame/goals";
 import { createBook, removeBook } from "../../src/domains/inventory/books";
+import { listLearning, removeLearning } from "../../src/domains/objectives/learning";
 import { createGoal, removeGoal } from "../../src/domains/sport/goals";
 import { localDate } from "../../src/lib/time";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
@@ -54,6 +56,13 @@ test.afterAll(async () => {
   if (created.sport) await removeGoal(pool, created.sport, "owner").catch(() => undefined);
   if (created.book) await removeBook(pool, created.book, "owner").catch(() => undefined);
   if (created.reading) await removeBook(pool, created.reading, "owner").catch(() => undefined);
+  for (const g of await listLearning(pool).catch(() => []))
+    if (g.title.includes("(e2e)")) await removeLearning(pool, g.id, "owner").catch(() => undefined);
+  // La tâche créée depuis la fiche de l'apprentissage reste dans Tâches : on la range aussi.
+  const tasks = await pool.query<{ id: string }>(`SELECT id FROM items WHERE kind = 'task' AND title = $1 AND archived_at IS NULL`, [
+    "Réviser le vocabulaire (e2e)",
+  ]);
+  for (const t of tasks.rows) await archiveItem(pool, t.id, "owner").catch(() => undefined);
   await pool?.end();
   await page?.context().close();
 });
@@ -129,4 +138,66 @@ test("en cours de lecture : dans la Bibliothèque et dans Perso ; « Fini » com
   await expect(current.getByRole("link", { name: "Récit en cours (e2e)" })).toHaveCount(0);
   await expect(page.locator("#annee")).toContainText(/2 sur 12 livres/);
   await expectNoA11yViolations(page);
+});
+
+test("apprendre : une envie, « Je commence », un plan, du temps noté, une tâche reliée, puis l'aperçu", async () => {
+  await page.goto("/objectifs/perso");
+  const add = page.getByRole("form", { name: "Ajouter un apprentissage" });
+  await add.getByLabel("Ce que je veux apprendre").fill("Langue fictive (e2e)");
+  await add.getByLabel("Objectif : ce que je saurai ou saurai faire").fill("Tenir une conversation simple");
+  await add.getByRole("button", { name: "Ajouter" }).click();
+  // Une envie reste sur la page, dans la liste « À apprendre un jour ».
+  const wishes = page.locator("#a-apprendre");
+  await expect(wishes.getByRole("link", { name: "Langue fictive (e2e)" })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await wishes.getByRole("button", { name: /Je commence.*Langue fictive \(e2e\)/ }).click();
+  await expect(page.locator("#apprendre").getByRole("link", { name: "Langue fictive (e2e)" })).toBeVisible();
+  await expect(wishes.getByRole("link", { name: "Langue fictive (e2e)" })).toHaveCount(0);
+
+  await page.locator("#apprendre").getByRole("link", { name: "Langue fictive (e2e)" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Langue fictive (e2e)" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Objectifs" }).getByRole("link", { name: "Perso" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+
+  // Durée visée.
+  const sheet = page.getByRole("form", { name: "Modifier l'apprentissage" });
+  await sheet.getByLabel("Durée visée (heures)").fill("10");
+  await sheet.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(sheet.getByRole("status")).toHaveText("Enregistré.");
+
+  // Plan : deux étapes, la première cochée.
+  const plan = page.locator("#plan");
+  const step = page.getByRole("form", { name: "Ajouter une étape" });
+  await step.getByLabel("Nouvelle étape").fill("Alphabet et sons");
+  await step.getByRole("button", { name: "Ajouter l'étape" }).click();
+  await expect(plan.getByRole("checkbox", { name: /Alphabet et sons/ })).toBeVisible();
+  await step.getByLabel("Nouvelle étape").fill("Cent mots");
+  await step.getByRole("button", { name: "Ajouter l'étape" }).click();
+  await expect(plan.getByRole("checkbox")).toHaveCount(2);
+  await plan.getByRole("checkbox", { name: /Alphabet et sons/ }).check();
+  await expect(plan).toContainText("fait le");
+
+  // Temps noté à la main.
+  const time = page.getByRole("form", { name: "Noter du temps" });
+  await time.getByLabel("Minutes").fill("90");
+  await time.getByLabel("Note").fill("Cours du soir");
+  await time.getByRole("button", { name: "Noter le temps" }).click();
+  await expect(page.locator("#temps")).toContainText("Cours du soir");
+  await expect(page.locator("#avancement")).toContainText(/1 h 30 sur 10 h/);
+
+  // Une tâche reliée, visible dans Tâches.
+  const task = page.getByRole("form", { name: "Créer une tâche reliée" });
+  await task.getByLabel("Nouvelle tâche reliée").fill("Réviser le vocabulaire (e2e)");
+  await task.getByRole("button", { name: "Créer la tâche" }).click();
+  await expect(page.locator("#taches").getByRole("link", { name: "Réviser le vocabulaire (e2e)" })).toBeVisible();
+  await expectNoA11yViolations(page);
+  if (folder) await page.screenshot({ path: `${folder}/objectifs-apprendre.png`, fullPage: true });
+
+  // L'aperçu le montre avec les autres.
+  await page.goto("/objectifs");
+  const perso = page.locator("#perso");
+  await expect(perso.getByRole("link", { name: "Langue fictive (e2e)" })).toBeVisible();
+  await expect(perso).toContainText(/1 h 30 sur 10 h · 1 sur 2 étapes/);
 });

@@ -78,5 +78,6 @@ Une fiche par choix structurant, pour savoir dans dix ans **pourquoi** SYLAS est
 | 0072 | [Biens immobiliers : repères par région](0072-reperes-par-region.md)                                                                          | Acceptée                           |
 | 0073 | [Biens immobiliers : rappels sur la page Aujourd'hui](0073-rappels-des-biens-sur-aujourdhui.md)                                               | Acceptée                           |
 | 0074 | [Objectifs réunis : un module « Objectifs », le Hall of Fame en dernier onglet](0074-objectifs-reunis.md)                                     | Acceptée                           |
+| 0075 | [Objectifs › Apprendre : compétences et domaines, plan et temps passé](0075-apprendre.md)                                                     | Acceptée                           |
 
 Nouvelle fiche : copier [0000-modele.md](0000-modele.md), prendre le numéro suivant, l'ajouter à ce tableau dans la même pull request que le code concerné.

@@ -13,12 +13,14 @@
 - **Sport** : objectifs en cours et passés, chacun avec un lien vers sa page dans Sport.
 - **Hall of Fame** : inchangé, mêmes adresses ; ses six pages ont leur rangée d'onglets à elles.
 
+- **En cours de lecture** (demande du 29/12 au soir) : un bloc dans la Bibliothèque et dans Perso, avec « Fini » qui note le livre lu à la date du jour.
+- **Apprendre** ([ADR 0075](../decisions/0075-apprendre.md)), dans Perso : « À apprendre un jour » (la liste d'envies), les apprentissages en cours, en pause, acquis. Fiche d'un apprentissage : ce que je vise, durée visée, échéance, plan à cocher, temps noté à la main, tâches reliées (leurs séances de concentration terminées comptent), liens.
+
 ## Ce qui n'est pas fait (prochaines étapes, une pull request chacune)
 
-1. **Apprendre** (Perso) : compétences et domaines à apprendre, avec objectif, durée, plan par étapes, liste d'envies ; temps compté depuis les séances de concentration rattachées et la saisie à la main. Nouvelles tables.
-2. **Carrière** : un cadre par projet de SYLAS et un cadre « Mon emploi », deux par deux.
-3. **Finance** : épargne visée, apport pour un achat (lié à un bien « à l'étude »), patrimoine net cible, budget à tenir.
-4. **Pilotage** : en avance et en retard sur tout, bilan régulier, prochaine action liée aux Tâches.
+1. **Carrière** : un cadre par projet de SYLAS et un cadre « Mon emploi », deux par deux.
+2. **Finance** : épargne visée, apport pour un achat (lié à un bien « à l'étude »), patrimoine net cible, budget à tenir.
+3. **Pilotage** : en avance et en retard sur tout, bilan régulier, prochaine action liée aux Tâches.
 
 ## Vérifié
 
@@ -27,4 +29,4 @@
 
 ## À faire par Alex
 
-- Rien à migrer. Au déploiement, le menu change de nom.
+- Une migration à appliquer au déploiement : `202612291730_objectifs_apprendre.sql` (trois tables nouvelles, rien de modifié). Le menu change de nom.

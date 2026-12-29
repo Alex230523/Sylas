@@ -493,6 +493,12 @@ export const EVENT_SCHEMAS = {
   "hof.bucket_checked": z.object({ done: z.boolean() }),
   "hof.goal_achieved": z.object({ metric: z.string() }),
   "hof.recap_computed": z.object({ year: z.number().int().min(2000).max(2100) }),
+  // Apprendre (ADR 0075) : ce qui a changé et la sorte, jamais un titre, une étape ni une note.
+  "objective.learning_changed": z.object({
+    part: z.enum(["goal", "step", "time", "task"]),
+    action: z.enum(["created", "updated", "removed"]),
+    kind: z.enum(["skill", "domain"]),
+  }),
   "hof.idea_proposed": z.object({ source: z.enum(["claude", "sylas"]) }),
   // Lot 7 · Notes (ADR 0032) : des nombres, jamais le titre ni le texte d'une note ou d'un mémo.
   "note.saved": z.object({ created: z.boolean(), words: count, links: count }),
@@ -841,6 +847,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "hof.trophy_earned": "Hall of Fame : trophée gagné",
   "hof.bucket_checked": "Hall of Fame : bucket list",
   "hof.goal_achieved": "Hall of Fame : objectif de l'année atteint",
+  "objective.learning_changed": "Objectifs : apprentissage",
   "hof.recap_computed": "Hall of Fame : récap de l'année",
   "hof.idea_proposed": "Hall of Fame : idée du mois",
   "note.saved": "Notes : note enregistrée",

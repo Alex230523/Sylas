@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { byAttention, elapsedPercent, expectedValue, paceOf, summarize, type ObjectiveCard } from "@/domains/objectives/format";
+import { learningCard, type Learning } from "@/domains/objectives/learning";
+import { formatMinutes, learningDetail, learningPercent } from "@/domains/objectives/learning-format";
 import { readingFrom } from "@/domains/objectives/overview";
 import type { Book } from "@/domains/inventory/books";
 
@@ -96,5 +98,59 @@ describe("lecture d'après la bibliothèque", () => {
     expect(reading.undated.map((b) => b.id)).toEqual(["d"]);
     expect(reading.reading.map((b) => b.id)).toEqual(["e", "h"]);
     expect(reading.toRead).toBe(2);
+  });
+});
+
+describe("apprendre", () => {
+  const base: Learning = {
+    id: "l",
+    title: "Langue fictive",
+    aim: null,
+    kind: "skill",
+    stage: "active",
+    targetHours: null,
+    startedOn: "2027-01-01",
+    targetOn: "2027-01-11",
+    finishedOn: null,
+    manualMinutes: 0,
+    focusMinutes: 0,
+    minutes: 0,
+    stepsDone: 0,
+    stepsTotal: 0,
+    nextStep: null,
+    percent: null,
+  };
+
+  it("durées lisibles", () => {
+    expect(formatMinutes(0)).toBe("0 min");
+    expect(formatMinutes(45)).toBe("45 min");
+    expect(formatMinutes(60)).toBe("1 h");
+    expect(formatMinutes(95)).toBe("1 h 35");
+    expect(formatMinutes(605)).toBe("10 h 05");
+  });
+
+  it("avancement : le temps sur la durée visée, sinon le plan, sinon rien", () => {
+    expect(learningPercent({ targetHours: 10, minutes: 150, stepsDone: 0, stepsTotal: 4 })).toBe(25);
+    expect(learningPercent({ targetHours: 1, minutes: 500, stepsDone: 0, stepsTotal: 0 })).toBe(100);
+    expect(learningPercent({ targetHours: null, minutes: 500, stepsDone: 1, stepsTotal: 4 })).toBe(25);
+    expect(learningPercent({ targetHours: null, minutes: 500, stepsDone: 0, stepsTotal: 0 })).toBeNull();
+    expect(learningDetail({ targetHours: 10, minutes: 150, stepsDone: 1, stepsTotal: 4 })).toBe("2 h 30 sur 10 h · 1 sur 4 étapes");
+    expect(learningDetail({ targetHours: null, minutes: 20, stepsDone: 0, stepsTotal: 0 })).toBe("20 min");
+  });
+
+  it("carte : rythme d'après le début et l'échéance ; la liste d'envies et les pauses n'en ont pas", () => {
+    expect(learningCard({ ...base, stage: "wish" }, "2027-01-06")).toBeNull();
+    expect(learningCard({ ...base, stage: "paused" }, "2027-01-06")).toBeNull();
+    expect(learningCard({ ...base, percent: 20 }, "2027-01-06")).toMatchObject({
+      area: "perso",
+      origin: "Apprendre",
+      href: "/objectifs/perso/apprendre/l",
+      pace: "behind",
+      status: "active",
+    });
+    // Rien à mesurer : pas de rythme inventé.
+    expect(learningCard(base, "2027-01-06")).toMatchObject({ percent: null, pace: null });
+    expect(learningCard({ ...base, stage: "done", percent: 100 }, "2027-01-06")).toMatchObject({ status: "achieved", pace: "done" });
+    expect(learningCard({ ...base, stage: "dropped", percent: 20 }, "2027-03-06")).toMatchObject({ status: "abandoned", pace: null });
   });
 });

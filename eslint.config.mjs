@@ -344,6 +344,21 @@ const writesGoThroughActions = {
             message: "Écriture d'un objectif : passer par une action (ownerAction, ADR 0045).",
           },
           {
+            name: "@/domains/objectives/learning",
+            importNames: [
+              "createLearning",
+              "updateLearning",
+              "removeLearning",
+              "addLearningStep",
+              "updateLearningStep",
+              "removeLearningStep",
+              "addLearningTime",
+              "removeLearningTime",
+              "addLearningTask",
+            ],
+            message: "Écriture d'un apprentissage : passer par une action (ownerAction, ADR 0045).",
+          },
+          {
             name: "@/domains/halloffame/trophies",
             importNames: ["createTrophy", "removeTrophy"],
             message: "Écriture d'un trophée : passer par une action (ownerAction, ADR 0045).",

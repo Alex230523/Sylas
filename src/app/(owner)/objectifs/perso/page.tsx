@@ -3,6 +3,9 @@ import { formatDay } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { ReadingNow } from "@/components/inventory/reading-now";
 import { ObjectiveList } from "@/components/objectives/cards";
+import { LearningForm, LearningStageButton } from "@/components/objectives/learning-forms";
+import { learningCard } from "@/domains/objectives/learning";
+import { LEARNING_KIND_IDS, LEARNING_KINDS, LEARNING_STAGE_IDS, LEARNING_STAGES } from "@/domains/objectives/learning-format";
 import { loadObjectives } from "@/domains/objectives/overview";
 import { localDate } from "@/lib/time";
 import { getPool } from "@/server/runtime";
@@ -18,8 +21,13 @@ export default async function PersonalObjectivesPage() {
   await requireOwnerPage();
   const today = localDate();
   const year = Number(today.slice(0, 4));
-  const { cards, reading, life } = await loadObjectives(getPool(), today);
-  const perso = cards.filter((c) => c.area === "perso");
+  const { cards, reading, life, learning } = await loadObjectives(getPool(), today);
+  // Les objectifs de l'année ; les apprentissages ont leur propre bloc.
+  const perso = cards.filter((c) => c.area === "perso" && c.origin !== "Apprendre");
+  const learningNow = learning.filter((g) => g.stage === "active").flatMap((g) => learningCard(g, today) ?? []);
+  const wishes = learning.filter((g) => g.stage === "wish");
+  const paused = learning.filter((g) => g.stage === "paused");
+  const learned = learning.filter((g) => g.stage === "done");
   const thisYear = reading.years.find((y) => y.year === year)?.books ?? [];
   const booksGoal = life.find((g) => g.year === year && g.metric === "books" && g.status !== "abandoned");
 
@@ -27,7 +35,7 @@ export default async function PersonalObjectivesPage() {
     <div className="stack">
       <div>
         <h1 className="page-title">Objectifs perso</h1>
-        <p className="page-intro">Ta lecture, comptée depuis la bibliothèque, et tes objectifs de l&apos;année.</p>
+        <p className="page-intro">Ta lecture, comptée depuis la bibliothèque, ce que tu apprends, et tes objectifs de l&apos;année.</p>
       </div>
       <div className="g">
         <Panel id="lecture" title={`Lecture ${year}`} aside={<Link href="/inventaire/bibliotheque">Bibliothèque</Link>} span={6}>
@@ -86,6 +94,65 @@ export default async function PersonalObjectivesPage() {
                 ))}
             </ul>
           )}
+        </Panel>
+        <Panel id="apprendre" title="Apprendre" aside={<b>{learningNow.length}</b>} span={6}>
+          <ObjectiveList cards={learningNow} empty="Aucun apprentissage en cours." />
+          {paused.length > 0 && (
+            <>
+              <h3 className="plan-side-sub">En pause</h3>
+              <ul className="list" style={{ gap: 6 }}>
+                {paused.map((g) => (
+                  <li key={g.id} className="row" style={{ flexWrap: "wrap" }}>
+                    <Link href={`/objectifs/perso/apprendre/${g.id}`}>{g.title}</Link>
+                    <span className="cluster">
+                      <LearningStageButton id={g.id} stage="active" label="Je reprends" title={g.title} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {learned.length > 0 && (
+            <>
+              <h3 className="plan-side-sub">Acquis</h3>
+              <ul className="list" style={{ gap: 6 }}>
+                {learned.map((g) => (
+                  <li key={g.id} className="row" style={{ flexWrap: "wrap" }}>
+                    <Link href={`/objectifs/perso/apprendre/${g.id}`}>{g.title}</Link>
+                    <span className="mono tiny">{g.finishedOn ? formatDay(g.finishedOn) : ""}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </Panel>
+        <Panel id="a-apprendre" title="À apprendre un jour" aside={<b>{wishes.length}</b>} span={6}>
+          {wishes.length === 0 ? (
+            <Empty>Ta liste d&apos;envies est vide.</Empty>
+          ) : (
+            <ul className="list" style={{ gap: 6 }}>
+              {wishes.map((g) => (
+                <li key={g.id} className="row" style={{ flexWrap: "wrap" }}>
+                  <span>
+                    <Link href={`/objectifs/perso/apprendre/${g.id}`}>{g.title}</Link>
+                    <span className="tiny soft"> · {LEARNING_KINDS[g.kind]}</span>
+                  </span>
+                  <span className="cluster">
+                    <LearningStageButton id={g.id} stage="active" label="Je commence" title={g.title} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+        <Panel id="ajouter-apprentissage" title="Ajouter à apprendre" span={12}>
+          <LearningForm
+            kinds={LEARNING_KIND_IDS.map((k) => ({ id: k, label: LEARNING_KINDS[k] }))}
+            stages={LEARNING_STAGE_IDS.filter((st) => st === "wish" || st === "active").map((st) => ({
+              id: st,
+              label: LEARNING_STAGES[st],
+            }))}
+          />
         </Panel>
         <Panel id="annee" title="Objectifs de l'année" aside={<Link href={`/hall-of-fame/objectifs?annee=${year}`}>Gérer</Link>} span={12}>
           <ObjectiveList cards={perso} empty="Aucun objectif de l'année." />

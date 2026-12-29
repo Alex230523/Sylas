@@ -5,6 +5,7 @@ import { listBooks, type Book } from "../inventory/books";
 import { listGoals, type SportGoal } from "../sport/goals";
 import { formatGoalValue, GOAL_METRIC_LABELS } from "../sport/progress";
 import { byAttention, formatNumber, paceOf, type ObjectiveCard, type Pace } from "./format";
+import { learningCard, listLearning, type Learning } from "./learning";
 
 /**
  * Objectifs réunis (ADR 0074) : ce que SYLAS sait déjà de chaque objectif,
@@ -113,16 +114,22 @@ export type Objectives = {
   sport: SportGoal[];
   life: LifeGoal[];
   reading: Reading;
+  learning: Learning[];
   /** Toutes les cartes, celles qui demandent de l'attention d'abord. */
   cards: ObjectiveCard[];
 };
 
-/** Tout ce que la page Objectifs montre : trois lectures (sport, année, livres), quel que soit le nombre d'objectifs. */
+/** Tout ce que la page Objectifs montre : quatre lectures (sport, année, livres, apprentissages), quel que soit le nombre d'objectifs. */
 export async function loadObjectives(db: Queryable, today: string): Promise<Objectives> {
   // L'une après l'autre : `db` peut être le client d'une transaction.
   const sport = await listGoals(db, today);
   const life = await listLifeGoals(db, {}, today);
   const books = await listBooks(db);
-  const cards = [...sport.map((g) => sportCard(g, today)), ...life.map((g) => lifeCard(g, today))].sort(byAttention);
-  return { sport, life, reading: readingFrom(books), cards };
+  const learning = await listLearning(db);
+  const cards = [
+    ...sport.map((g) => sportCard(g, today)),
+    ...life.map((g) => lifeCard(g, today)),
+    ...learning.flatMap((g) => learningCard(g, today) ?? []),
+  ].sort(byAttention);
+  return { sport, life, reading: readingFrom(books), learning, cards };
 }
