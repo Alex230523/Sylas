@@ -40,7 +40,9 @@ export function GoalEditForm({ goal }: { goal: GoalEditValues }) {
         const body: Record<string, unknown> = { title: String(data.get("title") ?? "") };
         if (goal.kind === "race") {
           body.eventName = String(data.get("eventName") ?? "") || null;
-          body.targetMinutes = data.get("targetMinutes") ? Number(data.get("targetMinutes")) : null;
+          // Envoyé seulement s'il a changé : une cible donnée en allure (52 min 10 s) garde ses secondes.
+          const minutes = data.get("targetMinutes") ? Number(data.get("targetMinutes")) : null;
+          if (minutes !== goal.targetMinutes) body.targetMinutes = minutes;
           // Un résultat confirmé fige le jour et la distance : ne pas les renvoyer.
           if (!goal.confirmed) {
             body.raceOn = String(data.get("raceOn") ?? "");

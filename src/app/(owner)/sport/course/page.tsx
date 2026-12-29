@@ -5,6 +5,9 @@ import { SportSectionView } from "@/components/sport/section-view";
 import { localDate } from "@/lib/time";
 import { formatDistance } from "@/domains/sport/format";
 import { listGoals } from "@/domains/sport/goals";
+import { getSportSettings } from "@/domains/sport/plan";
+import { formatRaceTarget } from "@/domains/sport/progress";
+import { RaceGoalCreate, TimeDisplayChoice } from "@/components/sport/race-goal";
 import { parsePeriod } from "@/domains/sport/overview";
 import { sectionData } from "@/domains/sport/sections";
 import { listRunTemplates } from "@/domains/sport/run-templates";
@@ -20,10 +23,11 @@ export default async function RunningPage({ searchParams }: { searchParams: Prom
   const pool = getPool();
   const today = localDate();
   const period = parsePeriod((await searchParams).periode);
-  const [data, goals, templates] = await Promise.all([
+  const [data, goals, templates, settings] = await Promise.all([
     sectionData(pool, "course", period, today),
     listGoals(pool, today),
     listRunTemplates(pool),
+    getSportSettings(pool),
   ]);
   const running = goals.filter((g) => g.status === "active" && (g.kind === "race" || g.sport === "running"));
   return (
@@ -39,26 +43,40 @@ export default async function RunningPage({ searchParams }: { searchParams: Prom
         <RunTemplatesEditor templates={templates} />
       </Panel>
       <Panel id="objectifs" title="Objectifs de course" span={12} aside={<Link href="/sport/progres">Progrès</Link>}>
-        {running.length === 0 ? (
-          <Empty>Aucun objectif de course en cours. Ajoute-en un dans Progrès (un semi-marathon, 500 km dans l&apos;année…).</Empty>
-        ) : (
-          <ul className="list">
-            {running.map((g) => (
-              <li key={g.id}>
-                <Link href={`/sport/objectifs/${g.id}`}>
-                  <b>{g.title}</b>
-                </Link>
-                <span className="tiny muted">
-                  {g.eventName ? ` · ${g.eventName}` : ""}
-                  {g.kind === "race" && g.raceOn ? ` · le ${formatDayYear(g.raceOn)}` : ""}
-                  {g.kind === "race" && g.countdown ? ` · ${g.countdown.label}` : ""}
-                  {g.raceDistanceM ? ` · ${formatDistance(g.raceDistanceM)}` : ""}
-                  {g.progress ? ` · ${Math.round(g.progress.ratio * 100)} %` : ""}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
+        <div className="stack">
+          <div className="row" style={{ flexWrap: "wrap", alignItems: "center" }}>
+            <span className="tiny soft">Lire les cibles en</span>
+            <TimeDisplayChoice key={settings.timeDisplay} value={settings.timeDisplay} />
+          </div>
+          {running.length === 0 ? (
+            <Empty>Aucun objectif de course en cours. Ajoute ta prochaine course : elle se relie à l&apos;agenda et à ses mails.</Empty>
+          ) : (
+            <ul className="list">
+              {running.map((g) => {
+                const target =
+                  g.kind === "race" && g.raceDistanceM && g.raceTargetSeconds
+                    ? formatRaceTarget(g.raceDistanceM, g.raceTargetSeconds, settings.timeDisplay)
+                    : null;
+                return (
+                  <li key={g.id}>
+                    <Link href={`/sport/objectifs/${g.id}`}>
+                      <b>{g.title}</b>
+                    </Link>
+                    <span className="tiny muted">
+                      {g.eventName ? ` · ${g.eventName}` : ""}
+                      {g.kind === "race" && g.raceOn ? ` · le ${formatDayYear(g.raceOn)}` : ""}
+                      {g.kind === "race" && g.countdown ? ` · ${g.countdown.label}` : ""}
+                      {g.raceDistanceM ? ` · ${formatDistance(g.raceDistanceM)}` : ""}
+                      {target ? ` · objectif ${target.main} (${target.other})` : ""}
+                      {g.progress ? ` · ${Math.round(g.progress.ratio * 100)} %` : ""}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <RaceGoalCreate key={settings.timeDisplay} today={today} display={settings.timeDisplay} />
+        </div>
       </Panel>
     </SportSectionView>
   );
