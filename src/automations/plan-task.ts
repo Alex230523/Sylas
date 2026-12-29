@@ -123,3 +123,39 @@ export async function unplanTask(
     return { task: updated, slotsRemoved: slots.length };
   });
 }
+
+/**
+ * Point de fin de journée (29/12/2026) : une tâche pas faite est reportée à un autre jour. Elle garde sa durée et
+ * sa casquette, quitte sa période de flow (qui valait pour l'ancien jour) et perd ses créneaux à venir : elle
+ * redevient « à faire ce jour-là », à replacer si Alex veut une heure. Un créneau passé reste.
+ */
+export const moveTaskDaySchema = z.object({ date: z.string().refine(isLocalDate, "date attendue au format AAAA-MM-JJ") });
+
+export async function moveTaskToDay(
+  db: Queryable,
+  taskId: string,
+  input: z.input<typeof moveTaskDaySchema>,
+  actor: Actor,
+  now = new Date(),
+): Promise<{ task: Task; slotsRemoved: number }> {
+  const { date } = moveTaskDaySchema.parse(input);
+  return withTransaction(db, async (client) => {
+    const task = await getTask(client, taskId);
+    if (!task) throw new AppError("NOT_FOUND");
+    if (task.status === "done" || task.status === "cancelled") throw new AppError("CONFLICT", "cette tâche est déjà terminée");
+    if (date < localDate(now)) throw new AppError("INVALID_INPUT", "ce jour est déjà passé");
+    const inFlow = await client.query(`DELETE FROM flow_tasks WHERE task_item_id = $1`, [taskId]);
+    if (inFlow.rowCount) await emitEvent(client, { type: "flow.task_removed", actor, itemId: taskId, payload: {} });
+    const slots = (
+      await client.query<{ id: string }>(
+        `SELECT e.item_id AS id FROM item_links l JOIN calendar_events e ON e.item_id = l.to_item_id
+          WHERE l.from_item_id = $1 AND l.relation = 'planned_in' AND e.starts_at >= $2
+            AND NOT e.recurring AND e.sync_state <> 'pending_delete'`,
+        [taskId, now],
+      )
+    ).rows;
+    for (const slot of slots) await deleteLocalEvent(client, slot.id, actor);
+    const updated = await updateTask(client, taskId, { plannedOn: date }, actor);
+    return { task: updated, slotsRemoved: slots.length };
+  });
+}

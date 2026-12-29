@@ -1,8 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createPerson } from "../../src/domains/crm/people";
+import { createTask } from "../../src/domains/tasks/tasks";
+import { addDays } from "../../src/lib/time";
 import { createPool } from "../../src/lib/db";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { pageReady } from "../support/page-ready";
+import { expectNoA11yViolations } from "./a11y";
 
 /**
  * Audit de vitesse du 25/12/2026 : cocher une tâche ou une habitude se voit tout de suite, sans attendre
@@ -290,4 +293,46 @@ test("l'étoile d'un contact et celle d'un projet s'allument au clic ; un refus 
   await star.click();
   await expect(star).toHaveAttribute("aria-pressed", before ?? "false");
   await expect(star).toBeEnabled();
+});
+
+test("point de fin de journée : « Faite » coche, « Demain » reporte, au clic ; rien d'autre ne bouge", async () => {
+  const pool = createPool({ connectionString: process.env.SYLAS_E2E_DATABASE_URL!, applicationName: "sylas-e2e" });
+  // La règle allumée, à minuit : le point est dû quelle que soit l'heure du test.
+  await pool.query(
+    `INSERT INTO automation_rules (id, builtin, name, enabled, schedule)
+     VALUES ('point-de-fin-de-journee', true, 'Point de fin de journée', true, '{"kind":"daily","at":"00:00"}')
+     ON CONFLICT (id) DO UPDATE SET enabled = true, schedule = EXCLUDED.schedule`,
+  );
+  const stamp = Date.now();
+  const made = await createTask(pool, { title: `Appel fictif ${stamp}`, plannedOn: TODAY }, "owner");
+  const moved = await createTask(pool, { title: `Dossier fictif ${stamp}`, plannedOn: TODAY }, "owner");
+  const status = async (id: string) =>
+    (await pool.query(`SELECT status, planned_on::text AS planned FROM tasks WHERE item_id = $1`, [id])).rows[0] as {
+      status: string;
+      planned: string | null;
+    };
+
+  await page.goto("/");
+  await pageReady(page);
+  const review = page.getByRole("region", { name: /^Ta journée : \d+ tâches? prévues?/ });
+  await expect(review).toBeVisible();
+  await review.scrollIntoViewIfNeeded();
+  await expectNoA11yViolations(page);
+
+  const first = review.getByRole("listitem").filter({ hasText: `Appel fictif ${stamp}` });
+  await first.getByRole("button", { name: /^Faite/ }).click();
+  await expect(first.getByText("Faite", { exact: true })).toBeVisible();
+  await expect.poll(async () => (await status(made.id)).status).toBe("done");
+
+  const second = review.getByRole("listitem").filter({ hasText: `Dossier fictif ${stamp}` });
+  await second.getByRole("button", { name: /^Demain/ }).click();
+  await expect.poll(async () => (await status(moved.id)).planned).toBe(addDays(TODAY, 1));
+  // Une fois la page relue, la tâche reportée n'est plus dans le point d'aujourd'hui.
+  await expect(second).toHaveCount(0);
+  // Règle coupée : plus de point.
+  await pool.query(`UPDATE automation_rules SET enabled = false WHERE id = 'point-de-fin-de-journee'`);
+  await page.reload();
+  await expect(page.getByRole("region", { name: /^Ta journée :/ })).toHaveCount(0);
+  await pool.query(`DELETE FROM automation_rules WHERE id = 'point-de-fin-de-journee'`);
+  await pool.end();
 });
