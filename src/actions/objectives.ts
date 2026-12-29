@@ -24,10 +24,11 @@ import {
   updateLearning,
   updateLearningStep,
 } from "../domains/objectives/learning";
+import { addNextAction, nextActionInputSchema, reviewInputSchema, saveReview } from "../domains/objectives/pilotage";
 import { defineAction } from "./action";
 
 /**
- * Actions d'Objectifs : Apprendre (ADR 0075), Carrière (ADR 0076) et Finance (ADR 0077). Ce qu'Alex veut apprendre, son
+ * Actions d'Objectifs : Apprendre (ADR 0075), Carrière (ADR 0076), Finance (ADR 0077) et Pilotage (ADR 0078). Ce qu'Alex veut apprendre, son
  * plan et le temps qu'il y passe disent ce qu'il vise et ce qu'il a fait :
  * une IA ne l'écrit que sur validation, comme les objectifs de l'année.
  */
@@ -189,4 +190,29 @@ export const removeFinanceGoalAction = defineAction({
   agents: "validation",
   input: z.object({ id }),
   run: ({ db, actor }, input) => removeFinanceGoal(db, input.id, actor),
+});
+
+/**
+ * Pilotage (ADR 0078) : la prochaine action d'un objectif (une tâche reliée)
+ * et le bilan du mois. Sur validation pour une IA : c'est à Alex de dire ce
+ * qu'il fait ensuite et ce qu'il retient.
+ */
+export const addNextActionAction = defineAction({
+  name: "objectives.next_action.add",
+  module: "hall-of-fame",
+  summary: "Poser la prochaine action d'un objectif (une tâche reliée)",
+  effect: "create",
+  agents: "validation",
+  input: nextActionInputSchema,
+  run: async ({ db, actor }, input) => ({ id: await addNextAction(db, input, actor) }),
+});
+
+export const saveReviewAction = defineAction({
+  name: "objectives.review.save",
+  module: "hall-of-fame",
+  summary: "Noter le bilan du mois des objectifs",
+  effect: "update",
+  agents: "validation",
+  input: reviewInputSchema,
+  run: async ({ db, actor }, input) => ({ month: (await saveReview(db, input, actor)).month }),
 });

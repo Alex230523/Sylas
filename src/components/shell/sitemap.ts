@@ -249,6 +249,7 @@ export const SITE: readonly SiteSection[] = [
         href: "/objectifs",
         pages: [
           { href: "/objectifs", label: "Aperçu" },
+          { href: "/objectifs/pilotage", label: "Pilotage" },
           { href: "/objectifs/perso", label: "Perso" },
           { href: "/objectifs/sport", label: "Sport" },
           { href: "/objectifs/carriere", label: "Carrière" },
