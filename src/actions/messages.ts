@@ -22,11 +22,13 @@ import {
   pendingReadMarks,
   readMarkResultsInput,
   recordReadMarkResults,
+  markThreadHandled,
   setThreadCategories,
   setThreadFlag,
   setThreadRead,
   threadCategoriesInput,
   threadFlagInput,
+  threadHandledInput,
   threadReadInput,
 } from "../domains/messages/reading";
 import { markRecapRead, markRecapSeen, recapReadInput, recapSeenInput } from "../domains/messages/recap";
@@ -207,6 +209,17 @@ export const threadFlagAction = defineAction({
   agents: "forbidden",
   input: threadFlagInput,
   run: ({ db, actor }, input) => setThreadFlag(db, input, actor),
+});
+
+export const threadHandledAction = defineAction({
+  name: "messages.thread.handled",
+  module: "messages",
+  summary: "Dire qu'une conversation n'attend plus de réponse : elle quitte « À traiter » jusqu'au prochain message reçu",
+  effect: "update",
+  // Comme « Ignorer » de Slack et « Traité » des mails : rien ne part, rien n'est marqué lu.
+  agents: "autonomous",
+  input: threadHandledInput,
+  run: ({ db, actor }, input) => markThreadHandled(db, input, actor),
 });
 
 export const threadCategoriesAction = defineAction({

@@ -668,6 +668,8 @@ test("plan 09 : capture pleine largeur (tâche, note, rendez-vous), deux colonne
   // « appeler le garage demain 9 h #auto » : l'aperçu dit ce qu'il a compris, et que #auto n'est pas une casquette.
   await capture.getByRole("button", { name: "Tâche", exact: true }).click();
   const task = capture.getByLabel("Capturer une tâche, une idée, un rendez-vous");
+  // Champ vide : pas de rappel de la syntaxe sous le champ (demande du 29/12) ; l'aperçu n'arrive qu'à la saisie.
+  await expect(capture.locator("#quick-add-help")).toHaveText("");
   await task.fill("appeler le garage (e2e-09) demain 9 h #auto");
   await expect(capture.getByText(/échéance .* 09:00/)).toBeVisible();
   await expect(capture.getByText("#auto : casquette inconnue, gardé dans le titre")).toBeVisible();

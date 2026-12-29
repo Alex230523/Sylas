@@ -542,6 +542,8 @@ export type ThreadSummary = {
   archived: boolean;
   /** « Traduire ce fil » (17D). */
   translate: boolean;
+  /** « Traité » depuis « À traiter » : vrai tant qu'aucun message n'est arrivé depuis le geste. */
+  handled: boolean;
   categories: string[];
   /** Projets secondaires encore ouverts, sans le principal (15A). */
   otherProjects: string[];
@@ -572,6 +574,7 @@ type ThreadRow = {
   pinned: boolean;
   archived: boolean;
   translate: boolean;
+  handled: boolean;
   unread: number;
   categories: string[];
   other_projects: string[];
@@ -584,6 +587,7 @@ const THREAD_SELECT = `SELECT t.id, a.id AS account_id, a.platform, a.source, t.
     (a.history_complete_at IS NOT NULL OR t.history_complete_at IS NOT NULL) AS history_complete,
     (SELECT min(sent_at) FROM message_entries o WHERE o.thread_id = t.id) AS oldest_seen_at,
     t.read_sort_key, t.favorite_at IS NOT NULL AS favorite, t.pinned_at IS NOT NULL AS pinned, t.archived_at IS NOT NULL AS archived,
+    (t.handled_at IS NOT NULL AND (t.last_incoming_at IS NULL OR t.handled_at >= t.last_incoming_at)) AS handled,
     t.translate_at IS NOT NULL AS translate,
     (SELECT count(*)::int FROM message_entries u WHERE u.thread_id = t.id AND u.direction = 'in' AND u.deleted_at IS NULL
         AND (t.read_sort_key IS NULL OR u.sort_key > t.read_sort_key)) AS unread,
@@ -625,6 +629,7 @@ function toSummary(keys: Keyring, row: ThreadRow): ThreadSummary {
     pinned: row.pinned,
     archived: row.archived,
     translate: row.translate,
+    handled: row.handled,
     categories: row.categories,
     otherProjects: row.other_projects,
   };

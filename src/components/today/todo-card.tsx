@@ -16,7 +16,7 @@ import { toPossibleView } from "../mail/followup-view";
 import { FicheButton } from "./fiche-dialog";
 import { PrepareMessage } from "./prepare-message";
 import { SlackWaitingActions } from "./slack-waiting";
-import { HandledButton, TodoFilter, type TodoGroup } from "./todo-filter";
+import { HandledButton, ThreadHandledButton, TodoFilter, type TodoGroup } from "./todo-filter";
 import styles from "./todo.module.css";
 
 /**
@@ -210,6 +210,7 @@ export function TodoCard({
         <Link className="btn small" href={`/messages?fil=${t.id}`} aria-label={`Répondre : ${t.title} sur ${t.platform}`}>
           Répondre
         </Link>
+        <ThreadHandledButton id={t.id} subject={t.title} />
       </Row>
     )),
     ...slack.map((w) => {

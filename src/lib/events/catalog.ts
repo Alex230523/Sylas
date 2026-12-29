@@ -212,6 +212,7 @@ export const EVENT_SCHEMAS = {
       "saved",
       "projects",
       "association",
+      "handled",
     ]),
     value: z.boolean(),
   }),

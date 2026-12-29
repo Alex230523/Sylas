@@ -178,4 +178,12 @@ test("À traiter : un mail, une ligne et ses motifs ; filtrer ne relit rien ; «
   await expect(row).toHaveCount(0);
   const { rows } = await pool.query(`SELECT is_read FROM mail_messages WHERE item_id = $1`, [mailId]);
   expect(rows[0].is_read).toBe(false);
+
+  // Une conversation qui se finit, sans rien à répondre : « Traité » la retire aussi, sans la marquer lue.
+  const chat = card.getByRole("listitem").filter({ hasText: "Lou Transforme" });
+  await chat.getByRole("button", { name: "Traité : Lou Transforme" }).click();
+  await expect(chat).toHaveCount(0);
+  await expect.poll(async () => (await pool.query(`SELECT 1 FROM message_threads WHERE handled_at IS NOT NULL`)).rowCount).toBe(1);
+  await page.reload();
+  await expect(card.getByRole("listitem").filter({ hasText: "Lou Transforme" })).toHaveCount(0);
 });
