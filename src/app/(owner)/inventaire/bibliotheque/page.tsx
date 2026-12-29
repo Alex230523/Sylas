@@ -1,7 +1,9 @@
 import Link from "@/components/link";
 import { Empty, Panel } from "@/components/hud";
 import { GenreProposals, PlaceItem, ShelvingProposal } from "@/components/inventory/library-panels";
+import { ReadingNow } from "@/components/inventory/reading-now";
 import { FURNITURE_STYLES, SITES, type Site } from "@/domains/homestead/plan-format";
+import { listBooks } from "@/domains/inventory/books";
 import { genreCounts, genreProposals } from "@/domains/inventory/genres";
 import { libraryView, shelfTargets } from "@/domains/inventory/library";
 import { getPool } from "@/server/runtime";
@@ -24,11 +26,12 @@ export default async function LibraryPage({ searchParams }: { searchParams: Sear
   const params = await searchParams;
   const site: Site = params.maison === "homestead" ? "homestead" : "home";
   const pool = getPool();
-  const [view, targets, proposals, counts] = await Promise.all([
+  const [view, targets, proposals, counts, reading] = await Promise.all([
     libraryView(pool, site),
     shelfTargets(pool, site),
     genreProposals(pool),
     genreCounts(pool),
+    listBooks(pool, { status: "reading" }),
   ]);
   const planHref = site === "home" ? "/maison/plan" : "/homestead/plan";
   const capacity = view.furniture.reduce((n, f) => n + f.capacityMm, 0);
@@ -71,6 +74,10 @@ export default async function LibraryPage({ searchParams }: { searchParams: Sear
           </p>
         </Panel>
       </div>
+
+      <Panel id="en-cours-de-lecture" title="En cours de lecture" aside={<b>{reading.length}</b>} span={12}>
+        <ReadingNow books={reading} />
+      </Panel>
 
       <Panel id="meubles" title="Meubles" span={12}>
         {view.furniture.length === 0 ? (

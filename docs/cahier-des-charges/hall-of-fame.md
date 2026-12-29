@@ -1,4 +1,4 @@
-# Hall of Fame et objectifs
+# Objectifs et Hall of Fame
 
 | Lot | Difficulté | Urgence | État                       | Identifiant    |
 | --- | ---------- | ------- | -------------------------- | -------------- |
@@ -55,6 +55,7 @@ Détail technique : [src/domains/halloffame/README.md](../../src/domains/halloff
 - **Tables** (migration 0021) : `tickets`, `booking_extractions`, `trophies`, `life_goals`, `year_recaps`, `monthly_ideas`.
 - **Événements émis** : `hof.ticket_filed`, `hof.booking_read`, `hof.trophy_earned`, `hof.bucket_checked`, `hof.goal_achieved`, `hof.recap_computed`, `hof.idea_proposed`, plus `item.*` et `link.*`.
 - **Événements écoutés** : `mail.triaged` (« Réservation → tout se range ») ; `sport.record_set`, `sport.medal_earned`, `sport.skill_progressed`, `sport.goal_achieved`, `sport.goal_confirmed`, `travel.country_discovered`, `hof.bucket_checked`, `hof.goal_achieved` (« Trophées automatiques »).
+- **Objectifs réunis** ([ADR 0074](../decisions/0074-objectifs-reunis.md)) : le module s'appelle « Objectifs » dans le menu ; `/objectifs` (aperçu : résumé, à surveiller, perso, sport), `/objectifs/perso` (lecture comptée depuis la bibliothèque, objectifs de l'année), `/objectifs/sport` (en cours et passés), puis le Hall of Fame en dernier onglet avec ses propres onglets. Lecture seule : `src/domains/objectives`. **Apprendre** ([ADR 0075](../decisions/0075-apprendre.md)) : compétences et domaines, liste d'envies, durée visée, échéance, plan par étapes, temps saisi et séances de concentration des tâches reliées ; fiche `/objectifs/perso/apprendre/[id]` ; tables `learning_goals`, `learning_steps`, `learning_time` ; routes `/api/objectifs/apprendre` (+ `/[id]`, `/[id]/etapes`, `/[id]/temps`, `/[id]/taches`), `/api/objectifs/etapes/[id]`, `/api/objectifs/temps/[id]` ; événement `objective.learning_changed`. Un bloc « En cours de lecture » dans la Bibliothèque et dans Perso. À venir : pilotage, carrière, finance.
 - **Écrans** : `/hall-of-fame`, `/hall-of-fame/billets`, `/hall-of-fame/objectifs`, `/hall-of-fame/bucket-list`, `/hall-of-fame/frise`, `/hall-of-fame/recap`, propositions de l'Assistant, panneau « Hall of Fame » du cockpit.
 - **Routes** : `/api/hall-of-fame/billets` (+ `/[id]`), `/api/hall-of-fame/trophees` (+ `/[id]`), `/api/hall-of-fame/objectifs` (+ `/[id]`), `/api/hall-of-fame/bucket-list` (+ `/[id]`), `/api/hall-of-fame/recap` (+ `/[annee]`) ; la proposition `file_booking` passe par `/api/assistant/proposals/[id]`.
 - **Prompts** : `src/ai/prompts/booking.ts`, `monthly-idea.ts`, `year-frame.ts` (et `travel-journal.ts` pour le carnet).

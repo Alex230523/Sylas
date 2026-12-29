@@ -1,0 +1,116 @@
+import { z } from "zod";
+import {
+  addLearningStep,
+  addLearningTask,
+  addLearningTime,
+  createLearning,
+  learningInputSchema,
+  learningPatchSchema,
+  learningStepInputSchema,
+  learningStepPatchSchema,
+  learningTaskInputSchema,
+  learningTimeInputSchema,
+  removeLearning,
+  removeLearningStep,
+  removeLearningTime,
+  updateLearning,
+  updateLearningStep,
+} from "../domains/objectives/learning";
+import { defineAction } from "./action";
+
+/**
+ * Actions d'Objectifs › Apprendre (ADR 0075). Ce qu'Alex veut apprendre, son
+ * plan et le temps qu'il y passe disent ce qu'il vise et ce qu'il a fait :
+ * une IA ne l'écrit que sur validation, comme les objectifs de l'année.
+ */
+const id = z.uuid();
+
+export const createLearningAction = defineAction({
+  name: "objectives.learning.create",
+  module: "hall-of-fame",
+  summary: "Ajouter une compétence ou un domaine à apprendre",
+  effect: "create",
+  agents: "validation",
+  input: learningInputSchema,
+  run: async ({ db, actor }, input) => ({ id: await createLearning(db, input, actor) }),
+});
+
+export const updateLearningAction = defineAction({
+  name: "objectives.learning.update",
+  module: "hall-of-fame",
+  summary: "Modifier un apprentissage (état, durée visée, échéance)",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ id, patch: learningPatchSchema }),
+  run: ({ db, actor }, input) => updateLearning(db, input.id, input.patch, actor),
+});
+
+export const removeLearningAction = defineAction({
+  name: "objectives.learning.remove",
+  module: "hall-of-fame",
+  summary: "Retirer un apprentissage",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => removeLearning(db, input.id, actor),
+});
+
+export const addLearningStepAction = defineAction({
+  name: "objectives.learning_step.add",
+  module: "hall-of-fame",
+  summary: "Ajouter une étape au plan d'un apprentissage",
+  effect: "create",
+  agents: "validation",
+  input: learningStepInputSchema.extend({ goalId: id }),
+  run: async ({ db, actor }, { goalId, ...input }) => ({ id: await addLearningStep(db, goalId, input, actor) }),
+});
+
+export const updateLearningStepAction = defineAction({
+  name: "objectives.learning_step.update",
+  module: "hall-of-fame",
+  summary: "Cocher ou modifier une étape d'un apprentissage",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ id, patch: learningStepPatchSchema }),
+  run: ({ db, actor }, input) => updateLearningStep(db, input.id, input.patch, actor),
+});
+
+export const removeLearningStepAction = defineAction({
+  name: "objectives.learning_step.remove",
+  module: "hall-of-fame",
+  summary: "Retirer une étape d'un apprentissage",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => removeLearningStep(db, input.id, actor),
+});
+
+export const addLearningTimeAction = defineAction({
+  name: "objectives.learning_time.add",
+  module: "hall-of-fame",
+  summary: "Noter du temps passé sur un apprentissage",
+  effect: "create",
+  agents: "validation",
+  input: learningTimeInputSchema.extend({ goalId: id }),
+  run: async ({ db, actor }, { goalId, ...input }) => ({ id: await addLearningTime(db, goalId, input, actor) }),
+});
+
+export const removeLearningTimeAction = defineAction({
+  name: "objectives.learning_time.remove",
+  module: "hall-of-fame",
+  summary: "Retirer un temps noté sur un apprentissage",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => removeLearningTime(db, input.id, actor),
+});
+
+export const addLearningTaskAction = defineAction({
+  name: "objectives.learning_task.add",
+  module: "hall-of-fame",
+  summary: "Créer une tâche reliée à un apprentissage",
+  effect: "create",
+  agents: "validation",
+  input: learningTaskInputSchema.extend({ goalId: id }),
+  run: async ({ db, actor }, { goalId, ...input }) => ({ id: await addLearningTask(db, goalId, input, actor) }),
+});

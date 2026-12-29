@@ -8,6 +8,7 @@ import { EVENT_LABELS, isEventType } from "@/lib/events/catalog";
 import { listEvents } from "@/lib/events/events";
 import { getItem } from "@/lib/items/items";
 import { kindLabel } from "@/lib/items/kinds";
+import { getLearning } from "@/domains/objectives/learning";
 import { listLinks } from "@/lib/items/links";
 import { RELATIONS, RELATION_IDS } from "@/lib/items/relations";
 import { getCalendarEvent } from "@/domains/calendar/events";
@@ -67,6 +68,7 @@ export default async function ItemPage({
       const issue = await getIssue(pool, id);
       if (issue) redirect(`/finances/biens/${issue.propertyId}/problemes/${id}`);
     }
+    if (item.kind === "learning" && (await getLearning(pool, id))) redirect(`/objectifs/perso/apprendre/${id}`);
     // Un élément de santé n'a pas de fiche à lui : son contenu ne se lit que dans la zone santé.
     if (item.kind === "health_record") redirect("/sante/dossier");
     // Lot 6 : voyages, lieux, billets, trophées, objectifs.
