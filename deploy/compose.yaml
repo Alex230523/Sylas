@@ -270,8 +270,13 @@ services:
       # Socket de tailscaled : Caddy y obtient le certificat HTTPS *.ts.net.
       - tailscale-socket:/var/run/tailscale
     depends_on:
-      - tailscale
-      - web
+      # Caddy vit dans le réseau de Tailscale : si Tailscale est recréé ou redémarré par compose,
+      # Caddy doit repartir aussi, sinon il écoute dans un réseau qui n'existe plus (panne du 29/12).
+      tailscale:
+        condition: service_started
+        restart: true
+      web:
+        condition: service_started
 
   # ── Surveillance : Uptime Kuma (https://<domaine>:3001) ──────────────────
   uptime-kuma:

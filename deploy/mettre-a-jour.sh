@@ -196,6 +196,10 @@ if [ "${migrate_exit:-1}" != "0" ]; then
   rollback >&2
   exit 1
 fi
+# L'étiquette « local » est celle que prend « docker compose up » lancé sans SYLAS_VERSION : on la pose
+# sur la version qui vient de réussir, pour qu'une relance à la main ne redémarre jamais une vieille image.
+docker tag "sylas-web:$after" sylas-web:local
+docker tag "sylas-worker:$after" sylas-worker:local
 echo "$(date -u +%FT%TZ) $before → $after" >> "$deploy_dir/data/deploiements.log"
 echo "Terminé : $after. Vérifier : $deploy_dir/diagnostic-version.sh"
 if [ "$mac_changed" = 1 ]; then
