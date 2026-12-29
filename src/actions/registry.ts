@@ -435,6 +435,8 @@ const ACTIONS = {
   "objectives.finance.create": objectives.createFinanceGoalAction,
   "objectives.finance.update": objectives.updateFinanceGoalAction,
   "objectives.finance.remove": objectives.removeFinanceGoalAction,
+  "objectives.next_action.add": objectives.addNextActionAction,
+  "objectives.review.save": objectives.saveReviewAction,
   "objectives.learning.create": objectives.createLearningAction,
   "objectives.learning.update": objectives.updateLearningAction,
   "objectives.learning.remove": objectives.removeLearningAction,

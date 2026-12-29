@@ -354,6 +354,11 @@ const writesGoThroughActions = {
             message: "Écriture d'un objectif de finance : passer par une action (ownerAction, ADR 0045).",
           },
           {
+            name: "@/domains/objectives/pilotage",
+            importNames: ["addNextAction", "saveReview"],
+            message: "Prochaine action ou bilan des objectifs : passer par une action (ownerAction, ADR 0045).",
+          },
+          {
             name: "@/domains/objectives/learning",
             importNames: [
               "createLearning",

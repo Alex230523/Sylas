@@ -10,6 +10,7 @@ Ce que la page **Objectifs** montre ([ADR 0074](../../../docs/decisions/0074-obj
 | `learning.ts`        | Apprentissages : fiche, plan, temps saisi, tâche reliée ; le temps des séances de concentration se lit depuis les tâches reliées ; `learningCard`.                                                                                          |
 | `career.ts`          | Objectifs de carrière ([ADR 0076](../../../docs/decisions/0076-objectifs-de-carriere.md)) : table `career_goals`, cadres (`careerFrames`), mesure tenue à la main, `careerCard`.                                                            |
 | `finance.ts`         | Objectifs de finance ([ADR 0077](../../../docs/decisions/0077-objectifs-de-finance.md)) : tables `finance_goals`, `finance_goal_accounts` ; montants lus dans Finances (comptes, patrimoine, budget du mois) ; `financeCard`, `budgetPace`. |
+| `pilotage.ts`        | Pilotage ([ADR 0078](../../../docs/decisions/0078-pilotage-des-objectifs.md)) : groupes de rythme, prochaine action (première tâche ouverte reliée), bilans du mois (`objective_reviews`).                                                  |
 
 ## Règles
 
@@ -19,4 +20,4 @@ Ce que la page **Objectifs** montre ([ADR 0074](../../../docs/decisions/0074-obj
 - Rien de la zone Santé n'entre ici.
 - « Aujourd'hui » est toujours reçu en paramètre.
 
-Tests : `tests/unit/objectifs.test.ts`, `tests/integration/objectifs.integration.ts`, `tests/integration/objectifs-apprendre.integration.ts`, `tests/integration/objectifs-carriere.integration.ts`, `tests/integration/objectifs-finance.integration.ts`, parcours `tests/e2e/objectifs.spec.ts` (projet `objectifs`).
+Tests : `tests/unit/objectifs.test.ts`, `tests/integration/objectifs.integration.ts`, `tests/integration/objectifs-apprendre.integration.ts`, `tests/integration/objectifs-carriere.integration.ts`, `tests/integration/objectifs-finance.integration.ts`, `tests/integration/objectifs-pilotage.integration.ts`, parcours `tests/e2e/objectifs.spec.ts` (projet `objectifs`).
