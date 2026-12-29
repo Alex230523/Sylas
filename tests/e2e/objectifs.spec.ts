@@ -67,10 +67,15 @@ test.afterAll(async () => {
   for (const g of await listFinanceGoals(pool).catch(() => []))
     if (g.title.includes("(e2e)")) await removeFinanceGoal(pool, g.id, "owner").catch(() => undefined);
   if (created.project) await archiveItem(pool, created.project, "owner").catch(() => undefined);
+  await pool.query(`DELETE FROM objective_reviews`).catch(() => undefined);
   // La tâche créée depuis la fiche de l'apprentissage reste dans Tâches : on la range aussi.
   const tasks = await pool.query<{ id: string }>(`SELECT id FROM items WHERE kind = 'task' AND title = $1 AND archived_at IS NULL`, [
     "Réviser le vocabulaire (e2e)",
   ]);
+  const actions = await pool.query<{ id: string }>(`SELECT id FROM items WHERE kind = 'task' AND title = $1 AND archived_at IS NULL`, [
+    "Sortie longue (e2e)",
+  ]);
+  for (const t of actions.rows) await archiveItem(pool, t.id, "owner").catch(() => undefined);
   for (const t of tasks.rows) await archiveItem(pool, t.id, "owner").catch(() => undefined);
   await pool?.end();
   await page?.context().close();
@@ -80,7 +85,7 @@ test("aperçu : les objectifs de tous les modules, et les onglets, le Hall of Fa
   await page.goto("/objectifs");
   await expect(page.getByRole("heading", { level: 1, name: "Objectifs" })).toBeVisible();
   const tabs = page.getByRole("navigation", { name: "Objectifs" });
-  await expect(tabs.getByRole("link")).toHaveText(["Aperçu", "Perso", "Sport", "Carrière", "Finance", "Hall of Fame"]);
+  await expect(tabs.getByRole("link")).toHaveText(["Aperçu", "Pilotage", "Perso", "Sport", "Carrière", "Finance", "Hall of Fame"]);
   await expect(tabs.getByRole("link", { name: "Aperçu" })).toHaveAttribute("aria-current", "page");
 
   const perso = page.locator("#perso");
@@ -308,4 +313,36 @@ test("finance : une épargne tenue à la main, un budget sans lecture, puis l'ap
   await page.goto("/objectifs/finance");
   await goal.getByRole("button", { name: /Atteint.*Coussin fictif/ }).click();
   await expect(page.locator("#passes")).toContainText("Coussin fictif (e2e)");
+});
+
+test("pilotage : l'objectif en retard d'abord, sa prochaine action devient une tâche, puis le bilan du mois", async () => {
+  await page.goto("/objectifs/pilotage");
+  await expect(page.getByRole("heading", { level: 1, name: "Pilotage" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Objectifs" }).getByRole("link", { name: "Pilotage" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+
+  // L'objectif de sport sans séance est en retard.
+  const late = page.locator("#groupe-watch");
+  const run = late.locator(`[data-objective="${created.sport}"]`);
+  await expect(run.getByRole("link", { name: "Courir 300 km (e2e)" })).toBeVisible();
+  await expect(run).toContainText("Sport");
+
+  const next = page.getByRole("form", { name: "Prochaine action : Courir 300 km (e2e)" });
+  await next.getByLabel("Prochaine action").fill("Sortie longue (e2e)");
+  await next.getByRole("button", { name: /Poser/ }).click();
+  await expect(run.getByRole("link", { name: "Sortie longue (e2e)" })).toHaveAttribute("href", /\/taches\//);
+  await expect(page.getByRole("form", { name: "Prochaine action : Courir 300 km (e2e)" })).toHaveCount(0);
+
+  // Bilan du mois.
+  const review = page.locator("#bilan").getByRole("form").first();
+  await review.getByRole("textbox").fill("Bilan fictif (e2e) : reprendre la course.");
+  await review.getByRole("button", { name: "Noter le bilan" }).click();
+  await expect(review.getByRole("status")).toHaveText("Bilan noté.");
+  await expect(page.locator("#bilans")).toContainText("Bilan fictif (e2e) : reprendre la course.");
+  await expect(page.locator("#bilans")).toContainText(/en cours · \d+ en avance/);
+  await expect(page.locator("#bilan")).toContainText("noté");
+  await expectNoA11yViolations(page);
+  if (folder) await page.screenshot({ path: `${folder}/objectifs-pilotage.png`, fullPage: true });
 });

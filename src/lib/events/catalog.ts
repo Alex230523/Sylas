@@ -506,6 +506,9 @@ export const EVENT_SCHEMAS = {
     action: z.enum(["created", "updated", "removed"]),
     kind: z.enum(["savings", "down_payment", "net_worth", "budget"]),
   }),
+  // Pilotage des objectifs (ADR 0078) : la sorte d'élément pour une prochaine action, le mois pour un bilan ; aucun texte.
+  "objective.next_action_set": z.object({ kind: z.string() }),
+  "objective.review_saved": z.object({ month: z.string() }),
   // Apprendre (ADR 0075) : ce qui a changé et la sorte, jamais un titre, une étape ni une note.
   "objective.learning_changed": z.object({
     part: z.enum(["goal", "step", "time", "task"]),
@@ -864,6 +867,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "objective.learning_changed": "Objectifs : apprentissage",
   "objective.career_changed": "Objectifs : carrière",
   "objective.finance_changed": "Objectifs : finance",
+  "objective.next_action_set": "Objectifs : prochaine action",
+  "objective.review_saved": "Objectifs : bilan du mois",
   "hof.recap_computed": "Hall of Fame : récap de l'année",
   "hof.idea_proposed": "Hall of Fame : idée du mois",
   "note.saved": "Notes : note enregistrée",

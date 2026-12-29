@@ -5,6 +5,7 @@ import { budgetPace, financeCard, progressPercent, type FinanceGoal } from "@/do
 import { learningCard, type Learning } from "@/domains/objectives/learning";
 import { formatMinutes, learningDetail, learningPercent } from "@/domains/objectives/learning-format";
 import { readingFrom } from "@/domains/objectives/overview";
+import { monthOf, paceGroup, previousMonth } from "@/domains/objectives/pilotage";
 import type { Book } from "@/domains/inventory/books";
 
 /** Objectifs réunis (ADR 0074) : le rythme, le résumé et la lecture, sans base. Titres fictifs. */
@@ -284,5 +285,23 @@ describe("finance", () => {
       detail: "pas encore de comptes lus",
     });
     expect(financeCard(goal({ status: "achieved", percent: 100 }), "2027-01-20")).toMatchObject({ status: "achieved", pace: "done" });
+  });
+});
+
+describe("pilotage", () => {
+  it("groupes de rythme : l'échéance passée va avec le retard ; sans rythme, « sans mesure »", () => {
+    const group = (pace: ObjectiveCard["pace"]) => paceGroup(card({ pace }));
+    expect(group("behind")).toBe("watch");
+    expect(group("late")).toBe("watch");
+    expect(group("on_track")).toBe("on_track");
+    expect(group("upcoming")).toBe("on_track");
+    expect(group("ahead")).toBe("ahead");
+    expect(group(null)).toBe("unmeasured");
+  });
+
+  it("mois d'un jour et mois précédent, janvier compris", () => {
+    expect(monthOf("2027-03-16")).toBe("2027-03-01");
+    expect(previousMonth("2027-03-31")).toBe("2027-02-01");
+    expect(previousMonth("2027-01-05")).toBe("2026-12-01");
   });
 });
