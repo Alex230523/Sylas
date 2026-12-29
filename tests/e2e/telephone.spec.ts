@@ -140,7 +140,8 @@ test("Messages : le menu est replié d'office, s'ouvre par son bouton et se refe
 test("Contacts : les raccourcis de l'en-tête sur une ligne", async () => {
   await page.goto("/contacts");
   const links = page.locator(".quick-links");
-  await expect(links.getByRole("link")).toHaveCount(6);
+  // « Mon réseau » et « Carte » ne font plus qu'un raccourci : « Ma carte » (29/12/2026).
+  await expect(links.getByRole("link")).toHaveCount(5);
   expect((await links.boundingBox())!.height).toBeLessThan(60);
   await noSideScroll();
   await expectNoA11yViolations(page);
