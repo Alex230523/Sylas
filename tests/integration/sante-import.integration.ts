@@ -7,6 +7,7 @@ import { readMetric } from "@/domains/health/metrics";
 import { readObservations, removeObservation } from "@/domains/health/observations";
 import { ingestHealthExport } from "@/domains/sport/apple-health";
 import { createTestDatabase, type TestDatabase } from "../support/database";
+import { rawText } from "../support/raw-rows";
 
 /** Import d'un fichier de mesures (lot B) : vérification à blanc, écriture confirmée, sans doublon. Fichier fictif. */
 let db: TestDatabase;
@@ -74,7 +75,7 @@ describe("import d'un fichier de mesures", () => {
       { day: "2026-12-03", value: 72.4 },
       { day: "2026-12-04", value: 72.1 },
     ]);
-    const raw = JSON.stringify((await db.pool.query(`SELECT * FROM health_observations`)).rows);
+    const raw = rawText((await db.pool.query(`SELECT * FROM health_observations`)).rows);
     for (const secret of ["72.4", "55.2", "Balance"]) expect(raw).not.toContain(secret);
     const audit = JSON.stringify(await listAudit(db.pool, { limit: 5 }));
     expect(audit).toContain("health.file_imported");
