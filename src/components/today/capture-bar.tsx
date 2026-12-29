@@ -56,6 +56,7 @@ export function CaptureBar({
           categories={categories}
           destination="inbox"
           label="Capturer une tâche, une idée, un rendez-vous"
+          help={false}
         />
       ) : (
         <QuickNote contexts={contexts} />

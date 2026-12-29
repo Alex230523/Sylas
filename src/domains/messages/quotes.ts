@@ -1,5 +1,6 @@
 import { decryptField, type Keyring } from "../../lib/crypto/field-encryption";
 import type { Queryable } from "../../lib/db";
+import { parseEntry } from "./plain-text";
 
 /** Le message auquel une réponse renvoie (MSG7) : assez pour le reconnaître, et son identifiant pour y aller. */
 export type Quoted = { id: string; outgoing: boolean; author: string | null; excerpt: string; deleted: boolean };
@@ -25,7 +26,7 @@ export async function quotedEntries(
   ).rows;
   return new Map(
     rows.map((r) => {
-      const c = JSON.parse(decryptField(keys, r.content, `message_entries/${r.id}`)) as {
+      const c = parseEntry(decryptField(keys, r.content, `message_entries/${r.id}`)) as {
         author: string | null;
         text: string;
         media: unknown[];

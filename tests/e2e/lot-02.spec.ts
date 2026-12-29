@@ -547,9 +547,13 @@ test("assistant : une demande devient une proposition, validée par Alex", async
   await expectNoA11yViolations(page);
 
   await proposals.getByRole("button", { name: /^Valider/ }).click();
+  // « Validée » s'affiche au clic ; la tâche, elle, se lit en base une fois l'écriture finie.
   await expect(proposals.getByText("ASSISTANT · VALIDÉE")).toBeVisible();
-  const after = await pool.query(`SELECT 1 FROM items WHERE kind = 'task' AND title = 'Réserver le terrain pour le tournoi'`);
-  expect(after.rowCount).toBe(1);
+  await expect
+    .poll(
+      async () => (await pool.query(`SELECT 1 FROM items WHERE kind = 'task' AND title = 'Réserver le terrain pour le tournoi'`)).rowCount,
+    )
+    .toBe(1);
   // La conversation est gardée, titrée par la question.
   await expect(page.getByRole("link", { name: "Rappelle-moi de réserver le terrain pour le tournoi le 14…" })).toBeVisible();
 });

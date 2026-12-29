@@ -8,6 +8,28 @@ Direction choisie le 3 décembre 2026 parmi quatre pistes (canvas « SYLAS — p
 
 Tout est dans `src/app/globals.css` (jetons et classes) et `src/components/hud.tsx` (composants ; le fichier garde son nom d'origine pour ne pas changer les imports). Pas de bibliothèque d'interface : le CSS reste lisible, sans dépendance qui vieillit.
 
+## Icône de l'application
+
+L'icône est **l'orbe du briefing, bleue sur verre clair** (piste A du canevas « SYLAS — pistes de logo », choisie par Alex le 29 décembre 2026). Elle remplace l'orbe cyan sur fond noir du cockpit sombre.
+
+| Fichier de `public/`           | Sert à                                                                             | Source                            |
+| ------------------------------ | ---------------------------------------------------------------------------------- | --------------------------------- |
+| `icon.svg`                     | Onglet du navigateur                                                               | lui-même                          |
+| `icon-192.png`, `icon-512.png` | App installée (Dock du Mac, Android), notifications                                | `public/icon.svg`                 |
+| `icon-maskable-512.png`        | Android, qui découpe l'icône : fond plein, orbe plus petite                        | `docs/icone/icon-maskable.svg`    |
+| `apple-touch-icon.png`         | Écran d'accueil de l'iPhone, qui arrondit lui-même : fond plein, sans transparence | `docs/icone/apple-touch-icon.svg` |
+
+Pour les refaire après un changement du dessin (`rsvg-convert`, paquet `librsvg`) :
+
+```sh
+rsvg-convert -w 512 -h 512 public/icon.svg -o public/icon-512.png
+rsvg-convert -w 192 -h 192 public/icon.svg -o public/icon-192.png
+rsvg-convert -w 512 -h 512 docs/icone/icon-maskable.svg -o public/icon-maskable-512.png
+rsvg-convert -w 180 -h 180 docs/icone/apple-touch-icon.svg -o public/apple-touch-icon.png
+```
+
+Une app déjà installée garde l'ancienne icône : sur l'iPhone, la retirer de l'écran d'accueil puis la remettre ; sur le Mac, Safari › Fichier › Ajouter au Dock à nouveau.
+
 ## Couleurs (`:root`)
 
 | Jeton                            | Valeur               | Usage                                                        |

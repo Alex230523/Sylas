@@ -4,6 +4,7 @@ import type { Actor } from "../../lib/audit/audit";
 import { decryptField, encryptField, keyedDigest, keyedDigests, type Keyring } from "../../lib/crypto/field-encryption";
 import { reconcileOutgoingEntry } from "./compose";
 import { ENTRY_CONTEXT, THREAD_CONTEXT } from "./contexts";
+import { plainMessageText } from "./plain-text";
 import { entrySortKey } from "./sort-key";
 
 export { entrySortKey };
@@ -150,6 +151,12 @@ export function relayBatch(input: z.infer<typeof relayBatchInput>): ThreadBatch 
 }
 
 type StoredContent = { author: string | null; text: string; media: EntryMedia[]; replyTo: string | null };
+
+/** Un contenu relu : les messages reçus avant le nettoyage des `<br>` s'affichent propres sans être réécrits. */
+function readStored(json: string): StoredContent {
+  const content = JSON.parse(json) as StoredContent;
+  return { ...content, text: plainMessageText(content.text) };
+}
 
 const ACCOUNT_CONTEXT = (source: ThreadSource) => `message_accounts/${source}`;
 
@@ -388,7 +395,7 @@ async function applyEntry(
   );
   const content: StoredContent = {
     author: entry.sender?.trim() || null,
-    text: entry.deleted ? "" : entry.text,
+    text: entry.deleted ? "" : plainMessageText(entry.text),
     media: entry.deleted ? [] : entry.media,
     replyTo: entry.replyTo ? keyedDigest(keys, entry.replyTo, ENTRY_CONTEXT) : null,
   };
@@ -542,6 +549,8 @@ export type ThreadSummary = {
   archived: boolean;
   /** « Traduire ce fil » (17D). */
   translate: boolean;
+  /** « Traité » depuis « À traiter » : vrai tant qu'aucun message n'est arrivé depuis le geste. */
+  handled: boolean;
   categories: string[];
   /** Projets secondaires encore ouverts, sans le principal (15A). */
   otherProjects: string[];
@@ -572,6 +581,7 @@ type ThreadRow = {
   pinned: boolean;
   archived: boolean;
   translate: boolean;
+  handled: boolean;
   unread: number;
   categories: string[];
   other_projects: string[];
@@ -584,6 +594,7 @@ const THREAD_SELECT = `SELECT t.id, a.id AS account_id, a.platform, a.source, t.
     (a.history_complete_at IS NOT NULL OR t.history_complete_at IS NOT NULL) AS history_complete,
     (SELECT min(sent_at) FROM message_entries o WHERE o.thread_id = t.id) AS oldest_seen_at,
     t.read_sort_key, t.favorite_at IS NOT NULL AS favorite, t.pinned_at IS NOT NULL AS pinned, t.archived_at IS NOT NULL AS archived,
+    (t.handled_at IS NOT NULL AND (t.last_incoming_at IS NULL OR t.handled_at >= t.last_incoming_at)) AS handled,
     t.translate_at IS NOT NULL AS translate,
     (SELECT count(*)::int FROM message_entries u WHERE u.thread_id = t.id AND u.direction = 'in' AND u.deleted_at IS NULL
         AND (t.read_sort_key IS NULL OR u.sort_key > t.read_sort_key)) AS unread,
@@ -598,7 +609,7 @@ const THREAD_SELECT = `SELECT t.id, a.id AS account_id, a.platform, a.source, t.
 function toSummary(keys: Keyring, row: ThreadRow): ThreadSummary {
   const last =
     row.last_id && row.last_content && !row.private_mode
-      ? (JSON.parse(decryptField(keys, row.last_content, `message_entries/${row.last_id}`)) as StoredContent)
+      ? readStored(decryptField(keys, row.last_content, `message_entries/${row.last_id}`))
       : null;
   return {
     id: row.id,
@@ -625,6 +636,7 @@ function toSummary(keys: Keyring, row: ThreadRow): ThreadSummary {
     pinned: row.pinned,
     archived: row.archived,
     translate: row.translate,
+    handled: row.handled,
     categories: row.categories,
     otherProjects: row.other_projects,
   };
@@ -781,7 +793,7 @@ const ENTRY_COLUMNS = `e.id, e.direction, e.content_encrypted, e.kind, e.sent_at
 
 async function readEntries(db: Queryable, keys: Keyring, threadId: string, rows: readonly EntryRow[]): Promise<ThreadEntry[]> {
   const entries = rows.map((row) => {
-    const content = JSON.parse(decryptField(keys, row.content_encrypted, `message_entries/${row.id}`)) as StoredContent;
+    const content = readStored(decryptField(keys, row.content_encrypted, `message_entries/${row.id}`));
     return {
       id: row.id,
       direction: row.direction,

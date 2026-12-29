@@ -32,6 +32,8 @@ export const ITEM_KINDS = {
   ticket: { label: "Billet", module: "hall-of-fame" },
   trophy: { label: "Trophée", module: "hall-of-fame" },
   goal: { label: "Objectif", module: "hall-of-fame" },
+  // Compétence ou domaine de connaissance à apprendre (ADR 0075).
+  learning: { label: "Apprentissage", module: "hall-of-fame" },
   homestead_item: { label: "Homestead", module: "homestead" },
   // Lot 7 · plante du potager et annonce de terrain (ADR 0033), citation (notes, ADR 0032).
   plant: { label: "Plante", module: "homestead" },

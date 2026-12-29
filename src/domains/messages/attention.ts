@@ -7,7 +7,8 @@ import { listThreads, type ThreadSummary } from "./threads";
 /**
  * Les conversations qui attendent une réponse d'Alex (Communication V7, étape 10B, 12.4) : une échéance de réponse, ou
  * un échange direct dont le dernier message vient de l'autre et reste non lu ou pose une question. Une conversation
- * privée, exclue ou archivée n'y figure jamais ; rien n'est marqué lu.
+ * privée, exclue ou archivée n'y figure jamais, ni une conversation qu'Alex a dite « traitée » tant qu'aucun message
+ * n'est arrivé depuis ; rien n'est marqué lu.
  */
 export type ThreadAttention = {
   id: string;
@@ -40,7 +41,7 @@ export async function threadsNeedingReply(db: Queryable, keys: Keyring, now = ne
   // Slack a sa propre liste (« slack_waiting ») : le relire ici le montrerait deux fois.
   const { threads } = await listThreads(db, keys, { limit: 200, source: "beeper" });
   return threads
-    .filter((t) => !t.privateMode && !t.archived)
+    .filter((t) => !t.privateMode && !t.archived && !t.handled)
     .map((t) => ({ t, reasons: threadReasons(t, now) }))
     .filter((x) => x.reasons.length > 0)
     .map(({ t, reasons }) => ({

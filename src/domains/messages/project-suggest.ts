@@ -9,6 +9,7 @@ import { emitEvent } from "../../lib/events/events";
 import { localDate } from "../../lib/time";
 import { mirrorToWaiting } from "./slack-threads";
 import { mentionsProject, proposeProjects, titleNames, type ProjectProposal } from "./project-rules";
+import { parseEntry } from "./plain-text";
 
 /**
  * « Associer cette conversation à… » (Communication V7, MSG5, choix 22 à 26, étape 15B) : lu à l'ouverture d'une
@@ -59,7 +60,7 @@ export async function suggestProjects(db: Queryable, keys: Keyring, threadId: st
   ]);
   const texts = entries.rows.map((e) => ({
     at: e.sent_at,
-    text: (JSON.parse(decryptField(keys, e.content, `message_entries/${e.id}`)) as { text: string }).text,
+    text: (parseEntry(decryptField(keys, e.content, `message_entries/${e.id}`)) as { text: string }).text,
   }));
   const title = thread.title && !direct ? decryptField(keys, thread.title, `message_threads/${threadId}`) : "";
   const refused = new Map(refusals.rows.map((r) => [r.context_id, r.refused_at]));

@@ -10,6 +10,7 @@ import type { SlackWaiting } from "../mail/slack";
 import { readForPoints } from "./catch-up";
 import { setThreadRead } from "./reading";
 import { heardVoices } from "./transcripts";
+import { parseEntry } from "./plain-text";
 
 /**
  * Le résumé « Derniers messages reçus » (Communication V7, MSG6). Ce qui est arrivé dans SYLAS depuis la dernière
@@ -156,7 +157,7 @@ export async function buildRecap(
   );
   const byThread = new Map<string, RecapCard>();
   for (const r of rows) {
-    const content = JSON.parse(decryptField(keys, r.content_encrypted, `message_entries/${r.id}`)) as {
+    const content = parseEntry(decryptField(keys, r.content_encrypted, `message_entries/${r.id}`)) as {
       author: string | null;
       text: string;
       media: { type?: string }[];

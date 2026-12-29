@@ -243,16 +243,15 @@ export const SITE: readonly SiteSection[] = [
         ],
       },
       {
+        // Objectifs (ADR 0074) : le module garde son identifiant ; le Hall of Fame en est le dernier onglet et garde ses adresses.
         id: "hall-of-fame",
-        label: "Hall of Fame",
-        href: "/hall-of-fame",
+        label: "Objectifs",
+        href: "/objectifs",
         pages: [
-          { href: "/hall-of-fame", label: "Trophées" },
-          { href: "/hall-of-fame/billets", label: "Billets" },
-          { href: "/hall-of-fame/objectifs", label: "Objectifs" },
-          { href: "/hall-of-fame/bucket-list", label: "Bucket list" },
-          { href: "/hall-of-fame/frise", label: "Frise" },
-          { href: "/hall-of-fame/recap", label: "Récap" },
+          { href: "/objectifs", label: "Aperçu" },
+          { href: "/objectifs/perso", label: "Perso" },
+          { href: "/objectifs/sport", label: "Sport" },
+          { href: "/hall-of-fame", label: "Hall of Fame" },
         ],
       },
       single("streameo", "Streameo", "/streameo"),

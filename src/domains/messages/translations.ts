@@ -5,6 +5,7 @@ import { AppError } from "../../lib/errors";
 import { SEND_TEXT_MAX } from "./compose";
 import { detectLanguage, LANGUAGES, type Language } from "./language";
 import { translateAll, TRANSLATE_MAX, type Missing } from "./translate-text";
+import { parseEntry } from "./plain-text";
 
 /**
  * Traduction des messages (V7 MSG9, étape 17D, ADR 0067), par le traducteur local et lui seul : aucun texte ne sort de la
@@ -53,7 +54,7 @@ export type EntryTranslation = { id: string } & (
 
 type Row = { id: string; content_encrypted: string };
 const textOf = (keys: Keyring, row: Row) =>
-  (JSON.parse(decryptField(keys, row.content_encrypted, `message_entries/${row.id}`)) as { text: string }).text;
+  (parseEntry(decryptField(keys, row.content_encrypted, `message_entries/${row.id}`)) as { text: string }).text;
 
 export async function translateEntries(
   db: Queryable,

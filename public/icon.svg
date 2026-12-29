@@ -1,14 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- Icône de SYLAS : l'orbe lumineuse sur le fond du cockpit. -->
+  <!-- Icône de SYLAS : l'orbe du briefing, bleue sur verre clair (style Givre). Piste A choisie par Alex le 29/12/2026. -->
+  <!-- Les PNG de public/ en sont tirés : voir docs/DESIGN.md, « Icône de l'application ». -->
   <defs>
-    <radialGradient id="orb" cx="50%" cy="46%" r="50%">
-      <stop offset="0%" stop-color="#ECFEFF"/>
-      <stop offset="30%" stop-color="#22D3EE"/>
-      <stop offset="62%" stop-color="#22D3EE" stop-opacity="0.35"/>
-      <stop offset="100%" stop-color="#22D3EE" stop-opacity="0"/>
+    <radialGradient id="orb" cx="38%" cy="32%" r="75%">
+      <stop offset="0" stop-color="#BFDBFE"/>
+      <stop offset="0.45" stop-color="#2563EB"/>
+      <stop offset="1" stop-color="#1E3A8A"/>
     </radialGradient>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E8EEFF"/>
+    </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="112" fill="#0A0A0C"/>
-  <circle cx="256" cy="256" r="196" fill="url(#orb)"/>
-  <path d="M96 96h40M96 96v40M416 416h-40M416 416v-40" stroke="#22D3EE" stroke-width="6" stroke-linecap="square" opacity="0.85"/>
+  <rect x="4" y="4" width="504" height="504" rx="115" fill="url(#tile)" stroke="#D5DCEC" stroke-width="4"/>
+  <circle cx="256" cy="256" r="183" fill="#1D4ED8" opacity="0.1"/>
+  <circle cx="256" cy="256" r="128" fill="url(#orb)"/>
+  <ellipse cx="213" cy="201" rx="38" ry="26" fill="#FFFFFF" opacity="0.6" transform="rotate(-28 213 201)"/>
 </svg>
