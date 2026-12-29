@@ -14,11 +14,16 @@ Maquette validée par Alex le 29/12 (« Agenda · tâches, événements et carne
 
 Aucune migration, aucune dépendance.
 
+## Ajouté le soir même (demande d'Alex)
+
+- **La case du bloc est un vrai bouton** (`TaskCheck`) : la tâche se coche et se décoche depuis la grille, la ligne « Journée » et la liste du téléphone ; l'état s'affiche au clic.
+- **Une tâche « ce jour-là, sans heure »** a sa ligne dans « Journée » (`DayTask`), glissable vers le carnet.
+- **« Voir »** entoure la tâche sur place si elle est à l'écran ; sinon il ouvre son jour, où `TargetMark` l'entoure.
+
 ## Limites
 
-- Le rond d'une tâche dans la grille n'est pas un bouton : on coche la tâche depuis sa fiche ou depuis Tâches. La case cliquable de la maquette reste à faire.
-- Une tâche « ce jour-là, sans heure » n'a pas de bloc dans la grille : « Voir » ouvre son jour, sans rien entourer.
 - Les doublons déjà présents (une tâche avec deux créneaux à venir, ou un créneau et une période) ne sont pas nettoyés : ils se résorbent quand la tâche est replacée ou remise au carnet.
+- Une tâche d'une période de flow n'a pas de case dans sa bande : on la coche depuis sa fiche.
 
 ## Tests
 

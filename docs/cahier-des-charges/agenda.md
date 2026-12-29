@@ -89,3 +89,4 @@ Détail technique : [src/domains/calendar/README.md](../../src/domains/calendar/
 - Filtre « Tout · Événements · Tâches » au-dessus de la grille : il cache, rien n'est relu.
 - **Une tâche, un seul endroit** : « À placer », un créneau, une période de flow ou un jour seul. La placer ailleurs la déplace (un créneau à venir au plus, jamais créneau et période à la fois). Remplace la règle du plan unique 03 qui limitait cela aux tâches du foyer.
 - Carnet à deux onglets, avec recherche : « À placer » (tâches sans jour à venir) et « Dans l'agenda » (tâches placées à partir d'aujourd'hui, avec le jour et l'endroit). « Voir » ouvre le jour sur la tâche, entourée.
+- La case d'une tâche se coche depuis son bloc ; une tâche « ce jour-là, sans heure » apparaît dans la ligne « Journée ».

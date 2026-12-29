@@ -20,6 +20,7 @@ import { listContexts } from "@/lib/contexts/contexts";
 import { pendingChangesCount } from "@/domains/calendar/outbox";
 import { listUnscheduledTasks, tasksPlannedIn } from "@/domains/tasks/tasks";
 import { doneTaskSlots, listPlacedTasks } from "@/domains/calendar/placed";
+import { TargetMark } from "@/components/target-mark";
 import { listConnectors } from "@/connectors/store";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -243,6 +244,7 @@ export default async function AgendaPage({
         </nav>
       )}
 
+      <TargetMark key={`${view}-${days[0]}`} />
       {view === "mois" ? (
         <MonthGrid
           days={days}
@@ -255,6 +257,8 @@ export default async function AgendaPage({
         />
       ) : (
         <WeekPlanner
+          // Une clé par période : `TargetMark` relit l'ancre (#tache-…) à chaque changement de jour ou de semaine.
+          key={`${view}-${days[0]}`}
           days={days}
           today={today}
           segments={toWeekSegments(occurrences, days, plannedTasks, flexible, doneTasks)}

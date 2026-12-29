@@ -209,7 +209,20 @@ export function Carnet({
                       <li key={task.id} className="plan-task" data-done={task.done || undefined}>
                         <div className="plan-task-head">
                           <Link href={`/taches/${task.id}`}>{task.title}</Link>
-                          <Link className="btn small" href={`/agenda?vue=jour&jour=${task.date}#tache-${task.id}`}>
+                          <Link
+                            className="btn small"
+                            href={`/agenda?vue=jour&jour=${task.date}#tache-${task.id}`}
+                            // Déjà à l'écran (même semaine) : on l'entoure sur place, sans changer de vue. Sinon le lien
+                            // ouvre son jour, où `TargetMark` l'entoure à l'arrivée.
+                            onClick={(event) => {
+                              const block = document.getElementById(`tache-${task.id}`);
+                              if (!block) return;
+                              event.preventDefault();
+                              for (const el of document.querySelectorAll("[data-target]")) el.removeAttribute("data-target");
+                              block.setAttribute("data-target", "");
+                              block.scrollIntoView({ block: "center" });
+                            }}
+                          >
                             Voir<span className="sr"> « {task.title} » dans l&apos;agenda</span>
                           </Link>
                         </div>

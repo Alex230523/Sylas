@@ -4238,28 +4238,50 @@ details > summary::-webkit-details-marker {
 .event[data-kind="task"]:hover {
   background: color-mix(in srgb, var(--chip, var(--accent)) 10%, var(--panel));
 }
+/* L'enveloppe d'une tâche porte sa place dans la grille ; le lien la remplit, la case se pose dessus. */
+.event-task {
+  position: relative;
+  display: block;
+  min-height: 24px;
+}
 .event-check {
   position: absolute;
-  left: 5px;
-  top: 5px;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.event-check::before {
+  content: "";
+  display: block;
+  margin: 5px;
   width: 12px;
   height: 12px;
+  box-sizing: border-box;
   border-radius: 50%;
   border: 1.5px solid var(--text-soft);
   background: var(--panel);
 }
 /* Faite : rond vert (le « V » blanc ne tient pas dans 12 px ; le titre barré le dit aussi). */
-.event[data-done] .event-check {
+.event-check[aria-pressed="true"]::before {
   background: var(--ok-strong);
   border-color: var(--ok-strong);
 }
-.event[data-done] .event-title {
+.event[data-done] .event-title,
+.event-task:has(.event-check[aria-pressed="true"]) .event-title {
   text-decoration: line-through;
   color: var(--muted);
 }
 /* « Voir » du carnet : la tâche visée est entourée. */
-.event[data-kind="task"]:target,
-.flow-band-tasks li:target {
+.event-task:target,
+.event-task[data-target],
+.flow-band-tasks li:target,
+.flow-band-tasks li[data-target] {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
   z-index: 3;
@@ -4267,7 +4289,7 @@ details > summary::-webkit-details-marker {
 /* Filtre « Tout · Événements · Tâches » : on cache, on ne relit rien. */
 .planner[data-show="tasks"] .event[data-kind="event"],
 .planner[data-show="tasks"] li[data-kind="event"],
-.planner[data-show="events"] .event[data-kind="task"],
+.planner[data-show="events"] .event-task,
 .planner[data-show="events"] li[data-kind="task"],
 .planner[data-show="events"] .flow-band {
   display: none;
