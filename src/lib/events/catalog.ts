@@ -496,6 +496,11 @@ export const EVENT_SCHEMAS = {
   "hof.recap_computed": z.object({ year: z.number().int().min(2000).max(2100) }),
   // Objectifs de carrière (ADR 0076) : l'action et le cadre, jamais un titre, un projet ni un chiffre.
   "objective.career_changed": z.object({ action: z.enum(["created", "updated", "removed"]), frame: z.enum(["project", "job"]) }),
+  // Objectifs de finance (ADR 0077) : l'action et la sorte, jamais un montant, un titre ni un compte.
+  "objective.finance_changed": z.object({
+    action: z.enum(["created", "updated", "removed"]),
+    kind: z.enum(["savings", "down_payment", "net_worth", "budget"]),
+  }),
   // Apprendre (ADR 0075) : ce qui a changé et la sorte, jamais un titre, une étape ni une note.
   "objective.learning_changed": z.object({
     part: z.enum(["goal", "step", "time", "task"]),
@@ -852,6 +857,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "hof.goal_achieved": "Hall of Fame : objectif de l'année atteint",
   "objective.learning_changed": "Objectifs : apprentissage",
   "objective.career_changed": "Objectifs : carrière",
+  "objective.finance_changed": "Objectifs : finance",
   "hof.recap_computed": "Hall of Fame : récap de l'année",
   "hof.idea_proposed": "Hall of Fame : idée du mois",
   "note.saved": "Notes : note enregistrée",

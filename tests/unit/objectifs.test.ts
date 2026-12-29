@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { byAttention, elapsedPercent, expectedValue, paceOf, summarize, type ObjectiveCard } from "@/domains/objectives/format";
 import { careerCard, careerFrames, type CareerGoal } from "@/domains/objectives/career";
+import { budgetPace, financeCard, progressPercent, type FinanceGoal } from "@/domains/objectives/finance";
 import { learningCard, type Learning } from "@/domains/objectives/learning";
 import { formatMinutes, learningDetail, learningPercent } from "@/domains/objectives/learning-format";
 import { readingFrom } from "@/domains/objectives/overview";
@@ -211,5 +212,77 @@ describe("carrière", () => {
       status: "achieved",
     });
     expect(careerCard(goal({ status: "abandoned" }), "2027-02-01").pace).toBeNull();
+  });
+});
+
+describe("finance", () => {
+  const goal = (over: Partial<FinanceGoal>): FinanceGoal => ({
+    id: "f",
+    title: "Objectif fictif",
+    notes: null,
+    kind: "savings",
+    status: "active",
+    startsOn: "2027-01-01",
+    targetOn: "2027-01-11",
+    achievedOn: null,
+    targetCents: 1_000_000,
+    baselineCents: 200_000,
+    manualCents: 360_000,
+    propertyId: null,
+    propertyName: null,
+    accounts: [],
+    source: "manual",
+    currentCents: 360_000,
+    ceilingCents: 1_000_000,
+    breakdown: null,
+    percent: 20,
+    ...over,
+  });
+
+  it("part du chemin entre le départ et la cible", () => {
+    expect(progressPercent(360_000, 200_000, 1_000_000)).toBe(20);
+    expect(progressPercent(100_000, 200_000, 1_000_000)).toBe(0);
+    expect(progressPercent(1_200_000, 200_000, 1_000_000)).toBe(100);
+    // Parti au-dessus de la cible puis retombé : la part du montant visé.
+    expect(progressPercent(800_000, 1_100_000, 1_000_000)).toBe(80);
+  });
+
+  it("budget : dans le budget, trop vite, dépassé ; jamais « en avance »", () => {
+    // Le 16 janvier : la moitié du mois est passée.
+    expect(budgetPace(40, "2027-01-16")).toEqual({ pace: "on_track", label: "Dans le budget" });
+    expect(budgetPace(53, "2027-01-16")).toEqual({ pace: "on_track", label: "Dans le budget" });
+    expect(budgetPace(70, "2027-01-16")).toEqual({ pace: "behind", label: "Trop vite" });
+    expect(budgetPace(101, "2027-01-31")).toEqual({ pace: "behind", label: "Dépassé" });
+    expect(budgetPace(100, "2027-12-31").pace).toBe("on_track");
+  });
+
+  it("cartes : épargne avec son rythme, budget avec son mot, rien d'inventé sans lecture", () => {
+    expect(financeCard(goal({}), "2027-01-06")).toMatchObject({ area: "finance", origin: "Épargne visée", percent: 20, pace: "behind" });
+    expect(financeCard(goal({}), "2027-01-06").detail).toMatch(/3\s600,00\s€ sur 10\s000,00\s€/);
+    const budget = goal({
+      kind: "budget",
+      source: "budget",
+      targetCents: null,
+      ceilingCents: 120_000,
+      currentCents: 150_000,
+      percent: 125,
+      targetOn: null,
+    });
+    expect(financeCard(budget, "2027-01-20")).toMatchObject({
+      origin: "Budget à tenir",
+      percent: 100,
+      pace: "behind",
+      paceLabel: "Dépassé",
+    });
+    expect(financeCard(goal({ kind: "budget", source: "budget", currentCents: null, percent: null }), "2027-01-20")).toMatchObject({
+      percent: null,
+      pace: null,
+      detail: "pas de budget lu ce mois-ci",
+    });
+    expect(financeCard(goal({ kind: "net_worth", source: "net_worth", currentCents: null, percent: null }), "2027-01-20")).toMatchObject({
+      pace: null,
+      detail: "pas encore de comptes lus",
+    });
+    expect(financeCard(goal({ status: "achieved", percent: 100 }), "2027-01-20")).toMatchObject({ status: "achieved", pace: "done" });
   });
 });

@@ -72,8 +72,11 @@ export default async function ObjectivesPage() {
         <Panel id="sport" title="Sport" aside={<Link href="/objectifs/sport">Tout voir</Link>} span={6}>
           <ObjectiveList cards={active.filter((c) => c.area === "sport")} empty="Aucun objectif de sport en cours." />
         </Panel>
-        <Panel id="carriere" title="Carrière" aside={<Link href="/objectifs/carriere">Tout voir</Link>} span={12}>
+        <Panel id="carriere" title="Carrière" aside={<Link href="/objectifs/carriere">Tout voir</Link>} span={6}>
           <ObjectiveList cards={active.filter((c) => c.area === "carriere")} empty="Aucun objectif de carrière en cours." />
+        </Panel>
+        <Panel id="finance" title="Finance" aside={<Link href="/objectifs/finance">Tout voir</Link>} span={6}>
+          <ObjectiveList cards={active.filter((c) => c.area === "finance")} empty="Aucun objectif de finance en cours." />
         </Panel>
       </div>
     </div>

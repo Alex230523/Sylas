@@ -252,6 +252,7 @@ export const SITE: readonly SiteSection[] = [
           { href: "/objectifs/perso", label: "Perso" },
           { href: "/objectifs/sport", label: "Sport" },
           { href: "/objectifs/carriere", label: "Carrière" },
+          { href: "/objectifs/finance", label: "Finance" },
           { href: "/hall-of-fame", label: "Hall of Fame" },
         ],
       },

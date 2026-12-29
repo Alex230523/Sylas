@@ -1,4 +1,4 @@
-# Objectifs › Carrière
+# Objectifs › Carrière et Finance
 
 - **Date** : 29 décembre 2026
 - **Branche** : `claude/objectifs-carriere`, partie de `main` après la fusion de la PR #314.
@@ -12,10 +12,16 @@
 - **Un objectif** : titre, échéance, cible chiffrée et unité facultatives ; « où j'en suis » tenu à la main ; Atteint, Abandonner, Rouvrir, Retirer.
 - **Aperçu** : un bloc « Carrière », et ces objectifs dans le résumé et « À surveiller ».
 
-## Reste (une pull request chacune)
+## Finance ([ADR 0077](../decisions/0077-objectifs-de-finance.md)), même branche
 
-1. **Finance** : épargne visée, apport pour un achat, patrimoine net cible, budget à tenir.
-2. **Pilotage** : en avance et en retard sur tout, bilan régulier, prochaine action.
+- **Onglet « Finance »**, entre Carrière et Hall of Fame.
+- **Quatre sortes** : épargne visée et apport pour un achat (soldes des comptes cochés, sinon montant tenu à la main ; l'apport se rattache à un bien à l'étude), patrimoine net cible (comptes personnels plus immobilier), budget à tenir (dépenses du mois lues dans Actual, face au plafond).
+- **Rien d'inventé** : sans compte lu ou sans budget du mois, l'écran le dit au lieu d'afficher zéro.
+- **Aperçu** : un bloc « Finance ».
+
+## Reste
+
+1. **Pilotage** : en avance et en retard sur tout, bilan régulier, prochaine action.
 
 ## Vérifié
 
@@ -23,4 +29,4 @@
 
 ## À faire par Alex
 
-- Une migration au déploiement : `202612291841_objectifs_carriere.sql` (une table nouvelle, rien de modifié).
+- Deux migrations au déploiement : `202612291841_objectifs_carriere.sql` et `202612291912_objectifs_finance.sql` (tables nouvelles, rien de modifié).
