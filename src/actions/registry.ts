@@ -236,6 +236,8 @@ const ACTIONS = {
   "messages.share": messages.shareAction,
   "messages.remove": messages.deleteSharedAction,
   "messages.receive_threads": messages.receiveThreadsAction,
+  "messages.logo.set": messages.logoSetAction,
+  "messages.logo.remove": messages.logoRemoveAction,
   "messages.thread.exclude": messages.excludeThreadAction,
   "messages.thread.private": messages.privateThreadAction,
   "messages.thread.purge": messages.purgeThreadAction,

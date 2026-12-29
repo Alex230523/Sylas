@@ -13,6 +13,7 @@ import {
 import { retryTranscript, transcriptRetryInput } from "../domains/messages/transcripts";
 import { fileMedia, filingInput } from "../domains/messages/media-filing";
 import { linkInput, saveLinks } from "../domains/messages/links";
+import { logoRemoveInput, logoSetInput, removePlatformLogo, setPlatformLogo } from "../domains/messages/logos";
 import { associateInput, associateThread } from "../domains/messages/project-suggest";
 import { setThreadProjects, threadProjectsInput } from "../domains/messages/projects";
 import { saveEntry, saveEntryInput } from "../domains/messages/saved";
@@ -522,4 +523,24 @@ export const gesturesAction = defineAction({
   agents: "forbidden",
   input: gesturesInput,
   run: ({ db, actor }, input) => saveGestures(db, input, actor),
+});
+
+// Pas d'écran de réglage (demande d'Alex) : le logo se dépose par cette action, une fois par plateforme.
+export const logoSetAction = defineAction({
+  name: "messages.logo.set",
+  module: "messages",
+  summary: "Déposer le logo d'une plateforme de messagerie (pastille des conversations)",
+  effect: "update",
+  agents: "autonomous",
+  input: logoSetInput,
+  run: ({ db, actor }, input) => setPlatformLogo(db, input, actor),
+});
+export const logoRemoveAction = defineAction({
+  name: "messages.logo.remove",
+  module: "messages",
+  summary: "Retirer le logo d'une plateforme : la pastille reprend ses deux lettres",
+  effect: "delete",
+  agents: "validation",
+  input: logoRemoveInput,
+  run: ({ db, actor }, input) => removePlatformLogo(db, input, actor),
 });

@@ -7,6 +7,7 @@ import { ErrorAlerts } from "@/components/shell/error-alerts";
 import { unreadCount } from "@/lib/notifications/notifications";
 import { isModuleEnabled } from "@/lib/modules/settings";
 import { countMessagesToHandle } from "@/domains/messages/counts";
+import { platformsWithLogo } from "@/domains/messages/logos";
 import { countMailViews } from "@/domains/mail/inbox";
 import { getPool } from "@/server/runtime";
 import { getOwnerSession } from "@/server/session";
@@ -28,7 +29,7 @@ export default async function OwnerLayout({ children, modal }: { children: React
   if (session.role !== "owner") redirect("/proches");
   const pool = getPool();
   // Le compteur « À traiter » du menu : un échec ne doit pas faire tomber toutes les pages.
-  const [unread, toProcess, messages] = await Promise.all([
+  const [unread, toProcess, messages, logos] = await Promise.all([
     unreadCount(pool),
     countMailViews(pool).then(
       (c) => c["a-traiter"],
@@ -37,6 +38,8 @@ export default async function OwnerLayout({ children, modal }: { children: React
     isModuleEnabled(pool, "messages")
       .then((on) => (on ? countMessagesToHandle(pool) : 0))
       .catch(() => null),
+    // Les plateformes dont le logo est déposé : la feuille de style remplace alors les deux lettres de la pastille.
+    platformsWithLogo(pool).catch(() => []),
   ]);
   // SYLAS n'est joignable que par Tailscale (adresse *.ts.net) : ailleurs, c'est un accès local.
   const host = (await headers()).get("host") ?? "";
@@ -44,7 +47,7 @@ export default async function OwnerLayout({ children, modal }: { children: React
   const privateAccess = host.endsWith(".ts.net");
 
   return (
-    <div className="shell">
+    <div className="shell" data-logos={logos.length ? logos.join(" ") : undefined}>
       <SideNav
         messages={messages}
         unread={unread}
