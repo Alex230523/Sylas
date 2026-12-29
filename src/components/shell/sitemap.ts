@@ -84,10 +84,10 @@ export const DAILY: SiteSection = {
       pages: [
         { href: "/contacts", label: "Personnes" },
         { href: "/contacts/organisations", label: "Organisations" },
-        { href: "/contacts/reseau", label: "Réseau" },
+        { href: "/contacts/reseau", label: "Ma carte" },
         { href: "/contacts/reseau/chemins", label: "Qui connaît qui" },
         { href: "/contacts/competences", label: "Compétences" },
-        { href: "/contacts/carte", label: "Carte" },
+        { href: "/contacts/carte", label: "Ma carte : lieux" },
       ],
     },
     {

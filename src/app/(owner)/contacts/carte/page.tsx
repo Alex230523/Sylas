@@ -1,5 +1,6 @@
 import Link from "@/components/link";
 import { ContactsMapView } from "@/components/crm/contacts-map";
+import { MapHeader } from "@/components/crm/map-tabs";
 import { Panel } from "@/components/hud";
 import { contactsMap, type MapFilter } from "@/domains/crm/geography";
 import { baseMapStatus } from "@/domains/travel/map-files";
@@ -7,7 +8,7 @@ import { mapDirectory } from "@/lib/env";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
-export const metadata = { title: "Carte des contacts" };
+export const metadata = { title: "Ma carte" };
 export const dynamic = "force-dynamic";
 
 const FILTERS: { id: MapFilter; label: string }[] = [
@@ -32,16 +33,10 @@ export default async function ContactsMapPage({ searchParams }: { searchParams: 
 
   return (
     <div className="stack">
-      <div>
-        <p className="mono tiny muted">
-          <Link href="/contacts">Contacts</Link> / carte
-        </p>
-        <h1 className="page-title">Carte des contacts</h1>
-        <p className="page-intro">
-          Les adresses actuelles du carnet, par pays puis par ville. Rien n&apos;est envoyé à un service de cartes ; une ville a un point
-          sur la carte quand SYLAS la connaît déjà (lieux de Voyages).
-        </p>
-      </div>
+      <MapHeader current="lieux">
+        Les adresses actuelles du carnet, par pays puis par ville. Rien n&apos;est envoyé à un service de cartes ; une ville a un point sur
+        la carte quand SYLAS la connaît déjà (lieux de Voyages).
+      </MapHeader>
       <nav aria-label="Adresses montrées">
         <ul className="cluster" style={{ listStyle: "none", margin: 0, padding: 0 }}>
           {FILTERS.map((f) => (

@@ -49,7 +49,7 @@ test.afterAll(async () => {
 
 test("Mon réseau : couronnes, « Pourquoi ici ? », proximité choisie puis annulée, importance d'un groupe", async () => {
   await page.goto("/contacts/reseau");
-  await expect(page.getByRole("heading", { name: "Mon réseau", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ma carte", level: 1 })).toBeVisible();
   const map = page.getByRole("group", { name: "Carte de ton réseau" });
   const iris = map.getByRole("button", { name: "Iris Réseau e2e09, Cercle intime" });
   await expect(iris).toBeVisible();
@@ -98,6 +98,7 @@ const stored = async (id: string) =>
     )
   ).rows[0] ?? { manual_level: null, map_x: null, map_y: null };
 const carte = () => page.getByRole("group", { name: "Carte de ton réseau" });
+const volet = () => page.getByRole("complementary", { name: "À côté de la carte" });
 const mode = (name: string) => page.getByRole("group", { name: "Mode de la carte" }).getByRole("button", { name, exact: true });
 const centreOf = async (name: RegExp) => {
   const b = (await carte().getByRole("button", { name }).boundingBox())!;
@@ -137,13 +138,8 @@ test("Organiser : glisser, flèches, figer, remettre en place ; la proximité ne
   await expect.poll(async () => Math.round((await stored(ids.iris!)).map_x! - moved.map_x!)).toBe(24);
   await page.keyboard.press("Enter");
   await expect(page.getByRole("group", { name: "Déplacer Iris Réseau e2e09" })).toBeVisible();
-  // La fenêtre d'une bulle posée tout en bas reste entière dans la carte.
-  const [card, area] = [
-    (await page.getByRole("region", { name: "Fiche compacte : Iris Réseau e2e09" }).boundingBox())!,
-    (await carte().boundingBox())!,
-  ];
-  expect(card.y + card.height).toBeLessThanOrEqual(area.y + area.height + 1);
-  expect(card.y).toBeGreaterThanOrEqual(area.y - 1);
+  // Depuis « Ma carte », la fiche d'une bulle ne flotte plus sur la carte : elle se pose dans le volet, à côté.
+  await expect(volet().getByRole("region", { name: "Fiche compacte : Iris Réseau e2e09" })).toBeInViewport();
   await expectNoA11yViolations(page);
   if (process.env.SYLAS_E2E_CAPTURES) await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/v7-reseau-organiser.png` });
   await page.keyboard.press("Escape");
@@ -219,7 +215,7 @@ test("une question concrète : « oui » fixe la couronne, s'annule, et ne revie
   await panel.getByRole("button", { name: "Annuler" }).click();
   await expect.poll(async () => (await stored(ids.noe!)).manual_level).toBeNull();
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Mon réseau", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ma carte", level: 1 })).toBeVisible();
   await expect(question).toHaveCount(0);
 });
 
@@ -367,4 +363,74 @@ test("vue Relationnelle : centrée sur la fiche, toi identifiable, degré suivan
   await expectNoA11yViolations(page);
   if (process.env.SYLAS_E2E_CAPTURES)
     await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/v7-reseau-fiche.png`, fullPage: true });
+});
+
+test("Ma carte : à recontacter, couleur par dernier échange, rappel réglé depuis une bulle, onglet Lieux", async () => {
+  // Iris : des nouvelles voulues tous les 30 jours, le dernier appel date de 100 jours.
+  await pool.query(`UPDATE crm_people SET keep_in_touch_days = 30 WHERE item_id = $1`, [ids.iris]);
+  await pool.query(
+    `INSERT INTO crm_person_reminders (person_id, activated_on) VALUES ($1, current_date - 120)
+     ON CONFLICT (person_id) DO UPDATE SET activated_on = EXCLUDED.activated_on, snoozed_until = NULL, paused_on = NULL`,
+    [ids.iris],
+  );
+  await pool.query(
+    `INSERT INTO crm_interactions (person_item_id, occurred_at, kind, note) VALUES ($1, now() - interval '100 days', 'call', 'Appel fictif')`,
+    [ids.iris],
+  );
+  await page.goto("/contacts/reseau");
+  await expect(page.getByRole("heading", { name: "Ma carte", level: 1 })).toBeVisible();
+  const due = volet().getByRole("list", { name: "Personnes à recontacter" }).getByRole("listitem").filter({ hasText: "Iris Réseau e2e09" });
+  await expect(due).toContainText("Tu voulais des nouvelles tous les 30 jours.");
+  await expect(due.getByRole("link", { name: "Préparer un message pour Iris Réseau e2e09" })).toHaveAttribute(
+    "href",
+    `/contacts/${ids.iris}?onglet=relation#message`,
+  );
+  const iris = carte().getByRole("button", { name: /^Iris Réseau e2e09, .*à recontacter$/ });
+  await expect(iris).toBeVisible();
+
+  // La couleur se choisit au-dessus de la carte ; Iris passe dans « Un à six mois ».
+  const colors = page.getByRole("group", { name: "Colorer par" });
+  await expect(colors.getByRole("button", { name: "Cercle" })).toHaveAttribute("aria-pressed", "true");
+  await colors.getByRole("button", { name: "Dernier échange" }).click();
+  await expect(iris.locator("circle").last()).toHaveAttribute("fill", "#f47230");
+  await page.getByText("Légende").click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Aucun échange connu" })).toBeVisible();
+  await page.getByText("Légende").click();
+
+  // Une bulle choisie : sa fiche remplace le volet, et son rappel se règle là, avec une durée à elle.
+  await carte()
+    .getByRole("button", { name: /^Jade Réseau e2e09/ })
+    .click();
+  const card = volet().getByRole("region", { name: "Fiche compacte : Jade Réseau e2e09" });
+  await expect(card).toContainText("Rappel : aucun.");
+  await expect(volet().getByRole("list", { name: "Personnes à recontacter" })).toBeHidden();
+  const reminder = card.getByRole("form", { name: "Rappel pour Jade Réseau e2e09" });
+  await reminder.getByLabel("Me prévenir sans nouvelles").selectOption({ label: "Autre durée…" });
+  await reminder.getByLabel("Nombre de jours").fill("45");
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/ma-carte-liens.png` });
+  await reminder.getByRole("button", { name: "Activer le rappel pour Jade Réseau e2e09" }).click();
+  await expect
+    .poll(
+      async () => (await pool.query(`SELECT keep_in_touch_days FROM crm_people WHERE item_id = $1`, [ids.jade])).rows[0].keep_in_touch_days,
+    )
+    .toBe(45);
+  await expect(card).toContainText("Rappel : tous les 45 jours, à jour");
+  await card.getByRole("button", { name: "Fermer" }).click();
+  await expect(volet().getByRole("list", { name: "Personnes à recontacter" })).toBeVisible();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/ma-carte-liens-nuit.png` });
+  await page.emulateMedia({ colorScheme: "light" });
+
+  // Les deux vues de la même carte.
+  const views = page.getByRole("navigation", { name: "Vue de la carte" });
+  await expect(views.getByRole("link", { name: "Liens" })).toHaveAttribute("aria-current", "page");
+  await views.getByRole("link", { name: "Lieux" }).click();
+  await expect(page).toHaveURL(/\/contacts\/carte$/);
+  await expect(page.getByRole("heading", { name: "Ma carte", level: 1 })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Vue de la carte" }).getByRole("link", { name: "Lieux" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
 });

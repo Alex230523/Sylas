@@ -1,26 +1,41 @@
 import Link from "@/components/link";
+import { MapHeader } from "@/components/crm/map-tabs";
 import { NetworkGraph } from "@/components/crm/network-graph";
-import { NetworkQuestions } from "@/components/crm/network-questions";
+import { NetworkToday } from "@/components/crm/network-today";
 import { NetworkCircles } from "@/components/crm/network-circles";
 import { NetworkOrganizations } from "@/components/crm/network-organizations";
 import { NetworkGroups } from "@/components/crm/network-groups";
 import { Panel } from "@/components/hud";
 import { myNetwork } from "@/domains/crm/network";
 import { LEVEL_LABEL, UNKNOWN_LABEL, type Level } from "@/domains/crm/network-proximity";
+import { listPeople } from "@/domains/crm/people";
+import { listTouches } from "@/domains/crm/touch";
+import { localDate } from "@/lib/time";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
-export const metadata = { title: "Mon réseau" };
+export const metadata = { title: "Ma carte" };
 export const dynamic = "force-dynamic";
 
 /**
  * Communication V7, étape 09B (C10) : « Mon réseau ». Toi au centre, tes cercles en zones, cinq couronnes de
  * proximité suggérées et explicables, que tu peux fixer. Les couronnes 1 à 4 sont dessinées ; la couronne
  * extérieure et « À préciser » sont comptées et listées, pour rester lisible avec un grand carnet.
+ *
+ * « Ma carte », vue Liens (29/12/2026) : la carte et, à côté, « À faire avec ton réseau » (rappels dépassés,
+ * anniversaires proches, questions). Les rappels sont ceux de « Relations à entretenir » : aucune seconde saisie.
  */
+const BIRTHDAY_DAYS = 14;
+
 export default async function NetworkPage() {
   await requireOwnerPage();
-  const view = await myNetwork(getPool());
+  const pool = getPool();
+  const today = localDate();
+  const [view, touches, soon] = await Promise.all([
+    myNetwork(pool),
+    listTouches(pool, { today }),
+    listPeople(pool, { birthdayWithinDays: BIRTHDAY_DAYS, sort: "birthday", limit: 4 }),
+  ]);
   const people = view.nodes.filter((n) => n.kind === "person");
   const byLevel = ([1, 2, 3, 4] as Level[]).map((level) => ({ level, people: people.filter((p) => p.level === level) }));
   const outer = view.periphery.filter((p) => p.level === 5);
@@ -29,21 +44,13 @@ export default async function NetworkPage() {
 
   return (
     <div className="stack">
-      <div>
-        <p className="mono tiny muted">
-          <Link href="/contacts">Contacts</Link> / réseau
-        </p>
-        <h1 className="page-title">Mon réseau</h1>
-        <p className="page-intro">
-          Toi au centre, tes cercles autour. La distance est une suggestion tirée des faits (échanges, rencontres, cercle déclaré) ; «
-          Pourquoi ici ? » l&apos;explique, et ton choix l&apos;emporte toujours.
-        </p>
-        <p>
-          <Link href="/contacts/reseau/chemins">Qui connaît qui →</Link> <Link href="/contacts/competences">Compétences →</Link>
-        </p>
-      </div>
-
-      <NetworkQuestions questions={view.questions} />
+      <MapHeader current="liens">
+        Toi au centre, tes cercles autour. La distance est une suggestion tirée des faits ; choisis une bulle pour savoir pourquoi, et ton
+        choix l&apos;emporte toujours.
+      </MapHeader>
+      <p>
+        <Link href="/contacts/reseau/chemins">Qui connaît qui →</Link> <Link href="/contacts/competences">Compétences →</Link>
+      </p>
 
       <NetworkGraph
         mode="me"
@@ -56,6 +63,17 @@ export default async function NetworkPage() {
         circles={view.circles}
         periphery={view.periphery}
         centerId="moi"
+        touches={Object.fromEntries(
+          touches.map((t) => [t.personId, { days: t.days, resetOn: t.resetOn, reason: t.reason, state: t.state, dueOn: t.dueOn }]),
+        )}
+        side={
+          <NetworkToday
+            touches={touches}
+            birthdays={soon.map((p) => ({ id: p.id, name: p.displayName, inDays: p.nextBirthday!.inDays, age: p.nextBirthday!.age }))}
+            questions={view.questions}
+            today={today}
+          />
+        }
       />
 
       <Panel id="liste-reseau" title="Le réseau en liste" aside={<b>{people.length + view.periphery.length}</b>} span={12}>

@@ -108,6 +108,11 @@
 .node[data-movable]:active {
   cursor: grabbing;
 }
+.due {
+  fill: var(--warn);
+  stroke: var(--panel);
+  stroke-width: 2px;
+}
 .pinned {
   fill: var(--text-soft);
   stroke: var(--panel);
