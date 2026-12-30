@@ -25,6 +25,8 @@ export type AiSettings = {
   keySource: "server" | "sylas" | null;
   keyHint: string | null;
   weather: { label: string; latitude: number; longitude: number };
+  /** Les papiers d'identité en PDF peuvent être lus par Claude (choix d'Alex du 30/12/2026, éteint par défaut). */
+  readIdentityDocuments: boolean;
   updatedAt: Date;
 };
 
@@ -34,13 +36,14 @@ type Row = {
   weather_label: string;
   weather_latitude: string;
   weather_longitude: string;
+  read_identity_documents: boolean;
   updated_at: Date;
 };
 
 async function readRow(db: Queryable): Promise<Row> {
   const row = (
     await db.query<Row>(
-      `SELECT api_key_encrypted, api_key_hint, weather_label, weather_latitude, weather_longitude, updated_at
+      `SELECT api_key_encrypted, api_key_hint, weather_label, weather_latitude, weather_longitude, read_identity_documents, updated_at
          FROM ai_settings WHERE id`,
     )
   ).rows[0];
@@ -55,6 +58,7 @@ export async function getAiSettings(db: Queryable, env: EnvSource = process.env)
     keySource: serverKey ? "server" : row.api_key_encrypted ? "sylas" : null,
     keyHint: serverKey ? serverKey.slice(-4) : row.api_key_hint,
     weather: { label: row.weather_label, latitude: Number(row.weather_latitude), longitude: Number(row.weather_longitude) },
+    readIdentityDocuments: row.read_identity_documents,
     updatedAt: row.updated_at,
   };
 }
@@ -96,8 +100,9 @@ export const aiSettingsPatchSchema = z
         longitude: z.coerce.number().min(-180).max(180),
       })
       .optional(),
+    readIdentityDocuments: z.boolean().optional(),
   })
-  .refine((patch) => patch.weather !== undefined, "rien à modifier");
+  .refine((patch) => patch.weather !== undefined || patch.readIdentityDocuments !== undefined, "rien à modifier");
 
 export async function updateAiSettings(
   db: Queryable,
@@ -111,14 +116,18 @@ export async function updateAiSettings(
       `UPDATE ai_settings SET
          weather_label = coalesce($1, weather_label),
          weather_latitude = coalesce($2::numeric, weather_latitude),
-         weather_longitude = coalesce($3::numeric, weather_longitude)
+         weather_longitude = coalesce($3::numeric, weather_longitude),
+         read_identity_documents = coalesce($4::boolean, read_identity_documents)
        WHERE id`,
-      [data.weather?.label ?? null, data.weather?.latitude ?? null, data.weather?.longitude ?? null],
+      [data.weather?.label ?? null, data.weather?.latitude ?? null, data.weather?.longitude ?? null, data.readIdentityDocuments ?? null],
     );
     await audit(client, {
       actor,
       action: "ai.settings_updated",
-      details: { weather: data.weather ? data.weather.label : null },
+      details: {
+        weather: data.weather ? data.weather.label : null,
+        ...(data.readIdentityDocuments !== undefined ? { readIdentityDocuments: data.readIdentityDocuments } : {}),
+      },
       ...meta,
     });
   });
