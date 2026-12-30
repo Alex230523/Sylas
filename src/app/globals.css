@@ -13292,3 +13292,36 @@ strong.pw-amount {
   flex-basis: 100%;
   align-items: flex-end;
 }
+
+/* Consommables (30/12/2026) : les gros boutons de la page ouverte par le QR code, et la feuille d'étiquettes. */
+.consumable-big .btn {
+  min-height: 56px;
+  padding-inline: 22px;
+  font-size: var(--fs-body, 1rem);
+}
+.qr-labels {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+.qr-labels li {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  text-align: center;
+  padding: 10px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-small);
+  background: var(--panel);
+  color: var(--text);
+  break-inside: avoid;
+  overflow-wrap: anywhere;
+}
+.qr-labels .qr {
+  width: 100%;
+  max-width: 150px;
+  height: auto;
+}
