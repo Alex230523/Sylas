@@ -6,6 +6,8 @@ import type { PlanFlow, PlanLine } from "@/domains/homestead/plan-networks";
 import type { PlanPart, TerrainSettings } from "@/domains/homestead/plan";
 import { fallbackSpineColor } from "@/domains/inventory/library-format";
 import type { FurnitureFronts, FrontSpine } from "@/domains/inventory/library";
+import { Look, type Quality } from "./look";
+import { boxUvInMeters, roofUvInMeters, surface, type SurfaceKind } from "./surfaces";
 
 /**
  * Scène 3D du plan du Homestead (lot 10, ADR 0037), écrite avec Three.js.
@@ -68,6 +70,17 @@ const ROOF_FLAT = "#C9C2B6";
 const ACCENT = "#1D4ED8";
 const ARCH = "#6E675D";
 
+/** Rendu soigné : la matière de chaque couleur du plan (tuiles, bardage, pierre…). Les autres restent unies. */
+const SURFACE_OF: Record<string, SurfaceKind> = {
+  [ROOF_TILE]: "tiles",
+  [COLORS.wood]: "planks",
+  [COLORS.stone]: "stone",
+  [COLORS.render]: "render",
+  [COLORS.grass]: "grass",
+  [COLORS.gravel]: "gravel",
+  [COLORS.soil]: "soil",
+};
+
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, z, y);
 
 export function webglAvailable(): boolean {
@@ -105,6 +118,9 @@ export class PlanScene {
   private partGroups = new Map<string, THREE.Object3D>();
   private observer: ResizeObserver;
   private framed = false;
+  private look: Look;
+  /** Un geste est en cours (rotation, zoom au doigt) : le rendu peut s'alléger s'il ne suit pas. */
+  private moving = false;
 
   constructor(
     private container: HTMLElement,
@@ -113,7 +129,7 @@ export class PlanScene {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.domElement.setAttribute("aria-hidden", "true");
     this.renderer.domElement.style.display = "block";
     container.appendChild(this.renderer.domElement);
@@ -122,14 +138,22 @@ export class PlanScene {
     this.labelLayer.setAttribute("aria-hidden", "true");
     container.appendChild(this.labelLayer);
 
-    this.scene.background = new THREE.Color("#EEF2F6");
     this.camera = new THREE.PerspectiveCamera(40, 1, 0.5, 4000);
+    this.look = new Look(this.renderer, this.scene, this.camera, new THREE.Color("#EEF2F6"));
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = false;
     this.controls.maxPolarAngle = Math.PI * 0.49;
     this.controls.addEventListener("change", () => this.render());
+    this.controls.addEventListener("start", () => (this.moving = true));
+    this.controls.addEventListener("end", () => {
+      this.moving = false;
+      this.render();
+    });
     this.sunLight.castShadow = true;
+    // 2048 points suffisent depuis que les ombres se cadrent sur le bâti (voir `placeSun`).
     this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.bias = -0.0004;
+    this.sunLight.shadow.normalBias = 0.06;
     this.scene.add(this.hemi, this.sunLight, this.sunLight.target, this.world, this.preview);
 
     const el = this.renderer.domElement;
@@ -152,6 +176,7 @@ export class PlanScene {
     this.controls.dispose();
     clear(this.world);
     clear(this.preview);
+    this.look.dispose();
     this.renderer.dispose();
     el.remove();
     this.labelLayer.remove();
@@ -167,6 +192,17 @@ export class PlanScene {
       this.framed = true;
     }
     this.render();
+  }
+
+  /** Rendu « soigné » (ciel, matières, ombres de contact) ou « simple » (le dessin d'avant, plus léger). */
+  setQuality(quality: Quality): void {
+    if (this.look.quality === quality) return;
+    this.look.setQuality(quality);
+    // Les matières changent avec le rendu : tout se reconstruit.
+    if (this.input) {
+      this.build();
+      this.render();
+    }
   }
 
   setTool(tool: Tool, placing: { w: number; d: number; h: number; rotation: number } | null = null): void {
@@ -238,8 +274,9 @@ export class PlanScene {
     this.labels.forEach((l) => l.el.remove());
     this.labels = [];
     this.ground = null;
-    this.buildGround();
+    // Le soleil d'abord : le ciel qu'il fixe décide de la teinte du quadrillage.
     this.placeSun();
+    this.buildGround();
     const dim = input.view !== "plan";
     const tops = input.parts.filter((p) => !p.parentId);
     for (const part of tops) {
@@ -287,7 +324,16 @@ export class PlanScene {
     for (let i = 0; i < pos.count; i++) pos.setY(i, this.groundAt(pos.getX(i), pos.getZ(i)));
     geometry.computeVertexNormals();
     const underground = input.focus !== null && input.focus.level < 0;
-    const material = new THREE.MeshLambertMaterial({ color: "#DCE6D2", transparent: underground, opacity: underground ? 0.3 : 1 });
+    const material = new THREE.MeshStandardMaterial({ color: "#DCE6D2", transparent: underground, opacity: underground ? 0.3 : 1 });
+    const grass = this.look.quality === "soigne" && !underground ? surface("grass", this.renderer.capabilities.getMaxAnisotropy()) : null;
+    if (grass) {
+      // Une herbe un peu plus soutenue : le ciel l'éclaire, elle paraîtrait délavée sinon.
+      material.color.set("#C3D3AC");
+      material.map = grass.map;
+      material.roughness = 1;
+      const uv = geometry.attributes.uv!;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / grass.meters, pos.getZ(i) / grass.meters);
+    }
     this.ground = new THREE.Mesh(geometry, material);
     this.ground.receiveShadow = true;
     this.ground.userData.ground = true;
@@ -305,7 +351,13 @@ export class PlanScene {
     if (!input.relief) {
       const grid = new THREE.LineSegments(
         new THREE.BufferGeometry().setFromPoints(gridPts),
-        new THREE.LineBasicMaterial({ color: "#C9D6C0", transparent: true, opacity: 0.6 }),
+        // Rendu soigné : le quadrillage se fond dans l'herbe, et s'assombrit avec le ciel (un trait ne reçoit
+        // pas la lumière : au crépuscule il brillerait).
+        new THREE.LineBasicMaterial({
+          color: new THREE.Color(this.look.quality === "soigne" ? "#A9BB97" : "#C9D6C0").multiplyScalar(this.look.daylight),
+          transparent: true,
+          opacity: this.look.quality === "soigne" ? 0.45 : 0.6,
+        }),
       );
       this.world.add(grid);
     }
@@ -316,31 +368,77 @@ export class PlanScene {
     const size = Math.max(terrain.width, terrain.depth);
     const center = v(terrain.width / 2, terrain.depth / 2, 0);
     const up = Math.max(sun.z, 0.05);
-    this.sunLight.position.copy(center.clone().add(new THREE.Vector3(sun.x, up, sun.y).normalize().multiplyScalar(size * 1.5)));
-    this.sunLight.target.position.copy(center);
     const day = sun.elevation > 0;
-    this.sunLight.intensity = day ? 0.6 + 2.2 * Math.sin((Math.min(sun.elevation, 60) * Math.PI) / 180) : 0.12;
+    const fine = this.look.quality === "soigne";
+    this.sunLight.intensity = (day ? 0.6 + 2.2 * Math.sin((Math.min(sun.elevation, 60) * Math.PI) / 180) : 0.12) * (fine ? 1.15 : 1);
     this.sunLight.color.set(day && sun.elevation < 12 ? "#FFD7A8" : "#FFF4E0");
-    this.hemi.intensity = day ? 0.9 : 0.35;
+    // En rendu soigné, le ciel éclaire déjà les faces à l'ombre : la lumière d'appoint se fait discrète.
+    this.hemi.intensity = (day ? 0.9 : 0.35) * (fine ? 0.3 : 1);
+    this.look.setSun(sun.elevation);
+    this.look.setScale(size);
+    // Les ombres se cadrent sur ce qui est construit, pas sur tout le terrain : à taille de carte égale,
+    // elles sont bien plus fines. Sans rien de posé, on garde le terrain entier.
+    const box = new THREE.Box3();
+    for (const p of this.input!.parts) {
+      if (p.parentId || (this.input!.display[p.id] ?? "normal") === "hidden") continue;
+      const base = this.groundAt(p.x + p.w / 2, p.y + p.d / 2);
+      box.expandByPoint(v(p.x, p.y, base)).expandByPoint(v(p.x + p.w, p.y + p.d, base + p.h + 6));
+    }
+    const sphere = box.isEmpty() ? new THREE.Sphere(center, size * 0.8) : box.getBoundingSphere(new THREE.Sphere());
+    const radius = Math.min(size * 0.8, sphere.radius + 4);
+    const direction = new THREE.Vector3(sun.x, up, sun.y).normalize();
+    this.sunLight.position.copy(sphere.center.clone().add(direction.multiplyScalar(radius * 2 + 20)));
+    this.sunLight.target.position.copy(sphere.center);
     const cam = this.sunLight.shadow.camera;
-    cam.left = cam.bottom = -size * 0.8;
-    cam.right = cam.top = size * 0.8;
+    cam.left = cam.bottom = -radius;
+    cam.right = cam.top = radius;
     cam.near = 1;
-    cam.far = size * 4;
+    cam.far = radius * 4 + 40;
     cam.updateProjectionMatrix();
   }
 
-  private material(color: string, display: Display, dim: boolean, selected: boolean, opacity = 1): THREE.MeshLambertMaterial {
+  private material(color: string, display: Display, dim: boolean, selected: boolean, opacity = 1): THREE.MeshStandardMaterial {
     const c = new THREE.Color(color);
     if (dim && !selected) c.lerp(new THREE.Color("#FFFFFF"), 0.55);
     const ghost = display === "ghost";
     const alpha = Math.min(opacity, ghost ? 0.35 : dim && !selected ? 0.55 : 1);
-    const m = new THREE.MeshLambertMaterial({ color: c, transparent: alpha < 1, opacity: alpha, depthWrite: alpha >= 1 });
+    const m = new THREE.MeshStandardMaterial({ color: c, transparent: alpha < 1, opacity: alpha, depthWrite: alpha >= 1 });
     if (selected) m.emissive = new THREE.Color(ACCENT).multiplyScalar(0.22);
+    this.dress(m, color, alpha);
     return m;
   }
 
+  /**
+   * Rendu soigné : donne à une couleur du plan sa matière (dessin et léger relief), l'eau et le verre reflètent
+   * le ciel. En rendu simple, ou pour une partie fantôme, la couleur reste unie.
+   */
+  private dress(m: THREE.MeshStandardMaterial, color: string, alpha: number): void {
+    if (this.look.quality !== "soigne") return;
+    if (color === COLORS.water || color === COLORS.glass || color === COLORS.solar) {
+      m.roughness = color === COLORS.solar ? 0.25 : 0.08;
+      m.metalness = color === COLORS.solar ? 0.4 : 0;
+      m.envMapIntensity = 1.8;
+      return;
+    }
+    if (color === COLORS.metal) {
+      m.roughness = 0.45;
+      m.metalness = 0.6;
+      return;
+    }
+    const kind = SURFACE_OF[color];
+    const s = kind && alpha >= 1 ? surface(kind, this.renderer.capabilities.getMaxAnisotropy()) : null;
+    if (!s) return;
+    m.map = s.map;
+    m.bumpMap = s.bump;
+    m.bumpScale = s.bumpScale;
+    m.roughness = s.roughness;
+    m.userData.meters = s.meters;
+  }
+
   private mesh(geometry: THREE.BufferGeometry, material: THREE.Material, edges: boolean, selected: boolean, display: Display): THREE.Mesh {
+    // Un meuble arrive avec une matière par face (un tableau) : il garde ses propres dessins.
+    const meters = Array.isArray(material) ? undefined : (material.userData?.meters as number | undefined);
+    if (meters && geometry instanceof THREE.BoxGeometry) boxUvInMeters(geometry, meters);
     const m = new THREE.Mesh(geometry, material);
     m.castShadow = display === "normal";
     m.receiveShadow = true;
@@ -607,7 +705,11 @@ export class PlanScene {
     }
     if (roof === "pyramid") {
       const size = Math.max(w, d) / 2 + o;
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(size * Math.SQRT2, 1.8, 4), mat(ROOF_TILE));
+      // Un cône n'a pas de coordonnées de texture en mètres : les tuiles y feraient des bandes. Couleur unie.
+      const plain = mat(ROOF_TILE) as THREE.MeshStandardMaterial;
+      plain.map = null;
+      plain.bumpMap = null;
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(size * Math.SQRT2, 1.8, 4), plain);
       cone.rotation.y = Math.PI / 4;
       cone.scale.set((w / 2 + o) / size, 1, (d / 2 + o) / size);
       cone.position.y = top + 0.9;
@@ -628,6 +730,7 @@ export class PlanScene {
     faces.computeVertexNormals();
     if (!alongX) faces.rotateY(Math.PI / 2);
     const tiles = mat(ROOF_TILE);
+    if (tiles.userData.meters) roofUvInMeters(faces, tiles.userData.meters as number);
     tiles.side = THREE.DoubleSide;
     const m = new THREE.Mesh(faces, [tiles, mat(wall)]);
     m.position.y = top;
@@ -768,7 +871,7 @@ export class PlanScene {
     const radius = line.kind === "rigole" ? 0.14 : dim ? 0.16 : 0.1;
     const lift = line.kind === "rigole" && !dim ? 0.03 : 0.2;
     const pts = line.points.map(([x, y]) => v(x, y, this.groundAt(x, y) + lift));
-    const material = new THREE.MeshLambertMaterial({ color: kind.color });
+    const material = new THREE.MeshStandardMaterial({ color: kind.color });
     // Les sortes « en tirets » (eaux usées, réseau public…) sont coupées en tronçons, comme sur la légende.
     const dash = kind.dash ? Math.max(0.4, kind.dash[0]! / 5) : null;
     const pieces: THREE.Vector3[][] = [];
@@ -810,7 +913,7 @@ export class PlanScene {
       const color = sums.produce > sums.consume ? "#D97706" : sums.store > 0 && sums.consume === 0 ? "#7C3AED" : ACCENT;
       const node = new THREE.Mesh(
         new THREE.SphereGeometry(0.7, 16, 12),
-        new THREE.MeshLambertMaterial({ color, emissive: new THREE.Color(color).multiplyScalar(0.25) }),
+        new THREE.MeshStandardMaterial({ color, emissive: new THREE.Color(color).multiplyScalar(0.25) }),
       );
       const cx = part.x + part.w / 2;
       const cy = part.y + part.d / 2;
@@ -861,6 +964,7 @@ export class PlanScene {
     const width = this.container.clientWidth || 800;
     const height = this.container.clientHeight || 500;
     this.renderer.setSize(width, height, false);
+    this.look.setSize(width, height);
     this.renderer.domElement.style.width = "100%";
     this.renderer.domElement.style.height = "100%";
     this.camera.aspect = width / height;
@@ -869,7 +973,7 @@ export class PlanScene {
   }
 
   private render(): void {
-    this.renderer.render(this.scene, this.camera);
+    this.look.render(this.moving);
     const width = this.container.clientWidth;
     const height = this.container.clientHeight;
     for (const { el, at } of this.labels) {
@@ -989,7 +1093,8 @@ function clear(group: THREE.Object3D): void {
       const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
       const list = Array.isArray(material) ? material : material ? [material] : [];
       for (const m of list) {
-        (m as THREE.MeshLambertMaterial).map?.dispose();
+        const map = (m as THREE.MeshStandardMaterial).map;
+        if (map && !map.userData.shared) map.dispose();
         m.dispose();
       }
     });

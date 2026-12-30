@@ -1,4 +1,5 @@
 import Link from "@/components/link";
+import { SportOverviewTabs } from "@/components/sport/sub-tabs";
 import { formatDay, formatTime } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { WorkoutForm } from "@/components/sport/workout-forms";
@@ -38,6 +39,8 @@ export default async function WorkoutsPage({ searchParams }: { searchParams: Pro
         <h1 className="page-title">Séances</h1>
         <p className="page-intro">Toutes tes séances, les plus récentes d&apos;abord. Ouvre une séance pour la corriger ou la relier.</p>
       </div>
+
+      <SportOverviewTabs current="journal" />
 
       <form className="cluster" style={{ alignItems: "flex-end" }} method="get" aria-label="Filtrer les séances">
         <label className="field">

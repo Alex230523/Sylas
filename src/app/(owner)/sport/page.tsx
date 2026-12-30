@@ -1,4 +1,5 @@
 import { RunGymChart } from "@/components/sport/run-gym-chart";
+import { SportOverviewTabs } from "@/components/sport/sub-tabs";
 import { recentRecords, weeklyRunGym } from "@/domains/sport/progress";
 import { SportWeekSummary } from "@/components/today/sport-week";
 import { sportWeek } from "@/lib/today";
@@ -105,6 +106,8 @@ export default async function SportPage({ searchParams }: { searchParams: Promis
           <Link href="/reglages/sport">Réglages › Sport</Link> (pas à pas : docs/runbooks/brancher-apple-sante.md).
         </p>
       )}
+
+      <SportOverviewTabs current="apercu" />
 
       {/* Style Givre (lot 5) : la semaine en cours d'abord, comme sur Aujourd'hui (mêmes pastilles, même calcul). */}
       <SportWeekSummary week={sportWeek(facts, today, state.trainingWeekdays)} />

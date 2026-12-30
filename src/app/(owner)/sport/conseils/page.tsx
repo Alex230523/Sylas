@@ -1,4 +1,5 @@
 import Link from "@/components/link";
+import { SportOverviewTabs } from "@/components/sport/sub-tabs";
 import { Empty, Panel } from "@/components/hud";
 import { CoachWeek } from "@/components/sport/coach-week";
 import { addDays, localDate, localTime, startOfWeek } from "@/lib/time";
@@ -54,6 +55,8 @@ export default async function CoachPage({
           <Link href={`/sport/conseils?semaine=${addDays(weekStart, 7)}${filters}`}>Semaine suivante →</Link>
         </p>
       </div>
+
+      <SportOverviewTabs current="conseils" />
 
       {!view.enabled ? (
         <Panel id="option" title="Conseils coupés" span={12}>
