@@ -114,6 +114,13 @@ export default defineConfig({
       dependencies: ["socle"],
       use: { ...devices["Desktop Chrome"] },
     },
+    // Inventaire : consommables (stock, « -1 », alerte sous le seuil).
+    {
+      name: "inventaire-consommables",
+      testMatch: "inventaire-consommables.spec.ts",
+      dependencies: ["socle"],
+      use: { ...devices["Desktop Chrome"] },
+    },
     // Style Givre, lot 6 : titre des fiches, trophées du Hall of Fame.
     { name: "givre-fiches", testMatch: "givre-fiches.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Finances › Biens immobiliers (ADR 0068) : fiche, bail, charges, « j'utilise ce logement ».
