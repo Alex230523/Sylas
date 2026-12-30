@@ -48,7 +48,7 @@ type Row = {
 };
 
 // Les envies qui comptent le plus d'abord, comme dans la page Notion d'Alex.
-const PRIORITY_ORDER: Record<WishPriority, number> = { high: 0, medium: 1, low: 2, someday: 3 };
+const PRIORITY_ORDER: Record<WishPriority, number> = { high: 0, medium: 1, work: 2, goal: 3, low: 4, someday: 5 };
 
 /** À appeler dans `withMemberScope` : hors de l'espace « Wishlist », la liste est vide. */
 export async function listSharedWishes(db: Queryable): Promise<SharedWish[]> {

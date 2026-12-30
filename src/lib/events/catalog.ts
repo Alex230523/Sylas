@@ -613,13 +613,16 @@ export const EVENT_SCHEMAS = {
   "inventory.amazon_imported": z.object({ lines: count, alreadyKnown: count }),
   "inventory.amazon_sorted": z.object({ decision: z.enum(["added", "ignored"]), lines: count }),
   "inventory.image_changed": z.object({ kind: z.enum(["cover", "photo"]), removed: z.boolean() }),
-  "inventory.wish_saved": z.object({ action: z.enum(["created", "updated"]), priority: z.enum(["high", "medium", "low", "someday"]) }),
+  "inventory.wish_saved": z.object({
+    action: z.enum(["created", "updated"]),
+    priority: z.enum(["high", "medium", "work", "goal", "low", "someday"]),
+  }),
   "inventory.wish_obtained": z.object({ toInventory: z.boolean() }),
   "inventory.loan_opened": z.object({ direction: z.enum(["out", "in"]), withTask: z.boolean() }),
   "inventory.loan_closed": z.object({ direction: z.enum(["out", "in"]), late: z.boolean() }),
   "inventory.loan_overdue": z.object({ direction: z.enum(["out", "in"]) }),
   "inventory.warranty_reminded": z.object({}),
-  "import.notion_inventory_completed": z.object({ books: count, wishes: count, existing: count }),
+  "import.notion_inventory_completed": z.object({ books: count, wishes: count, existing: count, refreshed: count.optional() }),
   "import.notion_bucket_completed": z.object({ destinations: count, existing: count }),
   "import.notion_finds_completed": z.object({ finds: count, places: count, notes: count, existing: count }),
   // Lot 9 · Maison connectée et Streameo (ADR 0035) : ni nom d'appareil, ni état, ni titre de vidéo.

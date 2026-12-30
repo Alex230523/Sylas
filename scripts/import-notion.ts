@@ -320,7 +320,7 @@ async function importInventory(notion: NotionClient, sources: InventorySources, 
   try {
     const counts = await applyInventoryPlan(pool, plan, "owner");
     console.log(
-      `Import terminé : ${counts.books} livre(s), ${counts.wishes} envie(s) créés ; ${counts.existing} déjà présent(s), laissé(s) tels quels.`,
+      `Import terminé : ${counts.books} livre(s), ${counts.wishes} envie(s) créés ; ${counts.existing} déjà présent(s)${counts.refreshed ? `, dont ${counts.refreshed} envie(s) remise(s) au format de Notion (priorité, catégories)` : ", laissé(s) tels quels"}.`,
     );
   } finally {
     await pool.end();

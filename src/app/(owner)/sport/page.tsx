@@ -24,7 +24,9 @@ import { upcomingPlanned } from "@/domains/sport/planning";
 import { PLAN_SECTIONS } from "@/domains/sport/running";
 import { listStravaActivities, stravaActivityUrl } from "@/domains/sport/strava";
 import { listWorkouts, rotationState, workoutFacts } from "@/domains/sport/workouts";
-import { getPool } from "@/server/runtime";
+import { AiAdvice } from "@/components/sport/ai-advice";
+import { adviceAvailability, readAdvice } from "@/domains/sport/ai-advice";
+import { getKeyring, getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Sport — aperçu" };
@@ -41,7 +43,7 @@ export default async function SportPage({ searchParams }: { searchParams: Promis
   const today = localDate();
   const period = parsePeriod((await searchParams).periode);
   const monday = startOfWeek(today);
-  const [state, readiness, week, goals, strava, receipts, suggestion, planned] = await Promise.all([
+  const [state, readiness, week, goals, strava, receipts, suggestion, planned, availability, advice] = await Promise.all([
     rotationState(pool, today),
     getReadiness(pool, today),
     listWorkouts(pool, { from: monday, to: today, status: "done" }),
@@ -50,6 +52,8 @@ export default async function SportPage({ searchParams }: { searchParams: Promis
     listReceipts(pool, 1),
     todaySuggestion(pool, today),
     upcomingPlanned(pool, today),
+    adviceAvailability(pool),
+    readAdvice(pool, getKeyring()),
   ]);
   // Plan unique 39 : deux périodes de suite (la choisie et celle d'avant), pour la progression.
   const facts = await workoutFacts(pool, { from: addDays(today, -(2 * period - 1)), to: today });
@@ -106,6 +110,7 @@ export default async function SportPage({ searchParams }: { searchParams: Promis
       />
 
       <div className="g">
+        <AiAdvice section="overview" availability={availability} stored={advice} />
         <Panel id="apercu" title="Aperçu" span={12} aside={<span className="tiny">{period} derniers jours</span>}>
           <OverviewPanel overview={summary} base="/sport" />
         </Panel>

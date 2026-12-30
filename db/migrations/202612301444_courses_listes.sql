@@ -1,4 +1,4 @@
--- 202612301236_courses_listes.sql
+-- 202612301444_courses_listes.sql
 -- Pourquoi cette migration : demande d'Alex du 30/12/2026 (ADR 0080). Plusieurs
 -- listes de courses, chacune avec un nom : c'est ce qu'Alex appelle un magasin
 -- (« Colruyt », « Brico »). Un article sans liste est « à ranger » : c'est là

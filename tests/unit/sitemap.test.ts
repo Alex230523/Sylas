@@ -37,6 +37,11 @@ describe("plan du site", () => {
     expect(moduleOf("/notesbis")).toBeNull();
     const meuble = moduleOf("/inventaire/bibliotheque/meuble/42")!;
     expect(currentPage(meuble.module, "/inventaire/bibliotheque/meuble/42")?.label).toBe("Bibliothèque");
+    // 30/12/2026 : les fiches des livres sous Bibliothèque, Prêts et « Pour l'assurance » sous Objets.
+    expect(currentPage(meuble.module, "/inventaire/livres/42")?.label).toBe("Bibliothèque");
+    expect(currentPage(meuble.module, "/inventaire/prets")?.label).toBe("Objets");
+    expect(currentPage(meuble.module, "/inventaire/assurance")?.label).toBe("Objets");
+    expect(currentPage(meuble.module, "/inventaire")?.label).toBe("Vue d'ensemble");
     expect(moduleOf("/reglages/securite")?.module.id).toBe("reglages");
     expect(moduleOf("/homestead/plan")?.module.id).toBe("homestead");
   });

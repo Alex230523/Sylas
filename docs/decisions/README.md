@@ -82,6 +82,7 @@ Une fiche par choix structurant, pour savoir dans dix ans **pourquoi** SYLAS est
 | 0076 | [Objectifs › Carrière : un cadre par projet et un cadre « Mon emploi »](0076-objectifs-de-carriere.md)                                        | Acceptée                           |
 | 0077 | [Objectifs › Finance : épargne, apport, patrimoine net, budget](0077-objectifs-de-finance.md)                                                 | Acceptée                           |
 | 0078 | [Objectifs › Pilotage : rythme, prochaine action, bilan du mois](0078-pilotage-des-objectifs.md)                                              | Acceptée                           |
+| 0079 | [Conseil sport par IA : une catégorie « Sport et forme », éteinte par défaut](0079-conseil-sport-par-ia.md)                                   | Acceptée                           |
 | 0080 | [Listes de courses par magasin, « à ranger », et lien avec l'agenda](0080-listes-de-courses-par-magasin.md)                                   | Acceptée                           |
 
 Nouvelle fiche : copier [0000-modele.md](0000-modele.md), prendre le numéro suivant, l'ajouter à ce tableau dans la même pull request que le code concerné.

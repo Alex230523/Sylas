@@ -1,7 +1,7 @@
 # 0028 — Sport : Apple Santé tient le journal des séances, Strava est seulement affiché
 
 - **Date** : 2026-12-03
-- **Statut** : Acceptée
+- **Statut** : Acceptée — amendée le 30/12/2026 par l'[ADR 0079](0079-conseil-sport-par-ia.md) : une catégorie « Sport et forme », éteinte par défaut, qu'Alex peut ouvrir à un fournisseur pour le seul conseil sport
 - **Lot** : 05
 
 ## Contexte

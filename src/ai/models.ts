@@ -111,6 +111,8 @@ export const PURPOSES = {
   documents: { label: "Lecture des documents déposés", model: MODELS.haiku, effort: "low" },
   synonymes: { label: "Synonymes (assistant de rédaction)", model: MODELS.haiku, effort: "low" },
   redaction: { label: "Assistant de rédaction", model: MODELS.sonnet, effort: "low" },
+  // 30/12/2026 (ADR 0079) : le conseil sport écrit par l'IA, à la demande d'Alex seulement.
+  "conseil-sport": { label: "Conseil sport", model: MODELS.sonnet, effort: "low" },
 } as const satisfies Record<string, { label: string; model: ModelId; effort: Effort }>;
 
 export type Purpose = keyof typeof PURPOSES;

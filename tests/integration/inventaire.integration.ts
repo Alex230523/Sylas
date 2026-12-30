@@ -43,7 +43,7 @@ import {
   updateObject,
 } from "@/domains/inventory/objects";
 import { addBookByIsbn } from "@/domains/inventory/scan";
-import { createWish, getWish, listWishes, obtainWish } from "@/domains/inventory/wishes";
+import { createWish, getWish, listWishes, obtainWish, updateWish } from "@/domains/inventory/wishes";
 import { getTask } from "@/domains/tasks/tasks";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 import { FAKE_COVER, FakeOpenLibrary } from "../support/fake-openlibrary";
@@ -228,6 +228,15 @@ describe("wishlist", () => {
       "owner",
     );
     expect((await listWishes(db.pool, { obtained: false })).map((w) => w.id)).toContain(id);
+    // Plusieurs catégories, sans doublon ; la première est celle que voient les proches. L'ancien champ seul marche encore.
+    const multi = await createWish(db.pool, { name: "Montre fictive", priority: "goal", categories: ["Sport", "Tech", "sport"] }, "owner");
+    expect(await getWish(db.pool, multi)).toMatchObject({ priority: "goal", category: "Sport", categories: ["Sport", "Tech"] });
+    await updateWish(db.pool, multi, { category: "Cadeau" }, "owner");
+    expect(await getWish(db.pool, multi)).toMatchObject({ category: "Cadeau", categories: ["Cadeau"] });
+    await updateWish(db.pool, multi, { categories: [] }, "owner");
+    expect(await getWish(db.pool, multi)).toMatchObject({ category: null, categories: [] });
+    await updateWish(db.pool, multi, { name: "Montre fictive 2" }, "owner");
+    expect(await getWish(db.pool, multi)).toMatchObject({ name: "Montre fictive 2", priority: "goal", categories: [] });
     const { objectId } = await obtainWish(db.pool, id, { category: "electronique", room: "Bureau" }, "owner", today);
     expect(await getObject(db.pool, objectId!)).toMatchObject({
       name: "Casque fictif",
@@ -307,6 +316,14 @@ describe("import Notion de la bibliothèque et de la wishlist", () => {
       id: "a0000000-0000-4000-8000-000000000001",
       properties: { Name: { type: "title", title: text("Autrice Notion") } },
     },
+    "d0000000-0000-4000-8000-000000000001": {
+      id: "d0000000-0000-4000-8000-000000000001",
+      properties: { Name: { type: "title", title: text("Sport fictif") } },
+    },
+    "d0000000-0000-4000-8000-000000000002": {
+      id: "d0000000-0000-4000-8000-000000000002",
+      properties: { Name: { type: "title", title: text("Tech fictive") } },
+    },
   };
   const fakeFetch: typeof fetch = async (input) => {
     const path = new URL(String(input)).pathname.replace("/v1", "");
@@ -360,6 +377,17 @@ describe("import Notion de la bibliothèque et de la wishlist", () => {
               Price: { type: "number", number: 49 },
             },
           },
+          {
+            id: "c0000000-0000-4000-8000-000000000002",
+            properties: {
+              Name: { type: "title", title: text("Capteur Notion fictif") },
+              Priority: { type: "select", select: { name: "Nécessité pour le travail" } },
+              Category: {
+                type: "relation",
+                relation: [{ id: "d0000000-0000-4000-8000-000000000001" }, { id: "d0000000-0000-4000-8000-000000000002" }],
+              },
+            },
+          },
         ],
         has_more: false,
         next_cursor: null,
@@ -378,13 +406,29 @@ describe("import Notion de la bibliothèque et de la wishlist", () => {
     expect(plan.books.map((b) => [b.title, b.authors, b.status, b.finishedOn])).toEqual([
       ["Livre Notion fictif", ["Autrice Notion"], "read", "2025-05-01"],
     ]);
-    expect(await applyInventoryPlan(db.pool, plan, "owner")).toEqual({ books: 1, wishes: 1, existing: 0 });
-    expect(await applyInventoryPlan(db.pool, plan, "owner")).toEqual({ books: 0, wishes: 0, existing: 2 });
+    expect(await applyInventoryPlan(db.pool, plan, "owner")).toEqual({ books: 1, wishes: 2, existing: 0, refreshed: 0 });
+    expect(await applyInventoryPlan(db.pool, plan, "owner")).toEqual({ books: 0, wishes: 0, existing: 3, refreshed: 0 });
     const book = (await listBooks(db.pool, { q: "Livre Notion" }))[0]!;
     expect(book).toMatchObject({ source: "notion", finishedOn: "2025-05-01" });
     expect((await listWishes(db.pool)).find((w) => w.name === "Envie Notion fictive")).toMatchObject({
       priority: "someday",
       priceCents: 4900,
+    });
+    // 30/12/2026 : chaque priorité d'Alex garde la sienne, et toutes les catégories reliées suivent.
+    const sensor = (await listWishes(db.pool)).find((w) => w.name === "Capteur Notion fictif")!;
+    expect(sensor).toMatchObject({ priority: "work", category: "Sport fictif", categories: ["Sport fictif", "Tech fictive"] });
+
+    // Une envie importée avant (priorité ramenée à « high », une seule catégorie) est remise au format de Notion…
+    await db.pool.query(`UPDATE wishes SET priority = 'high', categories = ARRAY['Sport fictif'] WHERE item_id = $1`, [sensor.id]);
+    expect(await applyInventoryPlan(db.pool, plan, "owner")).toMatchObject({ existing: 3, refreshed: 1 });
+    expect(await getWish(db.pool, sensor.id)).toMatchObject({ priority: "work", categories: ["Sport fictif", "Tech fictive"] });
+    // … mais pas celle qu'Alex a changée lui-même dans SYLAS.
+    await updateWish(db.pool, sensor.id, { priority: "low", categories: ["Rangé par Alex"] }, "owner");
+    expect(await applyInventoryPlan(db.pool, plan, "owner")).toMatchObject({ refreshed: 0 });
+    expect(await getWish(db.pool, sensor.id)).toMatchObject({
+      priority: "low",
+      category: "Rangé par Alex",
+      categories: ["Rangé par Alex"],
     });
   });
 });

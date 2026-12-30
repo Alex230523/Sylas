@@ -82,7 +82,7 @@ export default async function InventoryPage() {
         >
           {featured.length === 0 ? (
             <Empty>
-              Pas encore de livre. <Link href="/inventaire/livres">Ajouter ou scanner un livre</Link>.
+              Pas encore de livre. <Link href="/inventaire/bibliotheque">Ajouter ou scanner un livre</Link>.
             </Empty>
           ) : (
             <>

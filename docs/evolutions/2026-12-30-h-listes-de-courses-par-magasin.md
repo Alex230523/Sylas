@@ -27,7 +27,7 @@
 
 ## À faire par Alex
 
-- Une migration au déploiement : `202612301236_courses_listes.sql` (une table, une colonne).
+- Une migration au déploiement : `202612301444_courses_listes.sql` (une table, une colonne).
 
 ## Suite du même jour : « Courses finies »
 
@@ -43,5 +43,5 @@
 
 ## Suite du même jour : ordre des rayons par magasin
 
-- Fait : un ordre de rayons par liste, réglable dans « Cette liste », suivi sur la liste et en mode magasin. Nouvelle migration `202612301410_courses_ordre_rayons.sql`, à appliquer avec celle des listes.
+- Fait : un ordre de rayons par liste, réglable dans « Cette liste », suivi sur la liste et en mode magasin. Nouvelle migration `202612301445_courses_ordre_rayons.sql`, à appliquer avec celle des listes.
 - Testé : unitaire `shopping-aisles`, intégration `courses-listes`, bout en bout `courses` (réglage, effet sur la liste et en mode magasin, retour à l'ordre habituel).
