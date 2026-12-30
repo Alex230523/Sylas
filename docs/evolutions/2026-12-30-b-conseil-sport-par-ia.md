@@ -26,7 +26,7 @@ Par rapport à la maquette :
 ## Technique
 
 - Catégorie de données `sante` et usage `conseil-sport` (`src/ai/policy.ts`, `src/ai/models.ts`) ; prompt `src/ai/prompts/sport-advice.ts` ; cœur `src/domains/sport/ai-advice.ts` ; routes `POST`/`DELETE /api/sport/conseil-ia` (six demandes par heure) et `POST /api/sport/conseil-ia/semaine` (inscrire les séances cochées ; aucun appel à l'IA).
-- Migration `202612300021_conseil_sport_ia` : la contrainte des catégories accepte `sante` (sans la donner à personne) ; table `sport_ai_advice` (une ligne, conseil chiffré).
+- Migration `202612301045_conseil_sport_ia` : la contrainte des catégories accepte `sante` (sans la donner à personne) ; table `sport_ai_advice` (une ligne, conseil chiffré).
 - Aucune dépendance nouvelle.
 
 ## Vérifié

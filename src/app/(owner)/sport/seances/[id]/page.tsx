@@ -41,6 +41,7 @@ const SOURCE_LABELS = {
   basic_fit: "Arrivée à la salle",
   manual: "Saisie dans SYLAS",
   strava_archive: "Archive Strava",
+  file: "Fichier importé",
 } as const;
 
 /**

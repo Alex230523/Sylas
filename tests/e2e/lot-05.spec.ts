@@ -16,10 +16,14 @@ import { findDefinition } from "../../src/connectors/registry";
 import { runConnectorSync } from "../../src/connectors/runner";
 import { getConnector } from "../../src/connectors/store";
 import { expectNoA11yViolations } from "./a11y";
+import { gpxTrack } from "../support/gpx";
 import { createObject } from "../../src/domains/inventory/objects";
 import { withTransaction } from "../../src/lib/db";
 import { planWindow } from "../../src/domains/sport/ai-advice";
 import { cancelPlannedSession, listPlannedSessions } from "../../src/domains/sport/planning";
+import { confirmGoalResult, createGoal, evaluateGoals, removeGoal } from "../../src/domains/sport/goals";
+import { removeTrophy } from "../../src/domains/halloffame/trophies";
+import { createManualWorkout } from "../../src/domains/sport/workouts";
 import { createItem } from "../../src/lib/items/items";
 import { syncCalendarList } from "../../src/domains/calendar/calendars";
 
@@ -1646,6 +1650,41 @@ test("conseil sport par IA : éteint par défaut, demandé une fois « Sport et 
   }
 });
 
+test("importer des courses : un fichier .gpx crée la sortie avec sa trace, rejoué il ne double rien, un mauvais fichier dit pourquoi", async () => {
+  const start = new Date(Date.now() - 3 * 86_400_000);
+  start.setUTCHours(5, 12, 0, 0);
+  const before = (await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM workouts WHERE source = 'file'`)).rows[0]!.n;
+
+  await page.goto("/sport/course");
+  await page.getByRole("link", { name: "Importer des courses" }).click();
+  await expect(page.getByRole("heading", { name: "Importer des courses", level: 1 })).toBeVisible();
+  const files = page.getByRole("region", { name: /^Fichier d'une sortie/ });
+  const picker = files.getByLabel("Fichiers d'activité (.gpx, .tcx, .fit)");
+  await picker.setInputFiles([
+    { name: "sortie-fictive.gpx", mimeType: "application/gpx+xml", buffer: Buffer.from(gpxTrack(start, 61)) },
+    { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("bonjour") },
+  ]);
+  const sent = files.getByRole("list", { name: "Fichiers envoyés" });
+  await expect(sent.getByRole("listitem").nth(0)).toContainText(/sortie créée · \d,\d km · trace gardée/);
+  await expect(sent.getByRole("listitem").nth(1)).toContainText("Format non reconnu : dépose un fichier .gpx, .tcx ou .fit.");
+  await expect(files.getByText("1 importé, 1 refusé.")).toBeVisible();
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/importer-des-courses.png`, fullPage: true });
+
+  // Rejoué : rien de doublé.
+  await picker.setInputFiles([{ name: "sortie-fictive.gpx", mimeType: "application/gpx+xml", buffer: Buffer.from(gpxTrack(start, 61)) }]);
+  await expect(sent.getByRole("listitem").nth(0)).toContainText("déjà importée, rien de doublé");
+  const after = (await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM workouts WHERE source = 'file'`)).rows[0]!.n;
+  expect(after).toBe(before + 1);
+
+  // La séance s'ouvre depuis la ligne, et dit d'où elle vient.
+  await sent.getByRole("link", { name: "voir la séance" }).click();
+  await expect(page.getByText("Fichier importé")).toBeVisible();
+  // Cette sortie fictive ne doit pas compter dans la semaine des parcours suivants (Aujourd'hui, aperçus).
+  await pool.query(`UPDATE items SET archived_at = now() WHERE id IN (SELECT item_id FROM workouts WHERE source = 'file')`);
+});
+
 test("objectif de course : créé depuis Course en allure par km, inscrit à l'agenda, mails proposés et reliés, temps total au choix", async () => {
   const raceDay = addDays(today, 26);
   await pool.query(`UPDATE sport_settings SET time_display = 'pace'`);
@@ -1730,4 +1769,58 @@ test("objectif de course : créé depuis Course en allure par km, inscrit à l'a
   if (process.env.SYLAS_E2E_CAPTURES)
     await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/objectif-course-liste.png`, fullPage: true });
   await pool.query(`UPDATE sport_settings SET time_display = 'pace'`);
+});
+
+test("objectif réussi : SYLAS propose le Hall of Fame ; « Plus tard » retire la proposition, « Ajouter » crée le trophée une fois", async () => {
+  const yesterdayDay = addDays(today, -1);
+  const goalId = await createGoal(
+    pool,
+    { kind: "race", title: "5 km de Fictiville", sport: "running", raceOn: yesterdayDay, distanceKm: 5, targetMinutes: 30 },
+    "owner",
+  );
+  const workoutId = await createManualWorkout(
+    pool,
+    { sport: "running", day: yesterdayDay, time: "12:00", durationMinutes: 26, distanceKm: 5.05 },
+    "owner",
+  );
+  let trophyId: string | null = null;
+  try {
+    await evaluateGoals(pool, "owner", today);
+    await confirmGoalResult(pool, goalId, { seconds: 1560 }, "owner");
+
+    await page.goto("/sport/course");
+    const banner = page.getByRole("region", { name: "Objectif réussi" });
+    await expect(banner.getByText("en 26 min 00 s, 4 min 00 s sous ton objectif")).toBeVisible();
+    await expectNoA11yViolations(page);
+    if (process.env.SYLAS_E2E_CAPTURES) await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/objectif-reussi.png` });
+
+    // « Plus tard » : la proposition part, et ne revient pas à la page suivante ; l'option reste dans la fiche.
+    await banner.getByRole("button", { name: /^Plus tard/ }).click();
+    await expect(page.getByRole("region", { name: "Objectif réussi" })).toHaveCount(0);
+    await page.goto("/sport");
+    await expect(page.getByRole("region", { name: "Objectif réussi" })).toHaveCount(0);
+    await page.goto(`/sport/objectifs/${goalId}`);
+    await expect(page.getByLabel("Inscrire le résultat confirmé au Hall of Fame")).not.toBeChecked();
+
+    // La question reposée : « Ajouter » crée le trophée, une seule fois.
+    await pool.query(`UPDATE sport_goals SET hall_declined_at = NULL WHERE item_id = $1`, [goalId]);
+    await page.reload();
+    await page
+      .getByRole("region", { name: "Objectif réussi" })
+      .getByRole("button", { name: /^Ajouter au Hall of Fame/ })
+      .click();
+    await expect(page.getByRole("link", { name: "voir le trophée" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Objectif réussi" })).toHaveCount(0);
+    const trophies = await pool.query<{ item_id: string }>(
+      `SELECT t.item_id FROM trophies t JOIN items i ON i.id = t.item_id WHERE t.code = $1 AND i.archived_at IS NULL`,
+      [`objectif-sport-${goalId}`],
+    );
+    expect(trophies.rows).toHaveLength(1);
+    trophyId = trophies.rows[0]!.item_id;
+  } finally {
+    // Rien de cet essai ne doit rester pour les parcours suivants (semaine de sport, Hall of Fame).
+    if (trophyId) await removeTrophy(pool, trophyId, "owner");
+    await removeGoal(pool, goalId, "owner");
+    await pool.query(`UPDATE items SET archived_at = now() WHERE id = $1`, [workoutId]);
+  }
 });

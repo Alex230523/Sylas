@@ -27,6 +27,7 @@ export function SportSectionView({
   overview,
   workouts,
   showPlan,
+  actions,
   children,
 }: {
   title: string;
@@ -35,6 +36,8 @@ export function SportSectionView({
   overview: Overview;
   workouts: SectionWorkout[];
   showPlan: boolean;
+  /** Liens propres à la section, à gauche de « Toutes les séances » (Course : « Importer des courses »). */
+  actions?: ReactNode;
   children?: ReactNode;
 }) {
   return (
@@ -44,9 +47,12 @@ export function SportSectionView({
           <h1 className="page-title">{title}</h1>
           <p className="page-intro">{intro}</p>
         </div>
-        <Link className="lnk" href="/sport/seances">
-          Toutes les séances →
-        </Link>
+        <div className="cluster">
+          {actions}
+          <Link className="lnk" href="/sport/seances">
+            Toutes les séances →
+          </Link>
+        </div>
       </div>
       <div className="g">
         <Panel id="apercu" title="Aperçu" span={12} aside={<span className="tiny">{overview.period} derniers jours</span>}>

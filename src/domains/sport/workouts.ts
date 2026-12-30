@@ -29,7 +29,7 @@ import { nextRoutine, todayPlan, type TodayPlan } from "./rotation";
  */
 /** Plan unique 42 : « planned », une séance prévue dans l'agenda, qui ne compte nulle part tant qu'elle n'est pas faite. */
 export type WorkoutStatus = "done" | "pending" | "dismissed" | "planned";
-export type WorkoutSource = "apple_health" | "basic_fit" | "manual" | "strava_archive";
+export type WorkoutSource = "apple_health" | "basic_fit" | "manual" | "strava_archive" | "file";
 
 export type Workout = {
   id: string;
