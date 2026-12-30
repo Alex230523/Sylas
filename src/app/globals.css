@@ -7745,6 +7745,65 @@ tr[aria-current="true"] td {
   white-space: pre-line;
 }
 
+/* Fiche d'une séance (refonte du 30/12/2026) : carte, chiffres en tuiles, profil. */
+.workout-sheet-map {
+  overflow: hidden;
+  border-radius: 16px;
+}
+.map-frame.compact {
+  height: min(38vh, 320px);
+  min-height: 220px;
+}
+.run-forecast {
+  width: 100%;
+  border-collapse: collapse;
+}
+.run-forecast th,
+.run-forecast td {
+  padding: 10px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+.run-forecast td.num {
+  font-variant-numeric: tabular-nums;
+}
+.workout-sheet-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.workout-sheet-facts > div {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--panel-soft, var(--bg));
+}
+.workout-sheet-facts dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.workout-sheet-facts dd {
+  margin: 4px 0 0;
+  font-size: 18px;
+}
+.workout-sheet-profile {
+  display: block;
+  width: 100%;
+  height: 110px;
+}
+.workout-sheet-profile polygon {
+  fill: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.workout-sheet-profile polyline {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.workout-sheet-compare p {
+  margin: 0;
+}
+
 /* La fenêtre unique d'Aujourd'hui (plan unique 18, maquette M6) : une carte blanche sur voile gris. */
 .sheet.fiche {
   border: 0;

@@ -24,6 +24,7 @@ import { cancelPlannedSession, listPlannedSessions } from "../../src/domains/spo
 import { confirmGoalResult, createGoal, evaluateGoals, removeGoal } from "../../src/domains/sport/goals";
 import { removeTrophy } from "../../src/domains/halloffame/trophies";
 import { createManualWorkout } from "../../src/domains/sport/workouts";
+import { saveTrack } from "../../src/domains/sport/treks";
 import { createItem } from "../../src/lib/items/items";
 import { syncCalendarList } from "../../src/domains/calendar/calendars";
 
@@ -1004,6 +1005,9 @@ test("plan 39 : Sport en sections, aperçu 7/28/90 jours, même activité Apple 
   await expectNoA11yViolations(page);
   await page.goto("/sport/course?periode=7");
   await expect(page.getByRole("heading", { name: "Course", level: 1 })).toBeVisible();
+  await expectNoA11yViolations(page);
+  // Les sorties ont leur sous-onglet (refonte du 30/12/2026).
+  await page.goto("/sport/course?vue=sorties&periode=7");
   await expect(
     page
       .getByRole("region", { name: /^Séances/ })
@@ -1255,7 +1259,7 @@ test("plan 42 : modèles de sortie, planifier dans l'agenda, lien séance ⇄ re
     });
 
   // Course : le modèle de départ « Fractionné », ajusté à 8 × 400 m.
-  await page.goto("/sport/course");
+  await page.goto("/sport/course?vue=modeles");
   const sorties = page.getByRole("region", { name: /^Modèles de sortie/ });
   await sorties.getByRole("button", { name: "Créer « Fractionné »" }).click();
   await expect(
@@ -1373,7 +1377,7 @@ test("plan 42 : modèles de sortie, planifier dans l'agenda, lien séance ⇄ re
   if (process.env.SYLAS_E2E_CAPTURES)
     await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan42-sport-1440.png`, fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const url of ["/sport/planifier?section=salle", "/sport/course"]) {
+  for (const url of ["/sport/planifier?section=salle", "/sport/course", "/sport/course?vue=modeles", "/sport/course?vue=previsions"]) {
     await page.goto(url);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await expectNoA11yViolations(page);
@@ -1739,7 +1743,7 @@ test("objectif de course : créé depuis Course en allure par km, inscrit à l'a
     );
   }
 
-  await page.goto("/sport/course");
+  await page.goto("/sport/course?vue=objectifs");
   const panel = page.getByRole("region", { name: /^Objectifs de course/ });
   await expect(panel.getByRole("tab", { name: "Allure par km" })).toHaveAttribute("aria-selected", "true");
   await panel.getByRole("button", { name: "+ Objectif" }).click();
@@ -1791,7 +1795,7 @@ test("objectif de course : créé depuis Course en allure par km, inscrit à l'a
   await expect(agenda.getByRole("link", { name: "10 km de Fictiville" })).toBeVisible();
 
   // Course : « Temps total » retourne la lecture, ici et sur la fiche.
-  await page.goto("/sport/course");
+  await page.goto("/sport/course?vue=objectifs");
   await expect(panel.getByText(/objectif 5:12 \/km \(52 min 00 s\)/)).toBeVisible();
   await panel.getByRole("tab", { name: "Temps total" }).click();
   await expect(panel.getByText(/objectif 52 min 00 s \(5:12 \/km\)/)).toBeVisible();
@@ -1851,5 +1855,69 @@ test("objectif réussi : SYLAS propose le Hall of Fame ; « Plus tard » retire 
     if (trophyId) await removeTrophy(pool, trophyId, "owner");
     await removeGoal(pool, goalId, "owner");
     await pool.query(`UPDATE items SET archived_at = now() WHERE id = $1`, [workoutId]);
+  }
+});
+
+test("course : sous-onglets, meilleurs temps, prévisions par distance, et la fiche d'une sortie en fenêtre avec sa note", async () => {
+  const day = (ago: number) => addDays(localDate(), -ago);
+  const before = await createManualWorkout(
+    pool,
+    { sport: "running", activityName: "Sortie fictive d'avant", day: day(9), time: "08:00", durationMinutes: 52, distanceKm: 10 },
+    "owner",
+  );
+  const last = await createManualWorkout(
+    pool,
+    { sport: "running", activityName: "Sortie fictive récente", day: day(2), time: "08:00", durationMinutes: 50, distanceKm: 10.2 },
+    "owner",
+  );
+  // Tracé inventé, avec des altitudes : la fiche en tire le profil.
+  const points = Array.from({ length: 90 }, (_, i) => ({ lat: 50.5 + i * 0.0004, lon: 4.5, ele: 70 + (i % 25), time: null }));
+  await saveTrack(pool, keyring, last, points, "file");
+  try {
+    await page.goto("/sport/course");
+    const tabs = page.getByRole("navigation", { name: "Dans Course" });
+    await expect(tabs.getByRole("link", { name: "Vue d'ensemble" })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("region", { name: /^Tes parcours/ })).toBeVisible();
+    await expect(page.getByRole("region", { name: /^Meilleurs temps/ }).getByText("10 km")).toBeVisible();
+    await expectNoA11yViolations(page);
+
+    await tabs.getByRole("link", { name: "Prévisions" }).click();
+    const forecast = page.getByRole("region", { name: /^Prévisions par distance/ });
+    await expect(forecast.getByRole("rowheader", { name: "Semi-marathon" })).toBeVisible();
+    await expect(forecast.getByRole("row", { name: /Marathon/ }).getByText("Ordre de grandeur")).toBeVisible();
+    await expect(forecast.getByText(/formule de Riegel/)).toBeVisible();
+    await expectNoA11yViolations(page);
+    if (process.env.SYLAS_E2E_CAPTURES)
+      await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/sport-course-previsions.png`, fullPage: true });
+
+    // Sorties : le nom d'une sortie ouvre sa fiche en fenêtre, par-dessus la liste.
+    await tabs.getByRole("link", { name: "Sorties" }).click();
+    await expect(page).toHaveURL(/vue=sorties$/);
+    await page
+      .getByRole("region", { name: /^Séances/ })
+      .locator(`a[href="/sport/seances/${last}/fiche"]`)
+      .click();
+    const sheet = page.getByRole("dialog");
+    await expect(sheet.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(sheet.getByText("10,2 km", { exact: true })).toBeVisible();
+    await expect(sheet.getByRole("img", { name: /^Profil d'altitude/ })).toBeVisible();
+    await expect(sheet.getByText(/de moins au kilomètre/)).toBeVisible();
+    await sheet.getByLabel("Ta note sur cette séance").fill("Note fictive : bonnes jambes.");
+    await sheet.getByRole("button", { name: "Enregistrer la note" }).click();
+    await expect(sheet.getByText("Note enregistrée.")).toBeVisible();
+    await expectNoA11yViolations(page);
+    if (process.env.SYLAS_E2E_CAPTURES) await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/sport-course-fiche.png` });
+    await sheet.getByRole("button", { name: "Fermer" }).click();
+    await expect(page).toHaveURL(/\/sport\/course\?vue=sorties$/);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // L'adresse ouverte directement : la même fiche, en page, avec la note gardée.
+    await page.goto(`/sport/seances/${last}/fiche`);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByLabel("Ta note sur cette séance")).toHaveValue("Note fictive : bonnes jambes.");
+    await expectNoA11yViolations(page);
+  } finally {
+    // Rien de cet essai ne doit rester pour les parcours suivants (volumes, records).
+    await pool.query(`UPDATE items SET archived_at = now() WHERE id = ANY($1::uuid[])`, [[before, last]]);
   }
 });
