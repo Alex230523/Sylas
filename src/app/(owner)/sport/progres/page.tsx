@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { SportOverviewTabs } from "@/components/sport/sub-tabs";
 import Link from "@/components/link";
 import { formatDay } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
@@ -69,6 +70,7 @@ export default async function ProgressPage() {
           médailles se calculent depuis tes séances.
         </p>
       </div>
+      <SportOverviewTabs current="progres" />
       <div className="g">
         <Panel id="volume" title="Temps d'entraînement par semaine" span={8}>
           {facts.length === 0 ? (

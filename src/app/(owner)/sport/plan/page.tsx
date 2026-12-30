@@ -1,4 +1,5 @@
 import { Panel } from "@/components/hud";
+import { SportOverviewTabs } from "@/components/sport/sub-tabs";
 import { ExerciseLibrary } from "@/components/sport/exercise-library";
 import { RoutineEditor, SkillsEditor, TrainingSettings } from "@/components/sport/plan-editor";
 import { listExercises, listRoutines, listSkills, getSportSettings } from "@/domains/sport/plan";
@@ -31,6 +32,7 @@ export default async function PlanPage() {
           sautée ne fait pas avancer la rotation.
         </p>
       </div>
+      <SportOverviewTabs current="plan" />
       <div className="g">
         <Panel
           id="rotation"
