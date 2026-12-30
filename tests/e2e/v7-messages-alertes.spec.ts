@@ -185,7 +185,11 @@ test("dans la conversation : glisser pour répondre, appui long et bouton pour l
   await expect(page.getByLabel("Alerte pour cette conversation")).toHaveValue("silent");
   await page.getByRole("button", { name: "Fermer" }).click();
 
+  // Attendre la réponse du serveur avant de changer de page : sinon la navigation coupe la requête en route et
+  // la conversation n'est pas archivée (échec sur main le 29/12/2026).
+  const archived = page.waitForResponse((response) => response.url().endsWith("/api/messages/fils/classement"));
   await page.getByRole("button", { name: "Archiver", exact: true }).click();
+  expect((await archived).ok()).toBe(true);
   await page.goto("/messages?vue=archivees");
   await expect(row("Iris Alerte")).toBeVisible();
 });
