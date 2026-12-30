@@ -7,7 +7,9 @@ import Link from "@/components/link";
 import { formatAgo, formatDay, formatTime } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { MuscleMap } from "@/components/sport/muscle-map";
-import { PendingWorkoutActions } from "@/components/sport/workout-forms";
+import { ConfirmAllPending, PendingWorkoutActions } from "@/components/sport/workout-forms";
+import { spokenMinutes } from "@/domains/sport/checkins";
+import { visitEstimates } from "@/domains/sport/workouts";
 import { OverviewPanel } from "@/components/sport/overview-panel";
 import { overview, parsePeriod } from "@/domains/sport/overview";
 import { addDays, localDate, startOfWeek } from "@/lib/time";
@@ -66,6 +68,11 @@ export default async function SportPage({ searchParams }: { searchParams: Promis
     today,
     state.trainingWeekdays,
     state.pending.map((w) => localDate(w.startedAt)),
+  );
+  // Passages reçus pendant chaque visite à confirmer : la durée proposée vient de là.
+  const visits = await visitEstimates(
+    pool,
+    state.pending.map((w) => w.id),
   );
   const stravaActivities = strava.connector?.enabled ? await listStravaActivities(pool) : [];
   const recent = await listWorkouts(pool, { from: addDays(today, -7), to: today, status: "done" });
@@ -245,15 +252,39 @@ export default async function SportPage({ searchParams }: { searchParams: Promis
                 <Link href="/sante/mesures">Santé › Mesures</Link>.
               </p>
             )}
-            {state.pending.map((w) => (
-              <div key={w.id} className="stack" style={{ gap: 6 }}>
-                <p>
-                  Arrivée à {w.place ?? "la salle"} à {formatTime(w.arrivedAt ?? w.startedAt)} {formatDay(localDate(w.startedAt))}
-                  {w.routineName ? ` — séance ${w.routineName}` : ""} : à confirmer.
-                </p>
-                <PendingWorkoutActions id={w.id} label={`arrivée de ${formatTime(w.arrivedAt ?? w.startedAt)}`} />
-              </div>
-            ))}
+            {state.pending.length > 1 && (
+              <ConfirmAllPending items={state.pending.map((w) => ({ id: w.id, minutes: visits.get(w.id)?.estimate?.minutes ?? null }))} />
+            )}
+            {state.pending.map((w) => {
+              const visit = visits.get(w.id);
+              const day = localDate(w.startedAt);
+              const when = day === today ? "aujourd'hui" : day === addDays(today, -1) ? "hier" : formatDay(day);
+              return (
+                <div key={w.id} className="stack pending-visit" style={{ gap: 6 }}>
+                  <p>
+                    <strong>
+                      {w.place ?? "Salle"}, {when} à {formatTime(w.arrivedAt ?? w.startedAt)}
+                      {w.routineName ? ` — séance ${w.routineName}` : ""}
+                      {visit?.estimate ? `, environ ${spokenMinutes(visit.estimate.minutes)}` : ""} ?
+                    </strong>
+                  </p>
+                  {visit?.estimate ? (
+                    <p className="tiny soft">
+                      Durée estimée d&apos;après {visit.estimate.checkins} passages, à {visit.estimate.marginMinutes} min près.
+                    </p>
+                  ) : (
+                    <p className="tiny soft">
+                      Un seul passage reçu : pas de durée estimée. Ta montre, si elle envoie la séance, la confirme seule.
+                    </p>
+                  )}
+                  <PendingWorkoutActions
+                    id={w.id}
+                    label={`arrivée de ${formatTime(w.arrivedAt ?? w.startedAt)}`}
+                    estimateMinutes={visit?.estimate?.minutes ?? null}
+                  />
+                </div>
+              );
+            })}
           </div>
         </Panel>
 

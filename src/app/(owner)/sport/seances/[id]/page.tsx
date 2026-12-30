@@ -30,7 +30,7 @@ import { eventOfSession, plannedIsDue, sectionOfPlanned } from "@/domains/sport/
 import { getRunTemplate } from "@/domains/sport/run-templates";
 import { formatBlocks } from "@/domains/sport/running";
 import { RECORD_LABELS, type RecordKind } from "@/domains/sport/progress";
-import { getWorkout } from "@/domains/sport/workouts";
+import { getWorkout, visitEstimates } from "@/domains/sport/workouts";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -56,6 +56,7 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
   const pool = getPool();
   const workout = await getWorkout(pool, id);
   if (!workout) notFound();
+  const visit = workout?.status === "pending" ? (await visitEstimates(pool, [workout.id])).get(workout.id) : undefined;
   const [routines, equipment, links, library, event, runTemplate] = await Promise.all([
     listRoutines(pool),
     listEquipment(pool),
@@ -163,7 +164,7 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
             Arrivée notée par ton Raccourci : confirme la séance si tu l&apos;as faite. Une séance enregistrée par ta montre la confirme
             seule.
           </p>
-          <PendingWorkoutActions id={workout.id} label={workout.title} />
+          <PendingWorkoutActions id={workout.id} label={workout.title} estimateMinutes={visit?.estimate?.minutes ?? null} />
         </div>
       )}
 
