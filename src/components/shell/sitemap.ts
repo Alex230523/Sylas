@@ -204,6 +204,7 @@ export const SITE: readonly SiteSection[] = [
           { href: "/inventaire/bibliotheque", label: "Bibliothèque", also: ["/inventaire/livres"] },
           { href: "/inventaire/objets", label: "Objets", also: ["/inventaire/prets", "/inventaire/assurance"] },
           { href: "/inventaire/consommables", label: "Consommables" },
+          { href: "/inventaire/logements", label: "Logements" },
           { href: "/inventaire/wishlist", label: "Wishlist" },
           { href: "/inventaire/demenagement", label: "Déménagement" },
         ],

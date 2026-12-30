@@ -26,6 +26,8 @@ export type Consumable = {
   place: string | null;
   /** Il en reste le seuil ou moins. */
   low: boolean;
+  /** Le logement où il est rangé (« home », « homestead » ou un bien de Finances), ou null : voir `lodgings.ts`. */
+  lodging: string | null;
 };
 
 const text = (max: number) =>
@@ -56,9 +58,11 @@ type Row = {
   unit: string | null;
   place: string | null;
   low_notified_at: Date | null;
+  lodging: string | null;
 };
 
-const SELECT = `SELECT c.item_id, i.title, i.summary, c.quantity, c.alert_at, c.unit, c.place, c.low_notified_at
+const SELECT = `SELECT c.item_id, i.title, i.summary, c.quantity, c.alert_at, c.unit, c.place, c.low_notified_at,
+       coalesce(c.lodging_site, c.lodging_property_id::text) AS lodging
   FROM consumables c JOIN items i ON i.id = c.item_id`;
 
 export const isLow = (quantity: number, alertAt: number | null) => alertAt !== null && quantity <= alertAt;
@@ -73,6 +77,7 @@ function toConsumable(r: Row): Consumable {
     unit: r.unit,
     place: r.place,
     low: isLow(r.quantity, r.alert_at),
+    lodging: r.lodging,
   };
 }
 
