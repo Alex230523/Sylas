@@ -114,6 +114,13 @@ export default defineConfig({
       dependencies: ["socle"],
       use: { ...devices["Desktop Chrome"] },
     },
+    // Inventaire : la wishlist partagée par un lien, sans compte.
+    {
+      name: "inventaire-wishlist-lien",
+      testMatch: "inventaire-wishlist-lien.spec.ts",
+      dependencies: ["socle"],
+      use: { ...devices["Desktop Chrome"] },
+    },
     // Inventaire : consommables (stock, « -1 », alerte sous le seuil).
     {
       name: "inventaire-consommables",

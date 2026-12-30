@@ -21,6 +21,8 @@ const OTHER_GUARDS: [string, RegExp][] = [
   ["api/assistant/siri/", /authenticateCaptureToken\(/],
   ["api/espaces/", /requireMemberApi\(|memberAction\(/],
   ["api/invitation/", /claimInvitation\(/],
+  // La wishlist partagée par un lien (ADR 0081) : le jeton de l'adresse est le seul droit, vérifié par le domaine.
+  ["api/w/", /publicWishlist\(/],
   ["api/installation/", /setupToken/],
   // Better Auth gère lui-même ses sessions ; l'état du serveur ne dit rien de privé.
   ["api/auth/", /./],

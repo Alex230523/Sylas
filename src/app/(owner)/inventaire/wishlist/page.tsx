@@ -1,3 +1,6 @@
+import { WishlistShare } from "@/components/inventory/wishlist-share";
+import { listShareLinks } from "@/domains/inventory/public-wishlist";
+import { localDate } from "@/lib/time";
 import Link from "@/components/link";
 import { Empty, Panel } from "@/components/hud";
 import { formatDay } from "@/components/format";
@@ -26,7 +29,9 @@ export default async function WishlistPage({ searchParams }: { searchParams: Pro
   await requireOwnerPage();
   const { vue } = await searchParams;
   const view: View = vue === "categorie" || vue === "obtenues" ? vue : "priorite";
-  const wishes = await listWishes(getPool());
+  const pool = getPool();
+  const [wishes, allLinks] = await Promise.all([listWishes(pool), listShareLinks(pool)]);
+  const links = allLinks.filter((l) => !l.revokedAt);
   const open = wishes.filter((w) => !w.obtainedOn);
   const obtained = wishes.filter((w) => w.obtainedOn);
   const total = open.reduce((s, w) => s + (w.priceCents ?? 0), 0);
@@ -140,6 +145,16 @@ export default async function WishlistPage({ searchParams }: { searchParams: Pro
             </Panel>
           ))
       )}
+      <Panel id="partager" title="Partager par un lien" aside={<b>{links.length}</b>} span={12}>
+        <div className="stack" style={{ gap: 8 }}>
+          <p className="tiny soft">
+            Qui a le lien voit tes envies (nom, prix, lien, catégories, description) et coche « Je le prends », sans compte. Les autres
+            visiteurs et tes proches le voient ; <strong>toi, jamais</strong>. Un lien ne s&apos;ouvre que sur ton réseau Tailscale tant que
+            tu n&apos;as pas ouvert cette seule page sur Internet (docs/runbooks/ouvrir-la-wishlist.md).
+          </p>
+          <WishlistShare links={links.map((l) => ({ id: l.id, label: l.label, createdOn: localDate(l.createdAt) }))} />
+        </div>
+      </Panel>
     </div>
   );
 }

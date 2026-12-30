@@ -626,6 +626,8 @@ export const EVENT_SCHEMAS = {
   "inventory.consumable_restocked": z.object({ count }),
   "inventory.consumable_low": z.object({ empty: z.boolean() }),
   // Logements (30/12/2026) : le genre de logement, jamais lequel.
+  // Lien public de la wishlist (30/12/2026) : ce qui a changé, jamais ce qui a été pris.
+  "inventory.wishlist_link_changed": z.object({ action: z.enum(["created", "revoked", "claims_reset"]) }),
   "inventory.lodging_changed": z.object({ kind: z.enum(["object", "consumable"]), lodging: z.enum(["none", "site", "property"]) }),
   "inventory.lodging_adopted": z.object({ objects: count, consumables: count, lodging: z.enum(["site", "property"]) }),
   "inventory.loan_opened": z.object({ direction: z.enum(["out", "in"]), withTask: z.boolean() }),
@@ -947,6 +949,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "inventory.consumable_used": "Inventaire : consommable entamé",
   "inventory.consumable_restocked": "Inventaire : consommable racheté",
   "inventory.consumable_low": "Inventaire : consommable presque fini",
+  "inventory.wishlist_link_changed": "Inventaire : lien de la wishlist",
   "inventory.lodging_changed": "Inventaire : rangé dans un logement",
   "inventory.lodging_adopted": "Inventaire : tout rangé dans un logement",
   "inventory.loan_opened": "Inventaire : prêt",
