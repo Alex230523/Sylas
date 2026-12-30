@@ -6,10 +6,12 @@ import {
   MUSCLES,
   MUSCLE_IDS,
   exerciseLabel,
+  parseDecimal,
   type ExerciseEquipment,
   type Muscle,
 } from "@/domains/sport/exercises";
 import { submitHandler } from "../forms";
+import { ExerciseStar } from "./exercise-star";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
 
@@ -26,6 +28,8 @@ export type ExerciseRow = {
   primaryMuscles: Muscle[];
   secondaryMuscles: Muscle[];
   instructions: string | null;
+  starred: boolean;
+  loadStep: number | null;
   usedBy: number;
 };
 
@@ -68,6 +72,17 @@ function ExerciseFields({ exercise }: { exercise?: ExerciseRow }) {
           </select>
         </label>
       </div>
+      <label className="field">
+        <span>Palier de progression (facultatif)</span>
+        <input
+          className="input"
+          name="loadStep"
+          inputMode="decimal"
+          defaultValue={exercise?.loadStep == null ? "" : String(exercise.loadStep).replace(".", ",")}
+          placeholder="2,5"
+        />
+        <span className="tiny soft">De combien monter la charge après deux séances réussies. Vide : 2,5 kg (ou 5 lb).</span>
+      </label>
       <MuscleChoice legend="Muscles principaux" name="primaryMuscles" selected={exercise?.primaryMuscles ?? []} />
       <MuscleChoice legend="Muscles secondaires (facultatif)" name="secondaryMuscles" selected={exercise?.secondaryMuscles ?? []} />
       <label className="field">
@@ -85,6 +100,7 @@ const exerciseBody = (data: FormData) => ({
   primaryMuscles: data.getAll("primaryMuscles").map(String),
   secondaryMuscles: data.getAll("secondaryMuscles").map(String),
   instructions: String(data.get("instructions") ?? "") || null,
+  loadStep: parseDecimal(String(data.get("loadStep") ?? "")),
 });
 
 function muscleList(muscles: readonly Muscle[]): string {
@@ -100,54 +116,62 @@ export function ExerciseLibrary({ exercises }: { exercises: ExerciseRow[] }) {
           La bibliothèque est vide. Ajoute les exercices que tu fais en salle : ils se choisissent ensuite dans chaque séance type.
         </p>
       ) : (
-        <ul className="list exercise-list">
-          {exercises.map((e) => (
-            <li key={e.id} className="stack" style={{ gap: 4 }}>
-              <div className="row" style={{ alignItems: "baseline" }}>
-                <strong>{exerciseLabel(e)}</strong>
-                <span className="tiny muted">
-                  {EQUIPMENT[e.equipment]}
-                  {e.usedBy > 0 && ` · dans ${e.usedBy} séance${e.usedBy > 1 ? "s" : ""} type${e.usedBy > 1 ? "s" : ""}`}
-                </span>
-              </div>
-              <p className="tiny soft" style={{ margin: 0 }}>
-                {muscleList(e.primaryMuscles)}
-                {e.secondaryMuscles.length > 0 && <span className="muted"> · secondaires : {muscleList(e.secondaryMuscles)}</span>}
-              </p>
-              <details>
-                <summary className="tiny">Modifier {exerciseLabel(e)}</summary>
-                <form
-                  className="stack"
-                  style={{ marginTop: 8 }}
-                  onSubmit={submitHandler(async (data) => {
-                    if (data.get("intent") === "retirer") {
-                      if (!window.confirm(`Retirer « ${exerciseLabel(e)} » de la bibliothèque ?`)) return;
-                      await run(() => api(`/api/sport/exercices/${e.id}`, { method: "DELETE" }), "Exercice retiré.");
-                      return;
-                    }
-                    await run(
-                      () => api(`/api/sport/exercices/${e.id}`, { method: "PUT", body: exerciseBody(data) }),
-                      "Exercice enregistré.",
-                    );
-                  })}
-                >
-                  <ExerciseFields exercise={e} />
-                  <p className="tiny soft" style={{ margin: 0 }}>
-                    Les séances déjà faites gardent l&apos;exercice tel qu&apos;il était ce jour-là.
-                  </p>
-                  <div className="cluster">
-                    <button type="submit" name="intent" value="enregistrer" className="btn small primary" disabled={busy}>
-                      Enregistrer
-                    </button>
-                    <button type="submit" name="intent" value="retirer" className="btn small danger" disabled={busy}>
-                      Retirer de la bibliothèque
-                    </button>
-                  </div>
-                </form>
-              </details>
-            </li>
-          ))}
-        </ul>
+        <>
+          <p className="tiny soft" style={{ margin: 0 }}>
+            L&apos;étoile marque les exercices que tu connais : ils passent en premier ici et dans les listes où tu choisis un exercice.
+          </p>
+          <ul className="list exercise-list">
+            {exercises.map((e) => (
+              <li key={e.id} className="stack" style={{ gap: 4 }}>
+                <div className="row" style={{ alignItems: "center" }}>
+                  <span className="cluster" style={{ gap: 4, flexWrap: "nowrap" }}>
+                    <ExerciseStar id={e.id} label={exerciseLabel(e)} starred={e.starred} />
+                    <strong>{exerciseLabel(e)}</strong>
+                  </span>
+                  <span className="tiny muted">
+                    {EQUIPMENT[e.equipment]}
+                    {e.usedBy > 0 && ` · dans ${e.usedBy} séance${e.usedBy > 1 ? "s" : ""} type${e.usedBy > 1 ? "s" : ""}`}
+                  </span>
+                </div>
+                <p className="tiny soft" style={{ margin: 0 }}>
+                  {muscleList(e.primaryMuscles)}
+                  {e.secondaryMuscles.length > 0 && <span className="muted"> · secondaires : {muscleList(e.secondaryMuscles)}</span>}
+                </p>
+                <details>
+                  <summary className="tiny">Modifier {exerciseLabel(e)}</summary>
+                  <form
+                    className="stack"
+                    style={{ marginTop: 8 }}
+                    onSubmit={submitHandler(async (data) => {
+                      if (data.get("intent") === "retirer") {
+                        if (!window.confirm(`Retirer « ${exerciseLabel(e)} » de la bibliothèque ?`)) return;
+                        await run(() => api(`/api/sport/exercices/${e.id}`, { method: "DELETE" }), "Exercice retiré.");
+                        return;
+                      }
+                      await run(
+                        () => api(`/api/sport/exercices/${e.id}`, { method: "PUT", body: exerciseBody(data) }),
+                        "Exercice enregistré.",
+                      );
+                    })}
+                  >
+                    <ExerciseFields exercise={e} />
+                    <p className="tiny soft" style={{ margin: 0 }}>
+                      Les séances déjà faites gardent l&apos;exercice tel qu&apos;il était ce jour-là.
+                    </p>
+                    <div className="cluster">
+                      <button type="submit" name="intent" value="enregistrer" className="btn small primary" disabled={busy}>
+                        Enregistrer
+                      </button>
+                      <button type="submit" name="intent" value="retirer" className="btn small danger" disabled={busy}>
+                        Retirer de la bibliothèque
+                      </button>
+                    </div>
+                  </form>
+                </details>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       <details open={exercises.length === 0}>
         <summary className="tiny">Ajouter un exercice</summary>

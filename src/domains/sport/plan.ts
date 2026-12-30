@@ -344,6 +344,10 @@ export type Exercise = {
   primaryMuscles: Muscle[];
   secondaryMuscles: Muscle[];
   instructions: string | null;
+  /** L'étoile d'Alex : un exercice qu'il connaît, proposé avant les autres. */
+  starred: boolean;
+  /** De combien monter la charge après deux séances réussies ; null : le palier habituel. */
+  loadStep: number | null;
   /** Nombre de séances types de la rotation qui l'utilisent. */
   usedBy: number;
 };
@@ -356,6 +360,8 @@ export const exerciseInputSchema = z
     primaryMuscles: z.array(z.enum(MUSCLE_IDS)).min(1, "au moins un muscle principal").max(6),
     secondaryMuscles: z.array(z.enum(MUSCLE_IDS)).max(10).default([]),
     instructions: optionalText(1000),
+    /** Palier de progression, dans l'unité de la charge ; absent : le palier habituel. */
+    loadStep: z.number().positive().max(100).nullish(),
   })
   .refine((e) => !e.secondaryMuscles.some((m) => e.primaryMuscles.includes(m)), {
     message: "un muscle est principal ou secondaire, pas les deux",
@@ -370,17 +376,20 @@ type ExerciseRow = {
   primary_muscles: Muscle[];
   secondary_muscles: Muscle[];
   instructions: string | null;
+  starred: boolean;
+  load_step: string | null;
   used_by: number;
 };
 
 export async function listExercises(db: Queryable): Promise<Exercise[]> {
   return (
     await db.query<ExerciseRow>(
-      `SELECT e.id, e.name, e.variant, e.equipment, e.primary_muscles, e.secondary_muscles, e.instructions,
+      `SELECT e.id, e.name, e.variant, e.equipment, e.primary_muscles, e.secondary_muscles, e.instructions, e.starred, e.load_step::text,
               (SELECT count(DISTINCT re.routine_id)::int FROM sport_routine_exercises re
                  JOIN sport_routines r ON r.id = re.routine_id AND r.archived_at IS NULL
                 WHERE re.exercise_id = e.id) AS used_by
-         FROM sport_exercises e WHERE e.archived_at IS NULL ORDER BY lower(e.name), lower(coalesce(e.variant, ''))`,
+         FROM sport_exercises e WHERE e.archived_at IS NULL
+        ORDER BY e.starred DESC, lower(e.name), lower(coalesce(e.variant, ''))`,
     )
   ).rows.map((r) => ({
     id: r.id,
@@ -390,6 +399,8 @@ export async function listExercises(db: Queryable): Promise<Exercise[]> {
     primaryMuscles: r.primary_muscles,
     secondaryMuscles: r.secondary_muscles,
     instructions: r.instructions,
+    starred: r.starred,
+    loadStep: r.load_step === null ? null : Number(r.load_step),
     usedBy: r.used_by,
   }));
 }
@@ -407,9 +418,9 @@ export async function createExercise(db: Queryable, input: z.input<typeof exerci
     const id = (
       await client
         .query<{ id: string }>(
-          `INSERT INTO sport_exercises (name, variant, equipment, primary_muscles, secondary_muscles, instructions)
-           VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-          [data.name, data.variant, data.equipment, data.primaryMuscles, data.secondaryMuscles, data.instructions],
+          `INSERT INTO sport_exercises (name, variant, equipment, primary_muscles, secondary_muscles, instructions, load_step)
+           VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+          [data.name, data.variant, data.equipment, data.primaryMuscles, data.secondaryMuscles, data.instructions, data.loadStep ?? null],
         )
         .catch(duplicateName)
     ).rows[0]!.id;
@@ -426,14 +437,29 @@ export async function updateExercise(db: Queryable, id: string, input: z.input<t
   await withTransaction(db, async (client) => {
     const result = await client
       .query(
-        `UPDATE sport_exercises SET name = $2, variant = $3, equipment = $4, primary_muscles = $5, secondary_muscles = $6, instructions = $7
+        `UPDATE sport_exercises SET name = $2, variant = $3, equipment = $4, primary_muscles = $5, secondary_muscles = $6, instructions = $7,
+                load_step = $8
           WHERE id = $1 AND archived_at IS NULL`,
-        [id, data.name, data.variant, data.equipment, data.primaryMuscles, data.secondaryMuscles, data.instructions],
+        [id, data.name, data.variant, data.equipment, data.primaryMuscles, data.secondaryMuscles, data.instructions, data.loadStep ?? null],
       )
       .catch(duplicateName);
     if (!result.rowCount) throw new AppError("NOT_FOUND", "exercice introuvable");
     await audit(client, { actor, action: "sport.exercise_updated", target: id });
     await emitEvent(client, { type: "sport.plan_changed", actor, payload: { what: "exercise", verb: "updated" } });
+  });
+}
+
+/** Pose ou retire l'étoile d'un exercice. Elle ne change ni les séances types ni les séries faites. */
+export async function setExerciseStar(db: Queryable, id: string, starred: boolean, actor: Actor): Promise<void> {
+  if (!z.uuid().safeParse(id).success) throw new AppError("NOT_FOUND", "exercice introuvable");
+  await withTransaction(db, async (client) => {
+    const row = (
+      await client.query<{ starred: boolean }>(`SELECT starred FROM sport_exercises WHERE id = $1 AND archived_at IS NULL FOR UPDATE`, [id])
+    ).rows[0];
+    if (!row) throw new AppError("NOT_FOUND", "exercice introuvable");
+    if (row.starred === starred) return;
+    await client.query(`UPDATE sport_exercises SET starred = $2 WHERE id = $1`, [id, starred]);
+    await emitEvent(client, { type: "sport.plan_changed", actor, payload: { what: "exercise", verb: starred ? "starred" : "unstarred" } });
   });
 }
 
