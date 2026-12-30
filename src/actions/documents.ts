@@ -34,6 +34,7 @@ import {
   linkAnnex,
   requestAnnexTask,
 } from "../domains/documents/employment";
+import { addDocumentPerson, documentPersonInput } from "../domains/documents/people";
 import { defineAction, keyringOf } from "./action";
 
 /**
@@ -206,4 +207,15 @@ export const deleteClaimAction = defineAction({
   effect: "delete",
   input: z.object({ id: z.uuid() }),
   run: ({ db, actor, meta }, input) => deleteClaim(db, input.id, actor, meta),
+});
+
+// Personne citée par un document lu (29/12/2026). Une fiche créée part dans iCloud : un agent ne le décide pas seul.
+export const addDocumentPersonAction = defineAction({
+  name: "documents.person.add",
+  module: "documents",
+  summary: "Ajouter aux contacts une personne citée par un document lu, et la relier au document",
+  effect: "create",
+  agents: "validation",
+  input: documentPersonInput,
+  run: (ctx, input) => addDocumentPerson(ctx.db, keyringOf(ctx), input, ctx.actor),
 });

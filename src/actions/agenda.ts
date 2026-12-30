@@ -11,6 +11,7 @@ import {
   resolveConflict,
   updateLocalEvent,
 } from "../domains/calendar/events";
+import { followAgenda } from "../domains/sport/goal-links";
 import {
   archiveFlowBlock,
   assignTaskToFlow,
@@ -63,7 +64,12 @@ export const updateEventAction = defineAction({
   effect: "update",
   agents: "validation",
   input: z.object({ id, patch: eventPatchSchema }),
-  run: ({ db, actor }, input) => updateLocalEvent(db, input.id, input.patch, actor),
+  run: async ({ db, actor }, input) => {
+    const event = await updateLocalEvent(db, input.id, input.patch, actor);
+    // Le jour d'une course déplacé dans l'agenda : son objectif suit (29/12/2026).
+    if (input.patch.startDate !== undefined) await followAgenda(db, actor);
+    return event;
+  },
 });
 
 /**

@@ -659,3 +659,39 @@ test("réglages de l'agenda et des tâches accessibles", async () => {
   }
   await expect(page.getByText("Match Tigerstorm", { exact: true })).toBeVisible();
 });
+
+test("ce qui n'est pas passé : deux connecteurs en échec listés, relancés un par un puis tous, signalés sur Aujourd'hui", async () => {
+  const pool = createPool({ connectionString: process.env.SYLAS_E2E_DATABASE_URL!, applicationName: "sylas-e2e" });
+  try {
+    // Deux connecteurs fictifs en échec ; le second a dépassé trois échecs.
+    await pool.query(
+      `INSERT INTO connectors (id, kind, label, enabled, status, last_success_at, last_error, consecutive_failures) VALUES
+         ('e2e-panne-a', 'demo-panne', 'Banque fictive', true, 'error', now() - interval '3 days', 'Le service n''a pas répondu.', 1),
+         ('e2e-panne-b', 'demo-panne', 'Agenda fictif', true, 'error', now() - interval '1 day', 'Le service n''a pas répondu.', 4)`,
+    );
+    await page.goto("/");
+    const facts = page.getByRole("region", { name: /^Aujourd'hui, à savoir/ });
+    await expect(facts.getByText(/sources ne sont pas passées \(.*Banque fictive/)).toBeVisible();
+    await facts.getByRole("link", { name: /^Relancer/ }).click();
+    await expect(page).toHaveURL(/\/connecteurs#pas-passe$/);
+
+    const block = page.getByRole("region", { name: /^Ce qui n'est pas passé/ });
+    await expect(block.getByRole("listitem")).toHaveCount(2);
+    await expectNoA11yViolations(page);
+    if (process.env.SYLAS_E2E_CAPTURES) await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/pas-passe.png`, fullPage: true });
+    await block.getByRole("button", { name: "Relancer Banque fictive" }).click();
+    await expect(block.getByText("Relance demandée : SYLAS s'en charge dans la minute et reprend où il s'était arrêté.")).toHaveCount(1);
+    await block.getByRole("button", { name: "Tout relancer" }).click();
+    await expect(block.getByText(/^Relance demandée/)).toHaveCount(2);
+    const asked = await pool.query(
+      `SELECT count(*)::int AS n FROM connectors WHERE id LIKE 'e2e-panne-%' AND sync_requested_at IS NOT NULL`,
+    );
+    expect(asked.rows[0].n).toBe(2);
+  } finally {
+    await pool.query(`DELETE FROM connectors WHERE id LIKE 'e2e-panne-%'`);
+    await pool.end();
+  }
+  // Plus rien en échec : le bloc et la ligne d'Aujourd'hui disparaissent.
+  await page.goto("/connecteurs");
+  await expect(page.getByRole("region", { name: /^Ce qui n'est pas passé/ })).toHaveCount(0);
+});

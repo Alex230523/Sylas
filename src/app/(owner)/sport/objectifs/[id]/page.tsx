@@ -16,7 +16,17 @@ import { localDate } from "@/lib/time";
 import { formatDistance, formatKm, sportLabel } from "@/domains/sport/format";
 import { GoalHallProposals } from "@/components/sport/goal-hall-proposal";
 import { getGoal, hallProposal } from "@/domains/sport/goals";
-import { formatGoalValue, formatRaceTime, GOAL_METRIC_LABELS, targetPace, type GoalState } from "@/domains/sport/progress";
+import {
+  formatGoalValue,
+  formatRaceTarget,
+  formatRaceTime,
+  GOAL_METRIC_LABELS,
+  targetPace,
+  type GoalState,
+} from "@/domains/sport/progress";
+import { canPlaceRace, linkedGoalMails, mailSearchTerm, raceEventOf, suggestedGoalMails } from "@/domains/sport/goal-links";
+import { getSportSettings } from "@/domains/sport/plan";
+import { GoalMailButton, RaceAgendaButton } from "@/components/sport/race-goal";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -38,13 +48,34 @@ const STEP_LABELS = { reached: "atteinte", late: "en retard", pending: "à venir
  * rebours, les étapes et la progression, le résultat à confirmer et l'option
  * Hall of Fame. Lien direct depuis Progrès, Course et le Hall of Fame.
  */
-export default async function GoalPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function GoalPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ mails?: string }>;
+}) {
   await requireOwnerPage();
   const { id } = await params;
   const today = localDate();
-  const goal = await getGoal(getPool(), id, today);
+  const pool = getPool();
+  const goal = await getGoal(pool, id, today);
   if (!goal) notFound();
   const race = goal.kind === "race";
+  // « Relier un autre mail » : d'autres mots que le nom de la course, donnés dans l'adresse (?mails=dossard).
+  const asked = ((await searchParams).mails ?? "").trim().slice(0, 80);
+  const term = asked.length >= 3 ? asked : mailSearchTerm(goal);
+  const [settings, raceEvent, canPlace, mails, suggested] = await Promise.all([
+    getSportSettings(pool),
+    race ? raceEventOf(pool, goal.id) : null,
+    race ? canPlaceRace(pool) : false,
+    linkedGoalMails(pool, goal.id),
+    goal.status === "active" ? suggestedGoalMails(pool, goal.id, term) : [],
+  ]);
+  const target =
+    race && goal.raceDistanceM && goal.raceTargetSeconds
+      ? formatRaceTarget(goal.raceDistanceM, goal.raceTargetSeconds, settings.timeDisplay)
+      : null;
   const confirmed = goal.resultConfirmedAt !== null;
   const reached = goal.steps.filter((s) => s.state === "reached").length;
   const longestRatio =
@@ -55,11 +86,8 @@ export default async function GoalPage({ params }: { params: Promise<{ id: strin
         ...(goal.eventName ? ([["Épreuve", goal.eventName]] as [string, string][]) : []),
         ["Jour", formatDayLong(goal.raceOn!)],
         ["Distance", formatDistance(goal.raceDistanceM)],
-        ...(goal.raceTargetSeconds
-          ? ([["Temps visé", `${formatRaceTime(goal.raceTargetSeconds)} · ${targetPace(goal.raceDistanceM!, goal.raceTargetSeconds)}`]] as [
-              string,
-              string,
-            ][])
+        ...(target
+          ? ([[settings.timeDisplay === "pace" ? "Allure visée" : "Temps visé", `${target.main} · ${target.other}`]] as [string, string][])
           : []),
         ["Sport", goal.sport ? sportLabel(goal.sport) : "course à pied"],
       ]
@@ -247,6 +275,105 @@ export default async function GoalPage({ params }: { params: Promise<{ id: strin
                 </p>
               )
             )}
+          </div>
+        </Panel>
+
+        {race && (
+          <Panel id="agenda" title="Dans l'agenda" span={6}>
+            <div className="stack">
+              {raceEvent ? (
+                <>
+                  <p>
+                    <Link href={`/agenda?vue=jour&jour=${raceEvent.date}`}>
+                      <b>{raceEvent.title}</b>
+                    </Link>
+                    <span className="tiny muted"> · {formatDayLong(raceEvent.date)} · journée entière</span>
+                  </p>
+                  {raceEvent.date !== goal.raceOn && !confirmed ? (
+                    <>
+                      <p className="tiny warn">
+                        Le rendez-vous a été déplacé au {formatDayLong(raceEvent.date)} ; l&apos;objectif dit encore le{" "}
+                        {formatDayLong(goal.raceOn!)}.
+                      </p>
+                      <div className="cluster">
+                        <RaceAgendaButton goalId={goal.id} mode="follow" label="Prendre le jour de l'agenda" />
+                      </div>
+                    </>
+                  ) : (
+                    <p className="tiny soft">
+                      Changer la date ici ou dans l&apos;agenda change l&apos;autre. Retirer l&apos;objectif retire le rendez-vous.
+                    </p>
+                  )}
+                  <div className="cluster">
+                    <RaceAgendaButton goalId={goal.id} mode="hide" label="Retirer de l'agenda" />
+                  </div>
+                </>
+              ) : canPlace ? (
+                <>
+                  <p className="tiny soft">Cette course n&apos;est pas dans l&apos;agenda.</p>
+                  <div className="cluster">
+                    <RaceAgendaButton goalId={goal.id} mode="show" label="L'inscrire à l'agenda" />
+                  </div>
+                </>
+              ) : (
+                <Empty>
+                  Aucun calendrier modifiable : connecte Apple Calendar dans <Link href="/reglages/agenda">Réglages › Agenda</Link>.
+                </Empty>
+              )}
+            </div>
+          </Panel>
+        )}
+
+        <Panel id="mails" title="Mails liés" span={race ? 6 : 12} aside={mails.length ? <b>{mails.length}</b> : undefined}>
+          <div className="stack">
+            {mails.length === 0 ? (
+              <p className="tiny soft">Aucun mail relié pour l&apos;instant (inscription, dossard, reçu…).</p>
+            ) : (
+              <ul className="list">
+                {mails.map((m) => (
+                  <li key={m.id} className="row" style={{ flexWrap: "wrap", alignItems: "center" }}>
+                    <span>
+                      <Link href={`/mails/${m.id}`}>{m.subject || "(sans objet)"}</Link>
+                      <span className="tiny muted">
+                        {" "}
+                        · {m.from} · {formatDay(localDate(m.receivedAt))}
+                      </span>
+                    </span>
+                    <GoalMailButton goalId={goal.id} linkId={m.linkId} subject={m.subject} />
+                  </li>
+                ))}
+              </ul>
+            )}
+            {suggested.length > 0 && (
+              <>
+                <p className="tiny soft">Mails qui citent « {term} » :</p>
+                <ul className="list" aria-label="Mails proposés">
+                  {suggested.map((m) => (
+                    <li key={m.id} className="row" style={{ flexWrap: "wrap", alignItems: "center" }}>
+                      <span>
+                        <Link href={`/mails/${m.id}`}>{m.subject || "(sans objet)"}</Link>
+                        <span className="tiny muted">
+                          {" "}
+                          · {m.from} · {formatDay(localDate(m.receivedAt))}
+                        </span>
+                      </span>
+                      <GoalMailButton goalId={goal.id} mailId={m.id} subject={m.subject} />
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            <details open={asked.length >= 3}>
+              <summary className="tiny">Relier un autre mail</summary>
+              <form method="get" action={`/sport/objectifs/${goal.id}`} className="cluster" style={{ marginTop: 8 }}>
+                <label className="field" style={{ flex: 1 }}>
+                  <span>Mots de l&apos;objet du mail</span>
+                  <input className="input" name="mails" minLength={3} maxLength={80} defaultValue={asked} placeholder="dossard" required />
+                </label>
+                <button className="btn">Chercher</button>
+              </form>
+              {asked.length >= 3 && suggested.length === 0 && <p className="tiny soft">Aucun mail avec « {asked} » dans son objet.</p>}
+            </details>
           </div>
         </Panel>
 
