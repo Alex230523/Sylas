@@ -4,7 +4,8 @@ import { Empty, Panel } from "@/components/hud";
 import { SportSectionView } from "@/components/sport/section-view";
 import { localDate } from "@/lib/time";
 import { formatDistance } from "@/domains/sport/format";
-import { listGoals } from "@/domains/sport/goals";
+import { GoalHallProposals } from "@/components/sport/goal-hall-proposal";
+import { hallProposal, listGoals } from "@/domains/sport/goals";
 import { parsePeriod } from "@/domains/sport/overview";
 import { sectionData } from "@/domains/sport/sections";
 import { listRunTemplates } from "@/domains/sport/run-templates";
@@ -25,6 +26,12 @@ export default async function RunningPage({ searchParams }: { searchParams: Prom
     listGoals(pool, today),
     listRunTemplates(pool),
   ]);
+  const proposals = goals
+    .filter((g) => g.kind === "race" || g.sport === "running")
+    .flatMap((g) => {
+      const p = hallProposal(g);
+      return p ? [{ goalId: g.id, ...p }] : [];
+    });
   const running = goals.filter((g) => g.status === "active" && (g.kind === "race" || g.sport === "running"));
   return (
     <SportSectionView
@@ -35,6 +42,11 @@ export default async function RunningPage({ searchParams }: { searchParams: Prom
       workouts={data.workouts}
       showPlan={false}
     >
+      {proposals.length > 0 && (
+        <div style={{ gridColumn: "1 / -1" }}>
+          <GoalHallProposals proposals={proposals} />
+        </div>
+      )}
       <Panel id="sorties" title="Modèles de sortie" span={12} aside={<Link href="/sport/planifier?section=course">Planifier</Link>}>
         <RunTemplatesEditor templates={templates} />
       </Panel>
