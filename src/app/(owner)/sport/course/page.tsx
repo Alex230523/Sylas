@@ -13,7 +13,9 @@ import { parsePeriod } from "@/domains/sport/overview";
 import { sectionData } from "@/domains/sport/sections";
 import { listRunTemplates } from "@/domains/sport/run-templates";
 import { RunTemplatesEditor } from "@/components/sport/run-templates";
-import { getPool } from "@/server/runtime";
+import { AiAdvice } from "@/components/sport/ai-advice";
+import { adviceAvailability, readAdvice } from "@/domains/sport/ai-advice";
+import { getKeyring, getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Sport — course" };
@@ -24,11 +26,13 @@ export default async function RunningPage({ searchParams }: { searchParams: Prom
   const pool = getPool();
   const today = localDate();
   const period = parsePeriod((await searchParams).periode);
-  const [data, goals, templates, settings] = await Promise.all([
+  const [data, goals, templates, settings, availability, advice] = await Promise.all([
     sectionData(pool, "course", period, today),
     listGoals(pool, today),
     listRunTemplates(pool),
     getSportSettings(pool),
+    adviceAvailability(pool),
+    readAdvice(pool, getKeyring()),
   ]);
   const proposals = goals
     .filter((g) => g.kind === "race" || g.sport === "running")
@@ -51,6 +55,7 @@ export default async function RunningPage({ searchParams }: { searchParams: Prom
         </Link>
       }
     >
+      <AiAdvice section="run" availability={availability} stored={advice} />
       {proposals.length > 0 && (
         <div style={{ gridColumn: "1 / -1" }}>
           <GoalHallProposals proposals={proposals} />

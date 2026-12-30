@@ -143,6 +143,9 @@ export const AUDIT_ACTIONS = [
   "finances.property_removed",
   // Lot 5 · Sport (ADR 0028) : réglages, plan, matériel, Strava ; jamais une mesure de santé.
   "sport.settings_changed",
+  // Conseil sport par IA (ADR 0079) : qu'un conseil a été demandé et à quel fournisseur ; jamais son texte.
+  "sport.ai_advice_generated",
+  "sport.ai_advice_cleared",
   "sport.routine_created",
   "sport.routine_updated",
   "sport.routine_archived",

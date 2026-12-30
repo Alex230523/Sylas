@@ -5,7 +5,9 @@ import { localDate } from "@/lib/time";
 import { parsePeriod } from "@/domains/sport/overview";
 import { sectionData } from "@/domains/sport/sections";
 import { rotationState } from "@/domains/sport/workouts";
-import { getPool } from "@/server/runtime";
+import { AiAdvice } from "@/components/sport/ai-advice";
+import { adviceAvailability, readAdvice } from "@/domains/sport/ai-advice";
+import { getKeyring, getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Sport — salle" };
@@ -19,7 +21,12 @@ export default async function GymPage({ searchParams }: { searchParams: Promise<
   const pool = getPool();
   const today = localDate();
   const period = parsePeriod((await searchParams).periode);
-  const [data, state] = await Promise.all([sectionData(pool, "salle", period, today), rotationState(pool, today)]);
+  const [data, state, availability, advice] = await Promise.all([
+    sectionData(pool, "salle", period, today),
+    rotationState(pool, today),
+    adviceAvailability(pool),
+    readAdvice(pool, getKeyring()),
+  ]);
   const next = state.plan.kind === "none" ? null : state.plan.routine;
   return (
     <SportSectionView
@@ -30,6 +37,7 @@ export default async function GymPage({ searchParams }: { searchParams: Promise<
       workouts={data.workouts}
       showPlan
     >
+      <AiAdvice section="gym" availability={availability} stored={advice} />
       <Panel id="rotation" title="Rotation" span={12} aside={<Link href="/sport/plan">Régler</Link>}>
         {state.routines.length === 0 ? (
           <Empty>
