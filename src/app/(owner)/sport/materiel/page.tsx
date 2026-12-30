@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { SportOverviewTabs } from "@/components/sport/sub-tabs";
 import Link from "@/components/link";
 import { formatDay } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
@@ -47,6 +48,7 @@ export default async function EquipmentPage() {
           Quand un entretien arrive à son intervalle, une tâche te le rappelle ; la cocher remet le compteur à zéro.
         </p>
       </div>
+      <SportOverviewTabs current="materiel" />
       <div className="g">
         {equipment.length === 0 && (
           <Panel id="vide" title="Matériel" span={12}>
