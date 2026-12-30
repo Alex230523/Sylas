@@ -8,7 +8,8 @@ import { parseKeyring } from "../../src/lib/crypto/field-encryption";
 import { addDays, localDate, startOfWeek } from "../../src/lib/time";
 import { createLocalEvent } from "../../src/domains/calendar/events";
 import { autoHabits, checkReadiness } from "../../src/automations/sport-reminders";
-import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e2e-settings";
+import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_FAKE_AI_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
+import { FakeAnthropicRemote, reply } from "../support/fake-anthropic";
 import { FAKE_GARMIN_KEY } from "../support/fake-garmin";
 import { createLogger } from "../../src/lib/logger";
 import { findDefinition } from "../../src/connectors/registry";
@@ -1549,4 +1550,71 @@ test("plan 44 : conseils coupés par défaut, semaine proposée et expliquée, m
     await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan44-conseils-390.png`, fullPage: true });
   await pool.query(`UPDATE sport_settings SET training_weekdays = $1`, [savedDays]);
   await page.setViewportSize({ width: 1280, height: 720 });
+});
+
+test("conseil sport par IA : éteint par défaut, demandé une fois « Sport et forme » coché, affiché dans Aperçu et Course, puis effacé", async () => {
+  const ai = new FakeAnthropicRemote(E2E_FAKE_AI_URL);
+  await pool.query(`DELETE FROM sport_ai_advice`);
+  const before = (await pool.query<{ categories: string[] }>(`SELECT categories FROM ai_providers WHERE id = 'anthropic'`)).rows[0]!
+    .categories;
+  try {
+    // Par défaut : rien ne part, et la page dit comment l'activer.
+    await page.goto("/sport");
+    const panel = page.getByRole("region", { name: /^Conseil par IA/ });
+    await expect(panel.getByText(/Pas activé/)).toBeVisible();
+    await expect(panel.getByRole("link", { name: "Réglages › IA" })).toHaveAttribute("href", "/reglages/ia");
+    await expect(panel.getByRole("button", { name: "Demander un conseil" })).toHaveCount(0);
+
+    // Alex coche « Sport et forme » pour Claude (ici en base : la case est celle de Réglages › IA).
+    await pool.query(
+      `UPDATE ai_providers SET enabled = true, categories = array_append(array_remove(categories, 'sante'), 'sante') WHERE id = 'anthropic'`,
+    );
+    await ai.reset();
+    await ai.queue(
+      reply.json({
+        overview: { headline: "Tu es dans le rythme", text: "Deux sorties cette semaine. Garde la prochaine facile." },
+        week: { text: "Quatre semaines régulières, la course monte doucement." },
+        gym: { review: "", next: [] },
+        run: {
+          gap: "Ton allure se rapproche de celle visée.",
+          next: [{ day: addDays(today, 2), session: "6 km facile", why: "Récupérer après la dernière sortie" }],
+        },
+      }),
+    );
+    await page.reload();
+    await page
+      .getByRole("region", { name: /^Conseil par IA/ })
+      .getByRole("button", { name: "Demander un conseil" })
+      .click();
+    const advice = page.getByRole("region", { name: /^Conseil$/ });
+    await expect(advice.getByText("Tu es dans le rythme")).toBeVisible();
+    await expect(advice.getByText("Quatre semaines régulières, la course monte doucement.")).toBeVisible();
+    await expect(advice.getByText(/Écrit par l'IA .* Un avis, pas une consigne\./)).toBeVisible();
+    await expectNoA11yViolations(page);
+    if (process.env.SYLAS_E2E_CAPTURES)
+      await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/conseil-ia-apercu.png`, fullPage: true });
+    // Les faits partis ne contiennent rien du cache Strava, et aucun outil n'est donné.
+    expect((await ai.state()).count).toBe(1);
+
+    await page.goto("/sport/course");
+    const run = page.getByRole("region", { name: /^Conseil · Course/ });
+    await expect(run.getByText("Ton allure se rapproche de celle visée.")).toBeVisible();
+    await expect(run.getByRole("cell", { name: "6 km facile" })).toBeVisible();
+    await expectNoA11yViolations(page);
+    if (process.env.SYLAS_E2E_CAPTURES)
+      await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/conseil-ia-course.png`, fullPage: true });
+    // Salle : rien à dire, donc pas de bloc.
+    await page.goto("/sport/salle");
+    await expect(page.getByRole("region", { name: /^Conseil · Salle/ })).toHaveCount(0);
+
+    await page.goto("/sport");
+    await page
+      .getByRole("region", { name: /^Conseil$/ })
+      .getByRole("button", { name: "Effacer ce conseil" })
+      .click();
+    await expect(page.getByRole("region", { name: /^Conseil par IA/ }).getByRole("button", { name: "Demander un conseil" })).toBeVisible();
+  } finally {
+    await pool.query(`UPDATE ai_providers SET categories = $1 WHERE id = 'anthropic'`, [before]);
+    await pool.query(`DELETE FROM sport_ai_advice`);
+  }
 });

@@ -9,19 +9,22 @@ import { MODELS, PURPOSES, type Purpose } from "./models";
  * - `personnelle` : ce qu'Alex écrit sur lui (tâches, notes, agenda, captures) ;
  * - `tiers` : ce qui vient d'autres personnes ou les concerne (mails, documents, contacts) ;
  * - `finances` : transactions, dépenses.
- * La santé n'est pas une catégorie : elle ne part chez aucun fournisseur (ADR 0024).
+ * - `sante` (30/12/2026, ADR 0079) : séances, séries, objectifs, forme du jour, sommeil. Aucun fournisseur ne la
+ *   reçoit par défaut : Alex la coche lui-même, pour un fournisseur, dans Réglages › IA. Le reste de la santé
+ *   (traitements, examens, documents médicaux) n'est envoyé par aucun usage (ADR 0024).
  *
  * Chaque usage déclare ses catégories ; chaque fournisseur, celles qu'il peut
  * recevoir. Un fournisseur qui se sert des données pour entraîner ses modèles
  * (l'offre gratuite de Gemini, par exemple) ne reçoit jamais que `publique`.
  */
-export const DATA_CATEGORIES = ["publique", "personnelle", "tiers", "finances"] as const;
+export const DATA_CATEGORIES = ["publique", "personnelle", "tiers", "finances", "sante"] as const;
 export type DataCategory = (typeof DATA_CATEGORIES)[number];
 export const CATEGORY_LABELS: Record<DataCategory, string> = {
   publique: "Publiques",
   personnelle: "Personnelles",
   tiers: "De tiers (mails, documents)",
   finances: "Finances",
+  sante: "Sport et forme (séances, sommeil, forme du jour)",
 };
 
 export const PROVIDER_IDS = ["anthropic", "ollama"] as const;
@@ -64,6 +67,7 @@ export const PURPOSE_DATA: Record<Purpose, readonly DataCategory[]> = {
   documents: ["personnelle", "tiers"],
   synonymes: ["personnelle", "tiers"],
   redaction: ["personnelle", "tiers"],
+  "conseil-sport": ["personnelle", "sante"],
 };
 
 export type ProviderSettings = { id: ProviderId; enabled: boolean; categories: DataCategory[]; baseUrl: string | null };

@@ -9,7 +9,9 @@ import { parsePeriod } from "@/domains/sport/overview";
 import { sectionData } from "@/domains/sport/sections";
 import { listRunTemplates } from "@/domains/sport/run-templates";
 import { RunTemplatesEditor } from "@/components/sport/run-templates";
-import { getPool } from "@/server/runtime";
+import { AiAdvice } from "@/components/sport/ai-advice";
+import { adviceAvailability, readAdvice } from "@/domains/sport/ai-advice";
+import { getKeyring, getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Sport — course" };
@@ -20,10 +22,12 @@ export default async function RunningPage({ searchParams }: { searchParams: Prom
   const pool = getPool();
   const today = localDate();
   const period = parsePeriod((await searchParams).periode);
-  const [data, goals, templates] = await Promise.all([
+  const [data, goals, templates, availability, advice] = await Promise.all([
     sectionData(pool, "course", period, today),
     listGoals(pool, today),
     listRunTemplates(pool),
+    adviceAvailability(pool),
+    readAdvice(pool, getKeyring()),
   ]);
   const running = goals.filter((g) => g.status === "active" && (g.kind === "race" || g.sport === "running"));
   return (
@@ -35,6 +39,7 @@ export default async function RunningPage({ searchParams }: { searchParams: Prom
       workouts={data.workouts}
       showPlan={false}
     >
+      <AiAdvice section="run" availability={availability} stored={advice} />
       <Panel id="sorties" title="Modèles de sortie" span={12} aside={<Link href="/sport/planifier?section=course">Planifier</Link>}>
         <RunTemplatesEditor templates={templates} />
       </Panel>
