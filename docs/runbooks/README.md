@@ -37,6 +37,7 @@ Lot 19 : [Hors ligne](hors-ligne.md) — vérifier la copie de l'appareil en mod
 | [Renouveler un accès bancaire](renouveler-un-consentement-bancaire.md) | Lot 4 : tous les 90 jours au plus, ou quand Actual demande de relier un compte                             |
 | [Brancher Apple Santé](brancher-apple-sante.md)                        | Lot 5 : Health Auto Export, séances et mesures vers SYLAS, jeton « Apple Santé »                           |
 | [Raccourci « Arrivée à la Basic-Fit »](raccourci-basic-fit.md)         | Lot 5 : la séance du jour préparée en arrivant à la salle, jeton « Sport »                                 |
+| [Bouton physique d'un consommable](bouton-consommable.md)              | Inventaire : un bouton connecté ou une étiquette NFC retire 1, jeton « Consommables »                      |
 | [Brancher Strava](brancher-strava.md)                                  | Lot 5 : application Strava d'Alex, affichage seulement, débrancher                                         |
 | [Installer Immich](installer-immich.md)                                | Lot 6 : profil « photos », sauvegarde de l'iPhone, clé de SYLAS, mise à jour                               |
 | [Carte sur le NAS](carte-sur-le-nas.md)                                | Lot 6 : fond de carte hors ligne (PMTiles), polices et icônes, rafraîchir chaque année                     |

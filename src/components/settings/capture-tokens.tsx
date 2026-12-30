@@ -13,7 +13,18 @@ import { api } from "../use-api";
 export type TokenRow = {
   id: string;
   label: string;
-  scope: "capture" | "assistant" | "documents" | "sante" | "sport" | "notes" | "streameo" | "homestead" | "messages" | "voyages";
+  scope:
+    | "capture"
+    | "assistant"
+    | "documents"
+    | "sante"
+    | "sport"
+    | "notes"
+    | "streameo"
+    | "homestead"
+    | "messages"
+    | "voyages"
+    | "consommables";
   hint: string;
   createdAt: string;
   lastUsedAt: string | null;
@@ -31,6 +42,7 @@ const SCOPE_LABELS: Record<TokenRow["scope"], string> = {
   messages: "Messages (dépôt uniquement)",
   homestead: "Homestead (partage et dictée)",
   voyages: "Voyages (dossier Pin Traveler du Mac)",
+  consommables: "Consommables (bouton « j'en entame un »)",
 };
 
 export function CaptureTokens({
@@ -147,6 +159,7 @@ export function CaptureTokens({
             <option value="streameo">Streameo (lectures envoyées par Streameo)</option>
             <option value="homestead">Homestead (partage et dictée des trouvailles)</option>
             <option value="voyages">Voyages (dossier Pin Traveler du Mac, dépôt uniquement)</option>
+            <option value="consommables">Consommables (bouton physique : retire 1, rien d&apos;autre)</option>
           </select>
         </label>
         <button type="submit" className="btn primary" disabled={busy}>
