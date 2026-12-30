@@ -1,3 +1,4 @@
+import { finishShopping, finishShoppingSchema } from "../domains/inventory/consumable-shopping";
 import { z } from "zod";
 import {
   addGenomeMarker,
@@ -17,7 +18,17 @@ import { deviceSchema, eraseOriginObservations, eraseOriginSchema, removeDevice,
 import { saveSleepEnvironment, sleepEnvironmentSchema } from "../domains/health/sleep-environment";
 import { saveTodayTiles, todayTilesSchema } from "../domains/health/today-tiles";
 import { fileImportSchema, runFileImport } from "../domains/health/file-import";
-import { addShoppingItem, clearDoneShopping, removeShoppingItem, setShoppingDone, shoppingInputSchema } from "../domains/health/shopping";
+import { addShoppingItem, removeShoppingItem, setShoppingDone, shoppingInputSchema } from "../domains/health/shopping";
+import {
+  aisleOrderInputSchema,
+  createShoppingList,
+  linkShoppingListEvent,
+  moveShoppingItem,
+  removeShoppingList,
+  renameShoppingList,
+  setShoppingListAisles,
+  shoppingListInputSchema,
+} from "../domains/health/shopping-lists";
 import { confirmSlot, intakeInputSchema, recordIntake, skipSlot, slotInputSchema } from "../domains/health/intakes";
 import {
   appointmentInputSchema,
@@ -374,13 +385,68 @@ export const removeShoppingAction = defineAction({
   run: ({ db, actor }, input) => removeShoppingItem(db, input.id, actor),
 });
 
+// Listes par magasin (ADR 0080) : les mêmes règles que la liste elle-même.
+export const createShoppingListAction = defineAction({
+  ...shopping,
+  name: "health.shopping.list.create",
+  summary: "Créer une liste de courses (un magasin)",
+  effect: "create",
+  input: shoppingListInputSchema,
+  run: async ({ db, actor }, input) => ({ id: await createShoppingList(db, input, actor) }),
+});
+
+export const renameShoppingListAction = defineAction({
+  ...shopping,
+  name: "health.shopping.list.rename",
+  summary: "Renommer une liste de courses",
+  effect: "update",
+  input: shoppingListInputSchema.extend({ id: z.uuid() }),
+  run: ({ db, actor }, { id: listId, ...input }) => renameShoppingList(db, listId, input, actor),
+});
+
+export const removeShoppingListAction = defineAction({
+  ...shopping,
+  name: "health.shopping.list.remove",
+  summary: "Supprimer une liste de courses (ses articles retournent « à ranger »)",
+  effect: "delete",
+  input: id,
+  run: ({ db, actor }, input) => removeShoppingList(db, input.id, actor),
+});
+
+export const linkShoppingListAction = defineAction({
+  ...shopping,
+  name: "health.shopping.list.link",
+  summary: "Relier une liste de courses à un rendez-vous de l'agenda, ou retirer le lien",
+  effect: "update",
+  input: z.object({ id: z.uuid(), eventId: z.uuid().nullable() }),
+  run: ({ db, actor }, input) => linkShoppingListEvent(db, input.id, input.eventId, actor),
+});
+
+export const orderShoppingListAislesAction = defineAction({
+  ...shopping,
+  name: "health.shopping.list.aisles",
+  summary: "Fixer l'ordre des rayons d'une liste de courses (celui du magasin)",
+  effect: "update",
+  input: aisleOrderInputSchema.extend({ id: z.uuid() }),
+  run: ({ db, actor }, input) => setShoppingListAisles(db, input.id, { aisles: input.aisles }, actor),
+});
+
+export const moveShoppingAction = defineAction({
+  ...shopping,
+  name: "health.shopping.move",
+  summary: "Ranger un article dans une liste de courses, ou le remettre « à ranger »",
+  effect: "update",
+  input: z.object({ id: z.uuid(), listId: z.uuid().nullable() }),
+  run: ({ db, actor }, input) => moveShoppingItem(db, input.id, input.listId, actor),
+});
+
 export const clearShoppingAction = defineAction({
   ...shopping,
   name: "health.shopping.clear",
   summary: "Vider les articles cochés de la liste des courses",
   effect: "delete",
-  input: z.object({}),
-  run: async ({ db, actor }) => ({ removed: await clearDoneShopping(db, actor) }),
+  input: finishShoppingSchema,
+  run: ({ db, actor }, input) => finishShopping(db, actor, input),
 });
 
 export const removeObservationAction = defineAction({

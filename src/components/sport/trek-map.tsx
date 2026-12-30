@@ -25,12 +25,24 @@ export function TrekMap({
   nights,
   focus,
   onSelect,
+  fitAll = false,
+  label = "Carte des treks : traces et nuits",
+  fallback = "La liste des treks reste ci-dessous.",
+  compact = false,
 }: {
   lines: TrekMapLine[];
   nights: TrekMapNight[];
   /** Trek à cadrer (bouton « Voir sur la carte » de la liste). */
   focus: string | null;
   onSelect: (entryId: string) => void;
+  /** Cadre toutes les traces dès l'ouverture (fiche d'une séance, parcours de course) au lieu de la Belgique. */
+  fitAll?: boolean;
+  /** Nom de la carte pour un lecteur d'écran. */
+  label?: string;
+  /** Fin du message quand la carte ne s'affiche pas : où lire la même chose. */
+  fallback?: string;
+  /** Carte moins haute (fiche d'une séance). */
+  compact?: boolean;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<import("maplibre-gl").Map | null>(null);
@@ -148,6 +160,12 @@ export function TrekMap({
           hover.setLngLat(event.lngLat).setText(String(feature.properties.label)).addTo(map);
         });
         map.on("mouseleave", "nights", clearHover);
+        const all = lines.flatMap((l) => l.coordinates);
+        if (fitAll && all.length) {
+          const bounds = new maplibre.LngLatBounds();
+          for (const c of all) bounds.extend(c);
+          map.fitBounds(bounds, { padding: 40, maxZoom: 15, animate: false });
+        }
         for (const layer of ["treks-hit", "nights"]) {
           map.on("click", layer, (event) => {
             const id = event.features?.[0]?.properties.entryId;
@@ -167,7 +185,7 @@ export function TrekMap({
       cancelled = true;
       cleanup();
     };
-  }, [lines, nights]);
+  }, [lines, nights, fitAll]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -183,9 +201,9 @@ export function TrekMap({
   if (failed) {
     return (
       <p role="alert" className="alert" data-tone="warning">
-        La carte n&apos;a pas pu s&apos;afficher sur cet appareil (WebGL indisponible ?). La liste des treks reste ci-dessous.
+        La carte n&apos;a pas pu s&apos;afficher sur cet appareil (WebGL indisponible ?). {fallback}
       </p>
     );
   }
-  return <div ref={container} className="map-frame trek-map" role="region" aria-label="Carte des treks : traces et nuits" />;
+  return <div ref={container} className={compact ? "map-frame trek-map compact" : "map-frame trek-map"} role="region" aria-label={label} />;
 }

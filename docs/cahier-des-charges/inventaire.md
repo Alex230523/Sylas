@@ -47,6 +47,7 @@ Bibliothèque, objets, collections, wishlist, prêts et papiers d'identité.
 ### Consommables (30/12/2026)
 
 - Onglet « Consommables » : stock, seuil d'alerte par article, « J'en entame un » (-1), « Racheté : +1 », une notification par passage sous le seuil. Les médicaments d'un traitement restent dans Santé.
+- Lien avec les courses ([ADR 0080](../decisions/0080-listes-de-courses-par-magasin.md)) : sous le seuil, l'article arrive dans la liste de courses, sans magasin ; « Courses finies » le remet en stock ; racheté d'ici, la ligne posée par SYLAS s'en va.
 - Détail : `docs/evolutions/2026-12-30-g-consommables.md`.
 
 ### Un onglet par logement (30/12/2026)
