@@ -1,3 +1,5 @@
+import { getAiSettings } from "@/ai/settings";
+import { IdentityReadingToggle } from "@/components/documents/identity-reading";
 import Link from "@/components/link";
 import { formatAgo } from "@/components/format";
 import { Panel, StatusDot } from "@/components/hud";
@@ -27,6 +29,7 @@ export default async function DocumentsSettingsPage() {
     listContexts(pool),
     vaultUsage(pool),
   ]);
+  const ai = await getAiSettings(pool);
   const recent = isRecentAuth(session.sessionCreatedAt);
   const status = !connector
     ? null
@@ -98,6 +101,20 @@ export default async function DocumentsSettingsPage() {
             Une photo de ticket ou de garantie depuis l&apos;iPhone, rangée en un geste : jeton de portée « Documents » et mode
             d&apos;emploi dans <Link href="/reglages/raccourcis#range-ce-ticket">Réglages › Raccourcis iOS</Link>.
           </p>
+        </Panel>
+        <Panel id="lecture" title="Lecture par Claude" span={12}>
+          <div className="stack" style={{ gap: 8 }}>
+            <p className="tiny soft">
+              Un document déposé en PDF est lu par Claude (résumé, dates, échéance proposée). Seul son texte part, après masquage des
+              numéros sensibles. Une photo ou un scan ne part jamais ; un document de santé non plus.
+            </p>
+            {recent || ai.readIdentityDocuments ? <IdentityReadingToggle enabled={ai.readIdentityDocuments} /> : <ReconfirmIdentity />}
+            <p className="tiny muted">
+              Coché : le texte de tes papiers d&apos;identité en PDF part chez Anthropic pour proposer leur date d&apos;expiration. Le
+              numéro national, le numéro de carte et le numéro de passeport sont masqués avant l&apos;envoi ; ton nom, ta date de naissance
+              et ton adresse, non. Décoché : ils restent au coffre et la date se tape à la main.
+            </p>
+          </div>
         </Panel>
       </div>
     </div>

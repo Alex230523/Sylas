@@ -19,7 +19,7 @@ import { coverageState } from "@/domains/documents/coverage-extract";
 import { getDocument, folderNames } from "@/domains/documents/documents";
 import { writableAddressBookFor } from "@/domains/crm/address-books";
 import { peopleByEmails } from "@/domains/crm/people";
-import { documentReadStatus, getDocumentInsight, NEVER_READ } from "@/domains/documents/reading";
+import { documentReadStatus, getDocumentInsight, mayBeRead } from "@/domains/documents/reading";
 import { CATEGORIES, expiryLabel, expiryState, formatSize } from "@/domains/documents/format";
 import { getKeyring, getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -215,7 +215,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
               }
               documentDate={document.documentDate}
               expiresOn={document.expiresOn}
-              readable={!NEVER_READ.includes(document.category)}
+              readable={await mayBeRead(pool, document.category)}
               status={readStatus}
               icloud={book !== null}
             />

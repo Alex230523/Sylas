@@ -71,7 +71,13 @@ export function DocumentReading({
   const apply = (patch: Record<string, string | null>, message: string) =>
     run(() => api(`/api/documents/${id}`, { method: "PATCH", body: patch }), message);
 
-  if (!readable) return <p className="tiny soft">Les papiers d&apos;identité et les documents de santé ne sont jamais envoyés à Claude.</p>;
+  if (!readable)
+    return (
+      <p className="tiny soft">
+        Ce document n&apos;est pas envoyé à Claude : la santé ne part jamais, et les papiers d&apos;identité seulement si tu l&apos;as
+        choisi dans Réglages › Documents.
+      </p>
+    );
   return (
     <div className="stack" style={{ gap: 12 }}>
       {reading ? (

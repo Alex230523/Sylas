@@ -89,11 +89,12 @@ const CATEGORY_OPTIONS = [
   ["garantie", "Garantie"],
   ["administratif", "Administratif"],
   ["autre", "Autre"],
-  ["identite", "Papiers d'identité (jamais lus par Claude)"],
+  ["identite", "Papiers d'identité"],
   ["sante", "Santé (jamais lu par Claude)"],
 ] as const;
 
-export function DropDocument() {
+/** `readIdentity` : Alex a coché « Laisser Claude lire mes papiers d'identité » dans Réglages › Documents. */
+export function DropDocument({ readIdentity = false }: { readIdentity?: boolean }) {
   const { busy, error, notice, run } = useAction();
   const [file, setFileOnly] = useState<File | null>(null);
   const [category, setCategory] = useState("contrat");
@@ -106,7 +107,7 @@ export function DropDocument() {
   const [read, setRead] = useState(true);
   const [over, setOver] = useState(false);
   const [result, setResult] = useState<{ id: string; reading: Reading } | null>(null);
-  const neverRead = category === "identite" || category === "sante";
+  const neverRead = category === "sante" || (category === "identite" && !readIdentity);
 
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
@@ -166,7 +167,7 @@ export function DropDocument() {
           <select className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
             {CATEGORY_OPTIONS.map(([id, label]) => (
               <option key={id} value={id}>
-                {label}
+                {id === "identite" && !readIdentity ? `${label} (jamais lus par Claude)` : label}
               </option>
             ))}
           </select>

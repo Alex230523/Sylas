@@ -1,5 +1,7 @@
 import Link from "@/components/link";
 import { DropDocument, DropText } from "@/components/drop/drop-zone";
+import { getAiSettings } from "@/ai/settings";
+import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Déposer" };
@@ -12,6 +14,7 @@ export const metadata = { title: "Déposer" };
  */
 export default async function DropPage() {
   await requireOwnerPage();
+  const { readIdentityDocuments } = await getAiSettings(getPool());
   return (
     <div className="stack">
       <div>
@@ -32,7 +35,7 @@ export default async function DropPage() {
           <h2 id="t-document" className="lbl">
             <span>Un document</span>
           </h2>
-          <DropDocument />
+          <DropDocument readIdentity={readIdentityDocuments} />
         </section>
       </div>
     </div>

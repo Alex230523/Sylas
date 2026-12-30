@@ -7,7 +7,7 @@ import { callClaudeJson, type AiDeps } from "../../ai/gateway";
 import { RECEIPT_JSON_SCHEMA, RECEIPT_SYSTEM_PROMPT, receiptResultSchema, receiptUserContent } from "../../ai/prompts/receipt";
 import { getDocument, readVaultFile } from "../documents/documents";
 import { pdfText } from "../documents/pdf-text";
-import { NEVER_READ } from "../documents/reading";
+import type { Category } from "../documents/format";
 import { getObject, objectDocuments, updateObject } from "./objects";
 
 /**
@@ -20,6 +20,8 @@ import { getObject, objectDocuments, updateObject } from "./objects";
  * sont remplis — ce qu'Alex a écrit lui-même reste.
  */
 const MIN_TEXT_CHARS = 20;
+// Un ticket n'est ni un papier d'identité ni un document de santé : ceux-là ne se lisent pas ici, quel que soit le réglage.
+const NOT_A_RECEIPT: readonly Category[] = ["identite", "sante"];
 // La garantie légale en Belgique, quand le document n'en dit pas plus (comme pour les commandes Amazon).
 const LEGAL_WARRANTY_MONTHS = 24;
 
@@ -63,7 +65,7 @@ export async function fillObjectFromReceipt(
   }
   const document = await getDocument(pool, documentId, deps.keyring);
   if (!document || document.storage !== "vault") return { status: "unreadable", reason: "ce document n'est pas dans le coffre de SYLAS" };
-  if (NEVER_READ.includes(document.category)) {
+  if (NOT_A_RECEIPT.includes(document.category)) {
     return { status: "skipped", reason: "les papiers d'identité et la santé ne partent jamais chez Claude" };
   }
   const file = await readVaultFile(pool, deps.keyring, documentId, actor);

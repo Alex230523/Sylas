@@ -6,6 +6,7 @@ import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
 import { localDate } from "../../lib/time";
 import { callClaudeJson, type AiDeps } from "../../ai/gateway";
+import { getAiSettings } from "../../ai/settings";
 import {
   DOCUMENT_PROMPT_VERSION,
   documentJsonSchema,
@@ -33,7 +34,21 @@ import { openText, sealText } from "./secure";
  * Jamais lus : les papiers d'identité et les documents de santé (ils restent
  * au coffre, sans quitter la machine), ni un scan sans texte.
  */
-export const NEVER_READ: readonly Category[] = ["identite", "sante"];
+export const NEVER_READ: readonly Category[] = ["sante"];
+
+/**
+ * Les papiers d'identité : lus seulement si Alex l'a coché dans Réglages › Documents (30/12/2026, son choix ; éteint
+ * par défaut). Même alors, seul le texte d'un PDF part, masqué (numéro national, numéro de carte, passeport) ; une
+ * photo ou un scan ne part jamais. Le ticket d'un objet n'est jamais un papier d'identité (`inventory/receipt.ts`).
+ */
+export const READ_ON_REQUEST: readonly Category[] = ["identite"];
+
+/** Ce document peut-il partir chez Claude ? La santé : jamais. L'identité : si Alex l'a choisi. */
+export async function mayBeRead(db: Queryable, category: Category): Promise<boolean> {
+  if (NEVER_READ.includes(category)) return false;
+  if (!READ_ON_REQUEST.includes(category)) return true;
+  return (await getAiSettings(db)).readIdentityDocuments;
+}
 /** En dessous, c'est un scan ou une page de garde : rien d'utile à lire. */
 const MIN_TEXT_CHARS = 40;
 
@@ -77,8 +92,13 @@ export async function readDocumentWithClaude(
 ): Promise<ReadOutcome> {
   const document = await getDocument(pool, documentId, deps.keyring);
   if (!document || document.storage !== "vault") throw new AppError("NOT_FOUND", "document introuvable dans le coffre");
-  if (NEVER_READ.includes(document.category)) {
-    return { status: "skipped", reason: "les papiers d'identité et la santé ne partent jamais chez Claude" };
+  if (!(await mayBeRead(pool, document.category))) {
+    return {
+      status: "skipped",
+      reason: NEVER_READ.includes(document.category)
+        ? "les documents de santé ne partent jamais chez Claude"
+        : "les papiers d'identité ne partent chez Claude que si tu l'as choisi dans Réglages › Documents",
+    };
   }
   const file = await readVaultFile(pool, deps.keyring, documentId, actor);
   if (file.mimeType !== "application/pdf") {
@@ -97,7 +117,9 @@ export async function readDocumentWithClaude(
     return { status: "unreadable", reason: "pas de texte dans ce PDF (un scan ?)" };
   }
 
-  const categories = CATEGORY_IDS.filter((c) => !NEVER_READ.includes(c));
+  // Claude ne peut proposer une catégorie que parmi celles qu'il a le droit de lire.
+  const readIdentity = await mayBeRead(pool, "identite");
+  const categories = CATEGORY_IDS.filter((c) => !NEVER_READ.includes(c) && (readIdentity || !READ_ON_REQUEST.includes(c)));
   // Claude choisit parmi les projets d'Alex et voit les sous-dossiers déjà utilisés : il range au même endroit.
   const [contexts, folders] = await Promise.all([listContexts(pool), folderNames(pool)]);
   const projects = contexts.map((c) => ({ id: c.id, label: c.label }));

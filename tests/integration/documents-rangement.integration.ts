@@ -1,11 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runAction } from "@/actions/run";
-import { setApiKey } from "@/ai/settings";
+import { getAiSettings, setApiKey, updateAiSettings } from "@/ai/settings";
 import { executeTool } from "@/domains/assistant/tools";
 import { createPerson, getPerson } from "@/domains/crm/people";
 import { folderNames, getDocument, listDocuments, listFolders, storeInVault, updateDocument } from "@/domains/documents/documents";
-import { getDocumentInsight, readDocumentWithClaude, searchDocumentInsights } from "@/domains/documents/reading";
+import { getDocumentInsight, mayBeRead, readDocumentWithClaude, searchDocumentInsights } from "@/domains/documents/reading";
 import { generateKey, parseKeyring } from "@/lib/crypto/field-encryption";
 import { listLinks } from "@/lib/items/links";
 import { localDate } from "@/lib/time";
@@ -222,5 +222,56 @@ describe("l'assistant retrouve un document par son rangement", () => {
     );
     expect(outcome.external).toBe(true);
     expect(outcome.content).toContain("Rangé dans : Perso › Emploi");
+  });
+});
+
+describe("papiers d'identité : lus seulement si Alex l'a choisi (30/12/2026)", () => {
+  const paper = async (category: "identite" | "sante") =>
+    storeInVault(
+      db.pool,
+      keyring,
+      { title: "Papier fictif", category },
+      { name: "papier.pdf", bytes: await readFile("tests/fixtures/contrat-fictif.pdf") },
+      "owner",
+    );
+
+  it("éteint par défaut ; coché, l'échéance est proposée ; la santé ne part jamais ; décoché, plus rien ne part", async () => {
+    const identity = await paper("identite");
+    const health = await paper("sante");
+    const before = ai.requests.length;
+    expect((await getAiSettings(db.pool)).readIdentityDocuments).toBe(false);
+    expect(await mayBeRead(db.pool, "identite")).toBe(false);
+    expect(await readDocumentWithClaude(db.pool, deps(), identity, "owner", today)).toMatchObject({
+      status: "skipped",
+      reason: expect.stringContaining("Réglages › Documents"),
+    });
+    expect(ai.requests.length).toBe(before);
+
+    await updateAiSettings(db.pool, { readIdentityDocuments: true }, "owner");
+    expect(await mayBeRead(db.pool, "identite")).toBe(true);
+    ai.queue.push(reading({ title: "Carte fictive", category: "identite", expiresOn: "2031-05-04", project: "", folder: "", people: [] }));
+    expect((await readDocumentWithClaude(db.pool, deps(), identity, "owner", today)).status).toBe("done");
+    expect(await getDocumentInsight(db.pool, keyring, identity)).toMatchObject({
+      suggestedExpiresOn: "2031-05-04",
+      suggestedCategory: "identite",
+    });
+    // La date est proposée, pas appliquée : c'est Alex qui l'accepte sur la fiche.
+    expect((await getDocument(db.pool, identity, keyring))!.expiresOn).toBeNull();
+    // Le changement de réglage est au journal d'audit.
+    expect(
+      (await db.pool.query(`SELECT details FROM audit_log WHERE action = 'ai.settings_updated' ORDER BY at DESC LIMIT 1`)).rows[0].details,
+    ).toMatchObject({ readIdentityDocuments: true });
+
+    // La santé : jamais, réglage coché ou non.
+    const sent = ai.requests.length;
+    expect(await mayBeRead(db.pool, "sante")).toBe(false);
+    expect(await readDocumentWithClaude(db.pool, deps(), health, "owner", today)).toMatchObject({
+      status: "skipped",
+      reason: "les documents de santé ne partent jamais chez Claude",
+    });
+
+    await updateAiSettings(db.pool, { readIdentityDocuments: false }, "owner");
+    expect((await readDocumentWithClaude(db.pool, deps(), identity, "owner", today)).status).toBe("skipped");
+    expect(ai.requests.length).toBe(sent);
   });
 });

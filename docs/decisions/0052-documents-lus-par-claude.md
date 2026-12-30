@@ -40,7 +40,18 @@ Demande d'Alex : « pouvoir mettre un ticket preuve d'achat sur un objet, et ça
 - **Exception voulue à « Claude propose, Alex valide »** : la lecture écrit dans la fiche. Elle est bornée : c'est Alex qui clique, document par document ; seuls les **champs vides** sont remplis (date d'achat, prix, marque, modèle, numéro de série, fin de garantie) ; ce qu'Alex a écrit n'est jamais remplacé ; l'écran dit ce qui a été rempli et ce qui a été laissé ; une valeur impossible (date future, prix négatif) est écartée.
 - Sans garantie écrite, la fin de garantie est la garantie légale de deux ans à partir de la date d'achat, comme pour les commandes Amazon ; l'écran le dit.
 - Le journal d'audit (`inventory.object_read_by_ai`) garde les noms des champs, jamais leurs valeurs.
-- **Non retenu, malgré le « oui » d'Alex à la lecture des papiers par Claude** : lire une **photo** de ticket, ou un **papier d'identité**. Une image ne peut pas être masquée avant l'envoi, et une carte d'identité porte le numéro national : les envoyer affaiblirait une protection. À rouvrir avec un OCR local (le texte lu sur place, puis masqué), pas en envoyant l'image.
+- **Non retenu** : lire une **photo** de ticket. Une image ne peut pas être masquée avant l'envoi. À rouvrir avec un OCR local (le texte lu sur place, puis masqué), pas en envoyant l'image.
+
+### Mise à jour du 30 décembre 2026 : les papiers d'identité, sur décision d'Alex
+
+Alex a eu le choix entre garder la protection, attendre une lecture locale, ou la lever ; il a choisi de la lever (« C »), contre ma recommandation. La décision ci-dessus (« les papiers d'identité ne sont jamais lus, quel que soit le réglage ») est donc **remplacée pour l'identité**, et bornée ainsi :
+
+- Un **réglage**, `ai_settings.read_identity_documents`, **éteint par défaut** : sans geste d'Alex dans Réglages › Documents, rien ne change. L'allumer demande une connexion récente ; chaque changement est au journal d'audit.
+- Allumé : un papier d'identité **en PDF avec du texte** est lu comme un autre document (résumé, faits, échéance proposée). Le masquage de la passerelle retire le numéro national, le numéro de carte d'identité et le numéro de passeport ; **le nom, la date de naissance et l'adresse partent**. L'écran de réglage le dit.
+- **Une photo ou un scan ne part toujours pas** : c'est la protection du masquage, que cette décision ne touche pas. Une carte d'identité photographiée garde donc sa date d'expiration saisie à la main.
+- **La santé ne part jamais**, réglage coché ou non.
+- La date lue reste **proposée** : Alex l'applique sur la fiche.
+- Le ticket d'un objet ne lit jamais un papier d'identité, quel que soit le réglage.
 
 ## Conséquences
 

@@ -85,3 +85,41 @@ test("déposer : un passeport est proposé en « Papiers d'identité », que Cla
   await expect(read).not.toBeChecked();
   await expectNoA11yViolations(page);
 });
+
+test("réglages : laisser Claude lire les papiers d'identité se coche à la main, connexion récente exigée", async () => {
+  const stored = async () => (await pool.query<{ on: boolean }>(`SELECT read_identity_documents AS on FROM ai_settings`)).rows[0]!.on;
+  try {
+    // Éteint par défaut ; sans connexion récente, la case n'est même pas proposée.
+    expect(await stored()).toBe(false);
+    await pool.query(`UPDATE "session" SET "createdAt" = now() - interval '1 hour'`);
+    await page.goto("/reglages/documents");
+    const panel = page.getByRole("region", { name: "Lecture par Claude" });
+    await expect(panel).toContainText("ton nom, ta date de naissance et ton adresse, non");
+    await expect(panel.getByRole("checkbox")).toHaveCount(0);
+
+    await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+    await page.reload();
+    const box = panel.getByRole("checkbox", { name: "Laisser Claude lire mes papiers d'identité (PDF)" });
+    await expect(box).not.toBeChecked();
+    await expectNoA11yViolations(page);
+    await box.check();
+    await expect(panel.getByText("Claude peut lire tes papiers d'identité en PDF.")).toBeVisible();
+    await expect.poll(stored).toBe(true);
+    if (folder) await panel.screenshot({ path: `${folder}/documents-lecture-identite.png` });
+
+    // À « Déposer », un papier d'identité peut alors être lu ; la santé jamais.
+    await page.goto("/deposer");
+    const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Déposer", exact: true }) });
+    await form.getByLabel("Catégorie").selectOption("identite");
+    await expect(form.getByRole("checkbox")).toBeEnabled();
+    await form.getByLabel("Catégorie").selectOption("sante");
+    await expect(form.getByRole("checkbox")).toBeDisabled();
+
+    await page.goto("/reglages/documents");
+    await box.uncheck();
+    await expect(panel.getByText("Tes papiers d'identité ne partent plus chez Claude.")).toBeVisible();
+    await expect.poll(stored).toBe(false);
+  } finally {
+    await pool.query(`UPDATE ai_settings SET read_identity_documents = false`).catch(() => {});
+  }
+});
