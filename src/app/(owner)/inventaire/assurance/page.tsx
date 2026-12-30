@@ -1,3 +1,4 @@
+import { ObjectTabs } from "@/components/inventory/object-tabs";
 import { Empty } from "@/components/hud";
 import { formatDay } from "@/components/format";
 import { PrintButton } from "@/components/print-button";
@@ -25,6 +26,9 @@ export default async function InsurancePage() {
 
   return (
     <div className="stack dossier">
+      <div className="no-print">
+        <ObjectTabs current="assurance" />
+      </div>
       <div className="cluster" style={{ justifyContent: "space-between" }}>
         <div>
           <h1 className="page-title">Inventaire pour l&apos;assurance</h1>

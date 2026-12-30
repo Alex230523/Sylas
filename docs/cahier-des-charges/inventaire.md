@@ -38,6 +38,12 @@ Bibliothèque, objets, collections, wishlist, prêts et papiers d'identité.
 - L'import Notion garde chaque priorité et toutes les catégories ; rejoué, il remet au format les envies jamais retouchées.
 - Détail : `docs/evolutions/2026-12-30-f-wishlist-format-notion.md`.
 
+### Onglets (30/12/2026)
+
+- Les livres vivent dans **Bibliothèque** : recherche et filtre par état en haut (pour les deux maisons), bouton « + Ajouter un livre » qui ouvre l'ajout dans une fenêtre, « Tous les livres » en bas de page. `/inventaire/livres` y mène ; les fiches gardent leur adresse.
+- **Objets** a trois sous-onglets : Objets, Prêts, Pour l'assurance.
+- Détail : `docs/evolutions/2026-12-30-e-inventaire-onglets.md`.
+
 ## Données et connecteurs
 
 Open Library (fiche et couverture par l'ISBN, `SYLAS_OPENLIBRARY_URL`), Documents (coffre et Paperless), Finances (transactions d'Actual), CRM (fiches des personnes). Import Notion : « Library » (ou « My Library ») et « Wishlist » (`npm run import:notion -- --bibliotheque … --wishlist …`).

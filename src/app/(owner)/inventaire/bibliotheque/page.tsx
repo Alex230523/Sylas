@@ -1,5 +1,10 @@
 import Link from "@/components/link";
 import { Empty, Panel } from "@/components/hud";
+import { formatDay } from "@/components/format";
+import { BookAddButton } from "@/components/inventory/book-add-button";
+import { bookFormatOptions, bookStatusOptions } from "@/components/inventory/choices";
+import { BookStatusButton } from "@/components/inventory/forms";
+import { BOOK_STATUS_IDS, BOOK_STATUSES, type BookStatus } from "@/domains/inventory/format";
 import { GenreProposals, PlaceItem, ShelvingProposal } from "@/components/inventory/library-panels";
 import { ReadingNow } from "@/components/inventory/reading-now";
 import { FURNITURE_STYLES, SITES, type Site } from "@/domains/homestead/plan-format";
@@ -26,7 +31,12 @@ export default async function LibraryPage({ searchParams }: { searchParams: Sear
   const params = await searchParams;
   const site: Site = params.maison === "homestead" ? "homestead" : "home";
   const pool = getPool();
-  const [view, targets, proposals, counts, reading] = await Promise.all([
+  // 30/12/2026 (demande d'Alex) : les livres vivent ici. La recherche est en haut, pour les deux maisons.
+  const status = BOOK_STATUS_IDS.find((s) => s === params.etat);
+  const q = typeof params.q === "string" ? params.q.trim().slice(0, 200) || undefined : undefined;
+  const filtered = Boolean(q || status);
+  const [books, view, targets, proposals, counts, reading] = await Promise.all([
+    listBooks(pool, { status, q }),
     libraryView(pool, site),
     shelfTargets(pool, site),
     genreProposals(pool),
@@ -37,16 +47,91 @@ export default async function LibraryPage({ searchParams }: { searchParams: Sear
   const capacity = view.furniture.reduce((n, f) => n + f.capacityMm, 0);
   const used = view.furniture.reduce((n, f) => n + f.usedMm, 0);
   const rooms = [...new Set(view.furniture.map((f) => f.roomName ?? "Sans pièce"))];
+  // Une recherche montre ses résultats tout de suite sous la barre ; sans filtre, tous les livres ferment la page.
+  const bookList = (
+    <Panel
+      id="livres"
+      title={q ? `Résultats pour « ${q} »` : status ? BOOK_STATUSES[status] : "Tous les livres"}
+      aside={<b>{books.length}</b>}
+      span={12}
+    >
+      {books.length === 0 ? (
+        <Empty>
+          {filtered
+            ? "Aucun livre ne correspond."
+            : "Pas encore de livre : ajoute le premier avec « + », ou importe ta bibliothèque Notion."}
+        </Empty>
+      ) : (
+        <ul className="shelf">
+          {books.map((b) => (
+            <li key={b.id}>
+              {b.hasCover ? (
+                // eslint-disable-next-line @next/next/no-img-element -- image servie par SYLAS, taille fixe
+                <img src={`/api/inventaire/livres/${b.id}/couverture`} alt="" width={56} height={84} loading="lazy" />
+              ) : (
+                <span className="cover-placeholder" aria-hidden="true">
+                  {b.title.slice(0, 1)}
+                </span>
+              )}
+              <div className="stack" style={{ gap: 4 }}>
+                <Link href={`/inventaire/livres/${b.id}`}>{b.title}</Link>
+                <span className="tiny soft">{b.authors.join(", ") || "Auteur inconnu"}</span>
+                <span className="mono tiny muted">
+                  {BOOK_STATUSES[b.status as BookStatus]}
+                  {b.rating ? ` · ${"★".repeat(b.rating)}` : ""}
+                  {b.finishedOn ? ` · fini ${formatDay(b.finishedOn)}` : ""}
+                  {b.loanedTo ? ` · prêté à ${b.loanedTo}` : ""}
+                </span>
+                <div className="cluster">
+                  {b.status === "to_read" && <BookStatusButton id={b.id} status="reading" label="Je commence" title={b.title} />}
+                  {b.status === "reading" && <BookStatusButton id={b.id} status="read" label="Fini" title={b.title} />}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
 
   return (
     <div className="stack">
-      <div>
-        <h1 className="page-title">Bibliothèque</h1>
-        <p className="page-intro">
-          Chaque livre et chaque objet à sa place : meuble, étagère, rang. Range-les chez toi aujourd&apos;hui, et prévois leur place au
-          Homestead (le <Link href="/inventaire/demenagement">déménagement</Link> en découle).
-        </p>
+      <div className="cluster" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
+        <div>
+          <h1 className="page-title">Bibliothèque</h1>
+          <p className="page-intro">
+            Tes livres, et la place de chacun : meuble, étagère, rang. Range-les chez toi aujourd&apos;hui, et prévois leur place au
+            Homestead (le <Link href="/inventaire/demenagement">déménagement</Link> en découle).
+          </p>
+        </div>
+        <BookAddButton statuses={bookStatusOptions} formats={bookFormatOptions} />
       </div>
+      <form className="cluster" role="search" aria-label="Chercher un livre" action="/inventaire/bibliotheque">
+        {site === "homestead" && <input type="hidden" name="maison" value="homestead" />}
+        <label className="field" style={{ flex: "1 1 220px" }}>
+          <span>Chercher (titre, auteur, ISBN)</span>
+          <input className="input" name="q" type="search" defaultValue={q ?? ""} maxLength={200} />
+        </label>
+        <label className="field">
+          <span>État</span>
+          <select className="select" name="etat" defaultValue={status ?? ""}>
+            <option value="">Tous</option>
+            {BOOK_STATUS_IDS.map((s) => (
+              <option key={s} value={s}>
+                {BOOK_STATUSES[s]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="submit" className="btn">
+          Filtrer
+        </button>
+        {filtered && (
+          <Link className="btn" href={`/inventaire/bibliotheque${site === "homestead" ? "?maison=homestead" : ""}`}>
+            Tout afficher
+          </Link>
+        )}
+      </form>
       <ScrollTabs label="Maison">
         {(["home", "homestead"] as const).map((s) => (
           <Link key={s} href={`/inventaire/bibliotheque?maison=${s}`} aria-current={s === site ? "page" : undefined}>
@@ -54,6 +139,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: Sear
           </Link>
         ))}
       </ScrollTabs>
+      {filtered && bookList}
 
       <div className="g">
         <Panel id="ranges" title="Rangés" aside={<b>{view.placed}</b>} span={4}>
@@ -186,6 +272,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: Sear
           </details>
         )}
       </Panel>
+      {!filtered && bookList}
     </div>
   );
 }
