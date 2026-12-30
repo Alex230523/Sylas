@@ -70,7 +70,7 @@ const COMMANDS: readonly Command[] = [
   { id: "terrains", label: "Terrains : annonces et critères", hint: "Page", href: "/homestead/terrains" },
   { id: "dossier-homestead", label: "Dossier de transmission du Homestead", hint: "Page", href: "/homestead/dossier" },
   { id: "inventaire", label: "Inventaire : vue d'ensemble", hint: "Page", href: "/inventaire" },
-  { id: "livres", label: "Livres : scanner, bibliothèque", hint: "Page", href: "/inventaire/livres" },
+  { id: "livres", label: "Livres : scanner, bibliothèque", hint: "Page", href: "/inventaire/bibliotheque" },
   {
     id: "bibliotheque",
     label: "Bibliothèque : où est chaque livre et objet (meubles, étagères)",

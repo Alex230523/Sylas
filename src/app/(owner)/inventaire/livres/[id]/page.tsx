@@ -36,7 +36,7 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
     <div className="stack">
       <div>
         <p className="mono tiny muted">
-          <Link href="/inventaire/livres">Livres</Link> / {BOOK_STATUSES[book.status]}
+          <Link href="/inventaire/bibliotheque">Bibliothèque</Link> / {BOOK_STATUSES[book.status]}
         </p>
         <h1 className="page-title detail-title">{book.title}</h1>
         <p className="soft">
@@ -154,7 +154,7 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
             path={`/api/inventaire/livres/${book.id}`}
             label="Retirer le livre"
             confirm="Retirer ce livre de la bibliothèque ?"
-            then="/inventaire/livres"
+            then="/inventaire/bibliotheque"
           />
         </Panel>
       </div>
