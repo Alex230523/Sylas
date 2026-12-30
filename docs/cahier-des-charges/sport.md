@@ -40,7 +40,7 @@ Lot 20 : montre **Garmin**. Séances, sommeil, pas et pouls au repos passent par
 | Séance adaptée à la forme | 9 h, ou dès que les mesures du matin arrivent, un jour d'entraînement → version allégée proposée (notification sans détail de santé)    | 5   | Livré |
 | Entretien du matériel     | Kilomètres d'un vélo ou de chaussures (séances de SYLAS) à l'intervalle → tâche de rappel ; la cocher remet le compteur à zéro (8 h 05) | 5   | Livré |
 
-L'arrivée à la salle (Raccourci) note une séance « à confirmer » avec la séance suivante ; la séance de la montre la confirme seule.
+L'arrivée à la salle (Raccourci) note une séance « à confirmer » avec la séance suivante ; la séance de la montre la confirme seule. Depuis le 30/12/2026, chaque ouverture suivante de l'application de la salle pendant la même visite compte comme un passage : à partir de deux, SYLAS propose une durée (« environ 1 h 35 ») et la confirmation tient en un geste — « Oui, faite » ou « Pas de séance », la durée se corrigeant dans un volet replié ; « Tout confirmer » quand plusieurs séances attendent ([note](../evolutions/2026-12-30-e-sport-passages-et-confirmation.md)).
 
 ## Éléments
 

@@ -213,10 +213,13 @@ test("à la salle : l'arrivée prépare la séance A, confirmée d'un clic", asy
 
   await page.goto("/sport");
   const todayPanel = page.getByRole("region", { name: /Aujourd'hui/ });
-  await expect(todayPanel.getByText(/Arrivée à Basic-Fit Exemple à .+ — séance A — Poussée : à confirmer\./)).toBeVisible();
+  // Une question, deux boutons ; la durée se corrige dans un volet replié (30/12/2026).
+  await expect(todayPanel.getByText(/Basic-Fit Exemple, aujourd'hui à .+ — séance A — Poussée \?/)).toBeVisible();
+  await expect(todayPanel.getByText(/Un seul passage reçu : pas de durée estimée\./)).toBeVisible();
   await expectNoA11yViolations(page);
+  await todayPanel.getByText("Corriger la durée").click();
   await todayPanel.getByLabel("Durée (min)").fill("50");
-  await todayPanel.getByRole("button", { name: /^Séance faite : arrivée de/ }).click();
+  await todayPanel.getByRole("button", { name: /^Oui, faite : arrivée de/ }).click();
   await expect(todayPanel.getByText(/Séance du jour faite : A — Poussée\. ✓/)).toBeVisible();
   await expect(page.getByRole("region", { name: /Cette semaine/ }).getByRole("link", { name: "Séance A — Poussée" })).toBeVisible();
   const done = (await pool.query(`SELECT status, source, duration_seconds, place FROM workouts WHERE source = 'basic_fit'`)).rows;

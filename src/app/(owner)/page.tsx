@@ -13,6 +13,8 @@ import { TaskList } from "@/components/tasks/task-list";
 import { SlotList } from "@/components/health/slots";
 import { HabitChecklist } from "@/components/journal/journal-forms";
 import { PendingWorkoutActions } from "@/components/sport/workout-forms";
+import { spokenMinutes } from "@/domains/sport/checkins";
+import { visitEstimates } from "@/domains/sport/workouts";
 import { toTaskItem } from "@/components/tasks/to-item";
 import { DayFeed } from "@/components/today/day-feed";
 import { feedFiche, meetingUrl, sortFeed, type FeedEntry } from "@/lib/today-feed";
@@ -853,6 +855,10 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     (n) => !(n.source === "automation:relances-crm" && n.href?.endsWith("?onglet=relation") && touched.has(n.item_id ?? "")),
   );
   const pendingVisit = rotation?.pending[0] ?? null;
+  // Durée estimée d'après les passages reçus pendant la visite (30/12/2026).
+  const pendingEstimate = pendingVisit
+    ? ((await visitEstimates(pool, [pendingVisit.id]).catch(() => null))?.get(pendingVisit.id)?.estimate ?? null)
+    : null;
   // Une remarque écartée ne revient pas de la journée (plan unique 11).
   const showLight = lightSession && plan?.kind === "planned" && !dismissed.has("seance-allegee");
   const showClassify = toClassify > 0 && !dismissed.has("a-classer");
@@ -1332,12 +1338,13 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                 {pendingVisit && (
                   <div className="stack" style={{ gap: 6 }}>
                     <p>
-                      Arrivée à {pendingVisit.place ?? "la salle"} à {formatTime(pendingVisit.arrivedAt ?? pendingVisit.startedAt)} : je la
-                      compte comme séance ?
+                      Arrivée à {pendingVisit.place ?? "la salle"} à {formatTime(pendingVisit.arrivedAt ?? pendingVisit.startedAt)}
+                      {pendingEstimate ? `, environ ${spokenMinutes(pendingEstimate.minutes)} sur place` : ""} : je la compte comme séance ?
                     </p>
                     <PendingWorkoutActions
                       id={pendingVisit.id}
                       label={`arrivée de ${formatTime(pendingVisit.arrivedAt ?? pendingVisit.startedAt)}`}
+                      estimateMinutes={pendingEstimate?.minutes ?? null}
                     />
                   </div>
                 )}

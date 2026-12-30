@@ -435,6 +435,8 @@ export const EVENT_SCHEMAS = {
     via: z.enum(["apple_health", "manual", "merge", "confirmation", "file"]),
   }),
   "sport.arrival_noted": z.object({ routine: z.boolean() }),
+  // Passage de plus pendant la même visite (30/12/2026) : rien que le fait.
+  "sport.checkin_noted": z.object({}),
   "sport.workout_dismissed": z.object({}),
   "sport.workout_changed": z.object({ fields: z.array(z.string()) }),
   "sport.health_received": z.object({ workouts: count, metrics: count, ignored: count }),
@@ -828,6 +830,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "finance.property_changed": "Finances : bien immobilier",
   "sport.workout_recorded": "Sport : séance enregistrée",
   "sport.arrival_noted": "Sport : arrivée à la salle",
+  "sport.checkin_noted": "Sport : passage à la salle pendant la séance",
   "sport.workout_dismissed": "Sport : arrivée sans séance",
   "sport.workout_changed": "Sport : séance modifiée",
   "sport.health_received": "Apple Santé : envoi reçu",
