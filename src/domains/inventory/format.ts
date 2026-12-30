@@ -148,7 +148,15 @@ export function insuranceTotals<T extends { room: string | null; valueCents: num
 
 // ── Wishlist ─────────────────────────────────────────────────────────────
 
-export const WISH_PRIORITIES = { high: "Très envie", medium: "Envie", low: "Pourquoi pas", someday: "Un jour" } as const;
+// 30/12/2026 : les mots d'Alex, ceux de sa page Notion, dans leur ordre. « Pourquoi pas » reste pour les envies d'avant.
+export const WISH_PRIORITIES = {
+  high: "Alex très heureux",
+  medium: "Alex heureux",
+  work: "Nécessité pour le travail",
+  goal: "Utile pour objectif perso",
+  low: "Pourquoi pas",
+  someday: "Quand je serai riche",
+} as const;
 export type WishPriority = keyof typeof WISH_PRIORITIES;
 export const WISH_PRIORITY_IDS = Object.keys(WISH_PRIORITIES) as [WishPriority, ...WishPriority[]];
 
@@ -234,8 +242,10 @@ export function ratingFromNotion(value: string | null | undefined): number | nul
 export function wishPriorityFromNotion(value: string | null | undefined): WishPriority | null {
   const v = fold(value ?? "");
   if (!v) return null;
-  if (v.includes("tres heureux") || v.includes("necessite")) return "high";
-  if (v.includes("heureux") || v.includes("utile")) return "medium";
+  if (v.includes("tres heureux")) return "high";
+  if (v.includes("necessite")) return "work";
+  if (v.includes("utile")) return "goal";
+  if (v.includes("heureux")) return "medium";
   if (v.includes("riche") || v.includes("un jour")) return "someday";
   if (v.includes("pourquoi pas") || v === "low" || v === "basse") return "low";
   return null;

@@ -12,7 +12,7 @@ import {
   type BookStatus,
   type WishPriority,
 } from "../../domains/inventory/format";
-import { createWish } from "../../domains/inventory/wishes";
+import { createWish, updateWish } from "../../domains/inventory/wishes";
 import type { NotionClient, NotionPage } from "./client";
 import { NOTION_SOURCE } from "./importer";
 import { numberOf, optionNames, pageKey, property, relationIds, textOf, titleOf } from "./knowledge";
@@ -52,6 +52,8 @@ export type PlannedWish = {
   price: number | null;
   priority: WishPriority;
   category: string | null;
+  /** Toutes les catégories reliées dans Notion, dans leur ordre (30/12/2026). */
+  categories: string[];
   url: string | null;
 };
 
@@ -130,15 +132,19 @@ export async function readWishPage(page: NotionPage, titles: Titles, unknown: st
   const priority = wishPriorityFromNotion(priorityText);
   if (priorityText && !priority) unknown.push(`Priorité : ${priorityText}`);
   const categoryProp = property(page, ["Category", "Catégorie"]);
-  const category =
-    categoryProp?.type === "relation" ? (await titles(relationIds(categoryProp).slice(0, 1)))[0] : optionNames(categoryProp)[0];
+  const categories = (categoryProp?.type === "relation" ? await titles(relationIds(categoryProp).slice(0, 8)) : optionNames(categoryProp))
+    .map((c) => c.trim().slice(0, 100))
+    .filter(Boolean)
+    .slice(0, 8);
+  const category = categories[0];
   return {
     externalId: page.id,
     name,
     notes: textOf(property(page, ["Description", "Notes"])).slice(0, 5000) || null,
     price: numberOf(property(page, ["Price", "Prix"])),
     priority: priority ?? "medium",
-    category: category?.slice(0, 100) || null,
+    category: category || null,
+    categories,
     url: externalLink(page, ["Link", "Lien", "URL"]),
   };
 }
@@ -198,13 +204,21 @@ export async function buildInventoryPlan(
   return plan;
 }
 
-export type InventoryCounts = { books: number; wishes: number; existing: number };
+/** `refreshed` : envies déjà importées dont la priorité ou les catégories ont été remises au format de Notion. */
+export type InventoryCounts = { books: number; wishes: number; existing: number; refreshed: number };
 
-/** Écrit le plan, tout ou rien ; ne modifie jamais ce qui a déjà été importé. */
+// Avant le 30/12/2026, l'import ramenait cinq priorités à trois : c'est ce qu'une envie jamais retouchée porte encore.
+const LEGACY_PRIORITY: Partial<Record<WishPriority, WishPriority>> = { work: "high", goal: "medium" };
+
+/**
+ * Écrit le plan, tout ou rien ; ne modifie jamais ce qui a déjà été importé. Une exception (30/12/2026) : une envie
+ * importée avant les cinq priorités et les catégories multiples, et jamais retouchée dans SYLAS, reçoit sa vraie
+ * priorité et toutes ses catégories. Une envie obtenue, ou changée par Alex, reste telle quelle.
+ */
 export async function applyInventoryPlan(pool: Pool, plan: InventoryPlan, actor: Actor = "owner"): Promise<InventoryCounts> {
   return withTransaction(pool, async (client) => {
     const known = await importedKeys(client);
-    const counts: InventoryCounts = { books: 0, wishes: 0, existing: 0 };
+    const counts: InventoryCounts = { books: 0, wishes: 0, existing: 0, refreshed: 0 };
     for (const book of plan.books) {
       if (known.has(pageKey(book.externalId))) {
         counts.existing++;
@@ -217,6 +231,7 @@ export async function applyInventoryPlan(pool: Pool, plan: InventoryPlan, actor:
     for (const wish of plan.wishes) {
       if (known.has(pageKey(wish.externalId))) {
         counts.existing++;
+        if (await refreshWish(client, wish, actor)) counts.refreshed++;
         continue;
       }
       const { externalId, ...input } = wish;
@@ -231,6 +246,24 @@ export async function applyInventoryPlan(pool: Pool, plan: InventoryPlan, actor:
     });
     return counts;
   });
+}
+
+async function refreshWish(client: PoolClient, wish: PlannedWish, actor: Actor): Promise<boolean> {
+  const rows = (
+    await client.query<{ item_id: string; external_id: string; priority: WishPriority; categories: string[] }>(
+      `SELECT w.item_id, i.external_id, w.priority, w.categories FROM wishes w JOIN items i ON i.id = w.item_id
+        WHERE i.source = $1 AND i.external_id IS NOT NULL AND i.archived_at IS NULL AND w.obtained_on IS NULL`,
+      [NOTION_SOURCE],
+    )
+  ).rows;
+  const current = rows.find((r) => pageKey(r.external_id) === pageKey(wish.externalId));
+  if (!current) return false;
+  const untouched =
+    current.priority === (LEGACY_PRIORITY[wish.priority] ?? wish.priority) && current.categories.every((c) => wish.categories.includes(c));
+  const same = current.priority === wish.priority && current.categories.length === wish.categories.length;
+  if (!untouched || same) return false;
+  await updateWish(client, current.item_id, { priority: wish.priority, categories: wish.categories }, actor);
+  return true;
 }
 
 async function importedKeys(client: PoolClient): Promise<Set<string>> {

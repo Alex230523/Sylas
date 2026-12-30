@@ -32,6 +32,12 @@ Bibliothèque, objets, collections, wishlist, prêts et papiers d'identité.
 - Les bandes dessinées (séries et tomes, tomes manquants, scénariste et dessinateur, catalogue de la BnF, rayon à part). — **Lot 12C**.
 - Des meubles plus détaillés (scan 3D à l'iPhone, modèle proposé d'après une photo). — **Lot 12D**.
 
+### Wishlist au format Notion (30/12/2026)
+
+- Cartes ; cinq priorités aux mots d'Alex (plus « Pourquoi pas ») ; plusieurs catégories par envie ; vues « Par priorité », « Par catégorie », « Obtenues » ; ajout et modification dans une fenêtre.
+- L'import Notion garde chaque priorité et toutes les catégories ; rejoué, il remet au format les envies jamais retouchées.
+- Détail : `docs/evolutions/2026-12-30-f-wishlist-format-notion.md`.
+
 ## Données et connecteurs
 
 Open Library (fiche et couverture par l'ISBN, `SYLAS_OPENLIBRARY_URL`), Documents (coffre et Paperless), Finances (transactions d'Actual), CRM (fiches des personnes). Import Notion : « Library » (ou « My Library ») et « Wishlist » (`npm run import:notion -- --bibliotheque … --wishlist …`).
