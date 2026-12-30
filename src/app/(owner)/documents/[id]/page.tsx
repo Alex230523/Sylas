@@ -16,7 +16,9 @@ import { EmploymentHint } from "@/components/documents/employer-forms";
 import { getHint } from "@/domains/documents/employment";
 import { extractionPolicy, getCoverage } from "@/domains/documents/coverage";
 import { coverageState } from "@/domains/documents/coverage-extract";
-import { getDocument } from "@/domains/documents/documents";
+import { getDocument, folderNames } from "@/domains/documents/documents";
+import { writableAddressBookFor } from "@/domains/crm/address-books";
+import { peopleByEmails } from "@/domains/crm/people";
 import { documentReadStatus, getDocumentInsight, NEVER_READ } from "@/domains/documents/reading";
 import { CATEGORIES, expiryLabel, expiryState, formatSize } from "@/domains/documents/format";
 import { getKeyring, getPool } from "@/server/runtime";
@@ -35,14 +37,27 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
   const pool = getPool();
   const document = await getDocument(pool, id, recent ? getKeyring() : null);
   if (!document) notFound();
-  const [links, contexts, insight, readStatus, coverage, hint] = await Promise.all([
+  const [links, contexts, insight, readStatus, coverage, hint, folders, book] = await Promise.all([
     listLinks(pool, id),
     listContexts(pool),
     document.storage === "vault" && recent ? getDocumentInsight(pool, getKeyring(), id) : Promise.resolve(null),
     documentReadStatus(pool, id),
     recent ? getCoverage(pool, getKeyring(), id) : Promise.resolve(null),
     recent ? getHint(pool, getKeyring(), id) : Promise.resolve(null),
+    folderNames(pool),
+    writableAddressBookFor(pool),
   ]);
+  // Une personne citée dont l'adresse est déjà dans une fiche : on propose de relier, pas de créer.
+  const knownPeople = insight?.people.length
+    ? await peopleByEmails(pool, insight.people.map((p) => p.email).filter(Boolean))
+    : new Map<string, string[]>();
+  const place =
+    insight && (insight.suggestedContextId || insight.suggestedFolder)
+      ? {
+          contextId: insight.suggestedContextId !== document.contextId ? insight.suggestedContextId : null,
+          folder: insight.suggestedFolder !== document.folder ? insight.suggestedFolder : null,
+        }
+      : null;
   const duplicateOf = hint?.duplicateOf ? await getDocument(pool, hint.duplicateOf, getKeyring()) : undefined;
   const policy = extractionPolicy(document);
   const today = localDate();
@@ -61,6 +76,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
           <span className="chip">{vault ? "Coffre chiffré" : "Paperless"}</span>
           <span className="chip">{CATEGORIES[document.category]}</span>
           {document.contextLabel && <ContextChip label={document.contextLabel} color={document.contextColor} />}
+          {document.folder && <span className="chip">Dossier : {document.folder}</span>}
           {document.expiresOn && (
             <span className="due mono" data-tone={state === "expired" ? "late" : state === "soon" ? "today" : undefined}>
               {expiryLabel(document.expiresOn, today)}
@@ -137,6 +153,9 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
             <p className="tiny soft">Reconfirme ton identité pour modifier un document du coffre.</p>
           ) : (
             <DocumentEditForm
+              // Une valeur appliquée depuis « Lu par SYLAS » doit se voir dans le formulaire : un menu déroulant ne
+              // suit pas sa valeur de départ, et « Enregistrer » renverrait alors l'ancienne. On remonte le formulaire.
+              key={[document.category, document.contextId, document.folder, document.documentDate, document.expiresOn].join("|")}
               document={{
                 id: document.id,
                 storage: document.storage,
@@ -146,8 +165,10 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
                 expiresOn: document.expiresOn,
                 remindDays: document.remindDays,
                 contextId: document.contextId,
+                folder: document.folder,
               }}
               contexts={contexts.map((c) => ({ id: c.id, label: c.label }))}
+              folders={folders}
             />
           )}
           {!vault && (
@@ -168,6 +189,26 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
                       facts: insight.facts,
                       suggestedDocumentDate: insight.suggestedDocumentDate,
                       suggestedExpiresOn: insight.suggestedExpiresOn,
+                      suggestedCategory:
+                        insight.suggestedCategory && insight.suggestedCategory !== document.category
+                          ? { id: insight.suggestedCategory, label: CATEGORIES[insight.suggestedCategory] }
+                          : null,
+                      suggestedPlace:
+                        place && (place.contextId || place.folder)
+                          ? {
+                              ...place,
+                              contextLabel: place.contextId ? (contexts.find((c) => c.id === place.contextId)?.label ?? null) : null,
+                            }
+                          : null,
+                      people: insight.people.map((p) => ({
+                        name: p.name,
+                        organization: p.organization,
+                        email: p.email,
+                        phone: p.phone,
+                        role: p.role,
+                        personId: p.personId ?? knownPeople.get(p.email)?.[0] ?? null,
+                        linked: Boolean(p.personId),
+                      })),
                       readAt: insight.readAt.toISOString(),
                     }
                   : null
@@ -176,6 +217,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
               expiresOn={document.expiresOn}
               readable={!NEVER_READ.includes(document.category)}
               status={readStatus}
+              icloud={book !== null}
             />
           </Panel>
         )}

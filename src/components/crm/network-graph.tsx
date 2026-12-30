@@ -8,7 +8,7 @@ import { CONTACT_SHADES, contactAgo, contactShade, inkOn } from "@/domains/crm/n
 import { boundedPlace, fanOut, ringAt, type Point } from "@/domains/crm/network-layout";
 import { LEVEL_LABEL, UNKNOWN_LABEL, type Level } from "@/domains/crm/network-proximity";
 import { api } from "../use-api";
-import { MapAsk } from "./network-ask";
+import { MapAsk, type Spotlight } from "./network-ask";
 import { ArrangeBar, ARROWS, DropCard, MovePad, type Tool } from "./network-arrange";
 import { changeMember, NodeCircles } from "./network-circles";
 import { matchesFilters, NetworkFilters, NO_FILTER, validFilters, type Filters } from "./network-filters";
@@ -102,6 +102,7 @@ export function NetworkGraph({
   centerId,
   people,
   side,
+  spotlight = null,
   touches = NO_TOUCH,
 }: {
   mode: "me" | "person";
@@ -122,6 +123,8 @@ export function NetworkGraph({
   side?: ReactNode;
   /** Les rappels actifs, par personne : la pastille « à recontacter » et le réglage dans la fiche. */
   touches?: Readonly<Record<string, TouchBrief>>;
+  /** « Ma carte » : des personnes à allumer dès l'arrivée (celles d'une ville, depuis la vue Lieux). */
+  spotlight?: Spotlight | null;
 }) {
   const router = useRouter();
   const frame = useRef<HTMLDivElement>(null);
@@ -460,7 +463,7 @@ export function NetworkGraph({
   );
   const map = (
     <div className="stack">
-      {mode === "me" && side && <MapAsk known={known} onLight={setAsked} />}
+      {mode === "me" && side && <MapAsk known={known} onLight={setAsked} spotlight={spotlight} />}
       <NetworkFilters
         filters={active}
         onChange={setFilters}

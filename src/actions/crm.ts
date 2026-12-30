@@ -25,7 +25,15 @@ import {
   setProximity,
 } from "../domains/crm/network";
 import { photoInput, removePhoto, setPhoto } from "../domains/crm/photos";
-import { defineAction } from "./action";
+import {
+  acceptProposals,
+  acceptProposalsInput,
+  attachProposal,
+  attachProposalInput,
+  dismissProposals,
+  dismissProposalsInput,
+} from "../domains/crm/proposals";
+import { defineAction, keyringOf } from "./action";
 
 /**
  * Actions du CRM (lot 15). ADR 0050 : une fiche de personne part dans les
@@ -365,4 +373,34 @@ export const setGroupImportanceAction = defineAction({
   agents: "validation",
   input: groupImportanceInput,
   run: ({ db, actor }, input) => setGroupImportance(db, input, actor),
+});
+
+// Fiches proposées (29/12/2026) : c'est Alex qui choisit qui entre dans son carnet. Un agent peut préparer,
+// jamais décider seul : une fiche créée part dans iCloud.
+export const acceptProposalsAction = defineAction({
+  name: "crm.proposals.accept",
+  module: "crm",
+  summary: "Créer les fiches choisies parmi les personnes proposées (mails et conversations)",
+  effect: "create",
+  agents: "validation",
+  input: acceptProposalsInput,
+  run: (ctx, input) => acceptProposals(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+export const attachProposalAction = defineAction({
+  name: "crm.proposals.attach",
+  module: "crm",
+  summary: "Relier une personne proposée à une fiche qui existe déjà",
+  effect: "update",
+  agents: "validation",
+  input: attachProposalInput,
+  run: (ctx, input) => attachProposal(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+export const dismissProposalsAction = defineAction({
+  name: "crm.proposals.dismiss",
+  module: "crm",
+  summary: "Écarter des personnes proposées : elles ne reviennent plus",
+  effect: "update",
+  agents: "validation",
+  input: dismissProposalsInput,
+  run: ({ db, actor }, input) => dismissProposals(db, input, actor),
 });

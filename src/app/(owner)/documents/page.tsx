@@ -6,7 +6,7 @@ import { RetryImportButton, VaultUploadForm } from "@/components/documents/docum
 import { isRecentAuth } from "@/lib/auth/owner";
 import { listContexts } from "@/lib/contexts/contexts";
 import { localDate } from "@/lib/time";
-import { countExpiringDocuments, listDocuments, PAGE_SIZE } from "@/domains/documents/documents";
+import { countExpiringDocuments, listDocuments, listFolders, PAGE_SIZE } from "@/domains/documents/documents";
 import { CATEGORIES, CATEGORY_IDS, expiryLabel, expiryState, formatSize, type Category } from "@/domains/documents/format";
 import { listImports, type ImportStatus } from "@/domains/documents/imports";
 import { PAPERLESS_CONNECTOR_ID } from "@/connectors/documents-accounts";
@@ -24,7 +24,7 @@ const STATUS: Record<ImportStatus, string> = {
   failed: "échec",
 };
 
-type Search = { q?: string; categorie?: string; rangement?: string; expire?: string; contexte?: string; page?: string };
+type Search = { q?: string; categorie?: string; rangement?: string; expire?: string; contexte?: string; dossier?: string; page?: string };
 
 function hrefWith(current: Search, change: Partial<Search>): string {
   const params = new URLSearchParams();
@@ -49,10 +49,19 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
   const category = CATEGORY_IDS.find((c) => c === search.categorie);
   const storage = search.rangement === "coffre" ? "vault" : search.rangement === "paperless" ? "paperless" : undefined;
   const page = Math.max(1, Math.min(1000, Number(search.page) || 1));
-  const [{ documents, total }, imports, contexts, paperless, expiring] = await Promise.all([
+  const [{ documents, total }, imports, contexts, paperless, expiring, folders] = await Promise.all([
     listDocuments(
       pool,
-      { q: search.q || undefined, category, storage, expiring: search.expire === "1", contextId: search.contexte || undefined, page },
+      {
+        q: search.q || undefined,
+        category,
+        storage,
+        expiring: search.expire === "1",
+        // « - » : sans projet, sans sous-dossier (ce qui reste à ranger).
+        contextId: search.contexte || undefined,
+        folder: search.dossier || undefined,
+        page,
+      },
       recent ? keyring : null,
       today,
     ),
@@ -60,7 +69,19 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
     listContexts(pool),
     getConnector(pool, PAPERLESS_CONNECTOR_ID),
     countExpiringDocuments(pool, today),
+    listFolders(pool),
   ]);
+  // L'arborescence : un projet, ses sous-dossiers. « Sans projet » en dernier.
+  const tree = [...new Set(folders.map((f) => f.contextId))].map((contextId) => {
+    const rows = folders.filter((f) => f.contextId === contextId);
+    return {
+      contextId,
+      label: rows[0]!.contextLabel ?? "Sans projet",
+      count: rows.reduce((sum, f) => sum + f.count, 0),
+      folders: rows,
+    };
+  });
+  const hasFolders = folders.some((f) => f.folder !== null) || tree.length > 1;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const paperlessUrl = typeof paperless?.config.publicUrl === "string" ? paperless.config.publicUrl : null;
 
@@ -95,7 +116,14 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
         </p>
       )}
 
-      <form className="cluster" style={{ alignItems: "flex-end" }} role="search" aria-label="Filtrer les documents">
+      <form
+        // Remonté à chaque changement de filtre : un lien de l'arborescence doit se voir dans les menus déroulants.
+        key={JSON.stringify(search)}
+        className="cluster"
+        style={{ alignItems: "flex-end" }}
+        role="search"
+        aria-label="Filtrer les documents"
+      >
         <label className="field" style={{ flex: "1 1 220px" }}>
           <span>Rechercher</span>
           <input className="input" type="search" name="q" defaultValue={search.q ?? ""} placeholder="Titre, correspondant, étiquette" />
@@ -123,6 +151,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
           <span>Contexte</span>
           <select className="select" name="contexte" defaultValue={search.contexte ?? ""}>
             <option value="">Tous</option>
+            <option value="-">Sans projet</option>
             {contexts.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.label}
@@ -130,6 +159,8 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
             ))}
           </select>
         </label>
+        {/* Le sous-dossier choisi dans l'arborescence reste choisi quand on affine les filtres. */}
+        {search.dossier && <input type="hidden" name="dossier" value={search.dossier} />}
         <label className="toggle">
           <input type="checkbox" name="expire" value="1" defaultChecked={search.expire === "1"} /> À renouveler
         </label>
@@ -142,6 +173,52 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
           </Link>
         )}
       </form>
+
+      {/* 29/12/2026 : les documents par projet, puis par sous-dossier. Un projet se replie. */}
+      {hasFolders && (
+        <nav className="panel" aria-labelledby="dossiers">
+          <h2 id="dossiers" className="lbl">
+            <span>Dossiers</span>
+          </h2>
+          <div className="doc-tree">
+            {tree.map((project) => {
+              const key = project.contextId ?? "-";
+              const current = search.contexte === key;
+              return (
+                <details key={key} open={current || tree.length <= 4}>
+                  <summary>
+                    <span>{project.label}</span>
+                    <span className="tiny muted">{project.count}</span>
+                  </summary>
+                  <ul>
+                    <li>
+                      <Link
+                        className="lnk"
+                        href={hrefWith({}, { contexte: project.contextId ?? "-" })}
+                        aria-current={current && !search.dossier ? "page" : undefined}
+                      >
+                        Tout le projet
+                      </Link>
+                    </li>
+                    {project.folders.map((f) => (
+                      <li key={f.folder ?? "-"}>
+                        <Link
+                          className="lnk"
+                          href={hrefWith({}, { contexte: project.contextId ?? "-", dossier: f.folder ?? "-" })}
+                          aria-current={current && search.dossier === (f.folder ?? "-") ? "page" : undefined}
+                        >
+                          {f.folder ?? "Sans sous-dossier"}
+                        </Link>{" "}
+                        <span className="tiny muted">{f.count}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              );
+            })}
+          </div>
+        </nav>
+      )}
 
       <section className="panel" aria-labelledby="liste">
         <h2 id="liste" className="lbl">
@@ -181,6 +258,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
                             <ContextChip label={d.contextLabel} color={d.contextColor} />
                           </>
                         )}
+                        {d.folder && <span className="tiny muted"> · {d.folder}</span>}
                       </td>
                       <td>{CATEGORIES[d.category as Category]}</td>
                       <td className="tiny wide-only">

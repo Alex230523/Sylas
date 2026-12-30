@@ -165,6 +165,18 @@ function nameTable(): Map<string, CountryCode> {
   return table;
 }
 
+/** « Lisbonne, Portugal » → ville et pays ; « Portugal » → le pays seul. Sert à rapprocher un voyage du carnet. */
+export function destinationPlace(text: string): { city: string | null; countryCode: CountryCode | null } {
+  const parts = text
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const whole = countryCodeFromName(text);
+  if (whole) return { city: null, countryCode: whole };
+  const country = parts.length > 1 ? countryCodeFromName(parts[parts.length - 1]) : null;
+  return { city: parts[0] ?? null, countryCode: country };
+}
+
 /** « Japan », « Japon », « jp » → « JP » ; null si le nom n'évoque aucun pays connu. */
 export function countryCodeFromName(name: string | null | undefined): CountryCode | null {
   if (!name) return null;

@@ -6,6 +6,7 @@ import { NetworkCircles } from "@/components/crm/network-circles";
 import { NetworkOrganizations } from "@/components/crm/network-organizations";
 import { NetworkGroups } from "@/components/crm/network-groups";
 import { Panel } from "@/components/hud";
+import { cityOf, contactsMap, type MapFilter } from "@/domains/crm/geography";
 import { myNetwork } from "@/domains/crm/network";
 import { LEVEL_LABEL, UNKNOWN_LABEL, type Level } from "@/domains/crm/network-proximity";
 import { listPeople } from "@/domains/crm/people";
@@ -27,10 +28,17 @@ export const dynamic = "force-dynamic";
  */
 const BIRTHDAY_DAYS = 14;
 
-export default async function NetworkPage() {
+const KIND = { perso: "domicile", travail: "travail", autre: "autre" } as const;
+
+export default async function NetworkPage({ searchParams }: { searchParams: Promise<{ ville?: string; filtre?: string }> }) {
   await requireOwnerPage();
   const pool = getPool();
   const today = localDate();
+  // Étape 3 : « Voir leurs liens » depuis une ville de la vue Lieux. La clé est relue dans le carnet, jamais crue.
+  const { ville, filtre } = await searchParams;
+  const filter: MapFilter = filtre === "perso" || filtre === "travail" ? filtre : "tout";
+  const city = ville && ville.length <= 200 ? cityOf(await contactsMap(pool, filter), ville) : null;
+  const back = `/contacts/carte${filter === "tout" ? "" : `?filtre=${filter}`}`;
   const [view, touches, soon] = await Promise.all([
     myNetwork(pool),
     listTouches(pool, { today }),
@@ -63,6 +71,14 @@ export default async function NetworkPage() {
         circles={view.circles}
         periphery={view.periphery}
         centerId="moi"
+        spotlight={
+          city && {
+            label: `À ${city.name} (${city.country})`,
+            note: "D'après les adresses actuelles du carnet. Les liens dessinés sont ceux que tu as validés.",
+            people: city.people.map((p) => ({ id: p.id, label: p.name, detail: p.kinds.map((k) => KIND[k]).join(", ") })),
+            back: { href: back, label: "Retour à la vue Lieux" },
+          }
+        }
         touches={Object.fromEntries(
           touches.map((t) => [t.personId, { days: t.days, resetOn: t.resetOn, reason: t.reason, state: t.state, dueOn: t.dueOn }]),
         )}

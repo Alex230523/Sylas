@@ -11,6 +11,7 @@ import { localDate } from "@/lib/time";
 import { writableAddressBookFor } from "@/domains/crm/address-books";
 import { listTags } from "@/domains/crm/people";
 import { countDuplicateCandidates } from "@/domains/crm/merge";
+import { countContactProposals } from "@/domains/crm/proposals";
 import { listOrganizations } from "@/domains/crm/organizations";
 import {
   CHANNELS,
@@ -58,7 +59,7 @@ export default async function ContactsPage({
   const layout = params.affichage === "liste" ? "list" : params.affichage === "grille" ? "grid" : settings.layout;
   const filter = directoryFilter(params);
   const limit = Math.min(5000, PAGE * Math.max(1, Number(params.plus) || 1));
-  const [result, tags, contexts, book, duplicates, favorites, lists, organizations] = await Promise.all([
+  const [result, tags, contexts, book, duplicates, favorites, lists, organizations, proposed] = await Promise.all([
     searchDirectory(pool, { ...filter, limit }),
     listTags(pool),
     listContexts(pool),
@@ -67,6 +68,8 @@ export default async function ContactsPage({
     listFavorites(pool),
     listContactLists(pool),
     listOrganizations(pool),
+    // Un compteur ne doit pas faire tomber l'annuaire.
+    countContactProposals(pool).catch(() => 0),
   ]);
   const preset = presetOf(params);
   const projects = projectContexts(contexts.filter((c) => !c.archived_at));
@@ -123,6 +126,12 @@ export default async function ContactsPage({
           <Link className="lnk" href="/contacts/doublons">
             {duplicates ? `Doublons possibles (${duplicates}) →` : "Doublons →"}
           </Link>
+          {/* 29/12/2026 : les personnes avec qui Alex échange et qui n'ont pas de fiche. */}
+          {proposed > 0 && (
+            <Link className="lnk" href="/contacts/proposes">
+              Fiches proposées ({proposed}) →
+            </Link>
+          )}
           {/* V7 08B : la file commune des questions et de la qualité du carnet. */}
           <Link className="lnk" href="/contacts/a-completer">
             À compléter →

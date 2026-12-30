@@ -107,6 +107,8 @@ export const goalInputSchema = z.discriminatedUnion("kind", [
     raceOn: date,
     distanceKm: z.number().min(0.1).max(1000),
     targetMinutes: z.number().int().min(1).max(10_080).nullish(),
+    /** Cible à la seconde (une allure par km ne tombe pas sur une minute ronde) ; l'emporte sur `targetMinutes`. */
+    targetSeconds: z.number().int().min(60).max(604_800).nullish(),
     eventName,
     steps: z.array(goalStepInputSchema).max(20).default([]),
     hallOfFame: z.boolean().default(false),
@@ -121,6 +123,7 @@ export const goalPatchSchema = patchOf(
     raceOn: date,
     distanceKm: z.number().min(0.1).max(1000),
     targetMinutes: z.number().int().min(1).max(10_080).nullable(),
+    targetSeconds: z.number().int().min(60).max(604_800).nullable(),
     steps: z.array(goalStepInputSchema).max(20),
     hallOfFame: z.boolean(),
   }),
@@ -299,7 +302,7 @@ export async function createGoal(db: Queryable, input: z.input<typeof goalInputS
           data.sport,
           data.raceOn,
           Math.round(data.distanceKm * 1000),
-          data.targetMinutes ? data.targetMinutes * 60 : null,
+          data.targetSeconds ?? (data.targetMinutes ? data.targetMinutes * 60 : null),
           data.eventName,
           data.hallOfFame,
         ],
@@ -360,7 +363,9 @@ export async function updateGoal(db: Queryable, id: string, input: z.input<typeo
   const patch = goalPatchSchema.parse(input);
   await withTransaction(db, async (client) => {
     const goal = await lockGoal(client, id);
-    const raceFields = (["eventName", "raceOn", "distanceKm", "targetMinutes", "steps"] as const).filter((k) => patch[k] !== undefined);
+    const raceFields = (["eventName", "raceOn", "distanceKm", "targetMinutes", "targetSeconds", "steps"] as const).filter(
+      (k) => patch[k] !== undefined,
+    );
     if (goal.kind === "volume" && raceFields.length) {
       throw new AppError("INVALID_INPUT", "épreuve, jour, distance et étapes ne concernent qu'une course");
     }
@@ -379,6 +384,7 @@ export async function updateGoal(db: Queryable, id: string, input: z.input<typeo
     if (patch.raceOn !== undefined) set("race_on", patch.raceOn);
     if (patch.distanceKm !== undefined) set("race_distance_m", Math.round(patch.distanceKm * 1000));
     if (patch.targetMinutes !== undefined) set("race_target_seconds", patch.targetMinutes ? patch.targetMinutes * 60 : null);
+    if (patch.targetSeconds !== undefined) set("race_target_seconds", patch.targetSeconds);
     if (patch.hallOfFame !== undefined) set("hall_of_fame", patch.hallOfFame);
     if (moves && goal.status === "achieved") {
       sets.push(`status = 'active'`, `achieved_at = NULL`, `result_item_id = NULL`);

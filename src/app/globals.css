@@ -11210,6 +11210,62 @@ strong.pw-amount {
 }
 
 /* Plan unique 35 : doublons de contacts — une paire par ligne, ses indices en puces, le comparatif. */
+/* Fiches proposées (29/12/2026) : une ligne par personne — case, nom à corriger, d'où elle vient, gestes. */
+.proposal-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.proposal-item {
+  display: grid;
+  grid-template-columns: auto minmax(220px, 1.2fr) minmax(200px, 1fr) auto;
+  gap: 12px 16px;
+  align-items: center;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+.proposal-item:last-child {
+  border-bottom: 0;
+}
+.proposal-check {
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+}
+.proposal-names {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.proposal-facts p {
+  margin: 0;
+}
+.proposal-source {
+  overflow-wrap: anywhere;
+}
+.proposal-actions {
+  justify-content: flex-end;
+}
+.proposal-footer {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+@media (max-width: 900px) {
+  .proposal-item {
+    grid-template-columns: auto 1fr;
+  }
+  .proposal-facts,
+  .proposal-actions {
+    grid-column: 2;
+  }
+  .proposal-actions {
+    justify-content: flex-start;
+  }
+}
 .dup-list {
   gap: 14px;
 }
@@ -11260,6 +11316,46 @@ strong.pw-amount {
 .emergency-notice {
   margin: 0;
   color: var(--warn);
+}
+/* Documents (29/12/2026) : l'arborescence projet › sous-dossier, et les personnes citées par un document lu. */
+.doc-tree {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px 20px;
+  align-items: start;
+}
+.doc-tree summary {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  min-height: 32px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.doc-tree ul {
+  display: grid;
+  gap: 2px;
+  margin: 2px 0 6px;
+  padding: 0 0 0 16px;
+  list-style: none;
+}
+.doc-tree a[aria-current="page"] {
+  font-weight: 700;
+}
+.doc-people {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.doc-people li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
 }
 /* Plan unique 37 : fiche de couverture d'un contrat. */
 .coverage-fields {

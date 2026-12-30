@@ -21,6 +21,16 @@ L'API de Claude accepte un PDF tel quel. Mais le masquage de SYLAS ([ADR 0017](0
 - L'assistant a un outil de lecture `documents` : il cherche dans les résumés et les faits (déchiffrés en mémoire, jamais par une recherche SQL) et rend le lien du fichier. Son résultat est un contenu externe : il **contamine** la conversation, qui ne peut plus rien proposer.
 - La même zone « Déposer » accepte un texte en vrac : Claude (usage `depot`, sans outil) le découpe en tâches, rendez-vous, notes, lieux visités et idées de bucket list, chacun devenant une proposition.
 
+### Mise à jour du 29 décembre 2026 : lecture v2 (rangement et personnes)
+
+Demande d'Alex : tirer davantage du document, proposer où le ranger, et dire quoi mettre à jour ailleurs, toujours avant d'écrire.
+
+- Claude reçoit en plus, **hors des balises du document**, la liste des projets d'Alex (identifiant et nom) et les noms de sous-dossiers déjà utilisés. Ce sont des libellés qu'Alex a choisis ; aucun contenu d'un autre document ne part.
+- Claude rend en plus : un **projet** (liste fermée par le schéma : il ne peut pas en inventer un), un **sous-dossier** (un nom court), au plus 5 **personnes citées** (nom, organisation, adresse, numéro, rôle), et jusqu'à 30 faits.
+- Rien de cela n'est appliqué : la catégorie, le projet et le sous-dossier sont **proposés** sur la fiche (« Appliquer », « Ranger ici ») ; une personne citée ne devient une fiche que sur « Ajouter aux contacts » (action `documents.person.add`, sur validation pour un agent), et elle est alors reliée au document.
+- Les personnes citées sont **chiffrées** avec la lecture (`document_insights.people_enc`, contexte `document:<id>:people`). Le projet et le sous-dossier proposés sont en clair : ce sont des libellés d'Alex, pas un contenu du document. Un sous-dossier est un nom nettoyé (sans barre, 60 caractères) : il ne sert jamais de chemin sur un disque.
+- L'outil `documents` de l'assistant cherche aussi dans le projet et le sous-dossier, et dit où le document est rangé.
+
 ## Conséquences
 
 - Une dépendance de plus, `unpdf` (2,5 Mo, sans dépendance, licence MIT), version exacte.

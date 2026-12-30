@@ -108,7 +108,9 @@ import { warrantyState } from "@/domains/inventory/format";
 import { listLoans } from "@/domains/inventory/loans";
 import { listObjects } from "@/domains/inventory/objects";
 import { weatherBaseUrl } from "@/lib/env";
+import { missedFrom } from "@/connectors/missed";
 import { listConnectors } from "@/connectors/store";
+import { listReceipts } from "@/domains/sport/apple-health";
 import { TodoCard } from "@/components/today/todo-card";
 import { mailsNeedingAttention, oldMailsNotShown } from "@/domains/mail/attention";
 import { withoutDuplicateDays } from "@/lib/special-days";
@@ -169,19 +171,32 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const tomorrow = addDays(today, 1);
   // Style Givre : la semaine d'Aujourd'hui commence aujourd'hui (« Les 7 prochains jours »), plus le lundi.
   const weekEnd = addDays(today, 6);
-  const [notifications, contexts, modules, connectors, categories, todayEvents, weekEvents, tomorrowEvents, taskCounts, aiSettings] =
-    await Promise.all([
-      listNotifications(pool, { unreadOnly: true, limit: 5 }),
-      listContexts(pool),
-      listModules(pool),
-      listConnectors(pool),
-      listCategories(pool),
-      listOccurrences(pool, startOfLocalDay(today), startOfLocalDay(tomorrow)),
-      listOccurrences(pool, startOfLocalDay(today), startOfLocalDay(addDays(today, 7))),
-      listOccurrences(pool, startOfLocalDay(tomorrow), startOfLocalDay(addDays(tomorrow, 1))),
-      countTaskViews(pool, today),
-      getAiSettings(pool),
-    ]);
+  const [
+    notifications,
+    contexts,
+    modules,
+    connectors,
+    categories,
+    todayEvents,
+    weekEvents,
+    tomorrowEvents,
+    taskCounts,
+    aiSettings,
+    healthReceipts,
+  ] = await Promise.all([
+    listNotifications(pool, { unreadOnly: true, limit: 5 }),
+    listContexts(pool),
+    listModules(pool),
+    listConnectors(pool),
+    listCategories(pool),
+    listOccurrences(pool, startOfLocalDay(today), startOfLocalDay(tomorrow)),
+    listOccurrences(pool, startOfLocalDay(today), startOfLocalDay(addDays(today, 7))),
+    listOccurrences(pool, startOfLocalDay(tomorrow), startOfLocalDay(addDays(tomorrow, 1))),
+    countTaskViews(pool, today),
+    getAiSettings(pool),
+    // « Ce qui n'est pas passé » (29/12/2026) : le dernier envoi d'Apple Santé, une ligne lue par sa date.
+    listReceipts(pool, 1),
+  ]);
   const on = (id: string) => modules.find((m) => m.id === id)?.enabled ?? false;
   const agendaOn = on("agenda");
   const tasksOn = on("taches");
@@ -801,6 +816,23 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       text: hub.newRequests > 1 ? `${hub.newRequests} nouvelles demandes` : "1 nouvelle demande",
       href: "/hub",
       action: "Ouvrir",
+    });
+  // « Ce qui n'est pas passé » : une seule ligne, qui mène au bloc des relances (Connecteurs). La relève du Mac
+  // n'est pas relue ici (trois requêtes de plus sur la page la plus ouverte) : elle a sa ligne dans Messages.
+  const missed = missedFrom({ connectors, relay: null, lastReceipt: on("sport") ? (healthReceipts[0]?.receivedAt ?? null) : null });
+  if (missed.length > 0)
+    facts.unshift({
+      kind: "À relancer",
+      text:
+        missed.length === 1
+          ? `${missed[0]!.label} n'est pas passé`
+          : `${missed.length} sources ne sont pas passées (${missed
+              .slice(0, 3)
+              .map((m) => m.label)
+              .join(", ")}${missed.length > 3 ? "…" : ""})`,
+      href: "/connecteurs#pas-passe",
+      action: "Relancer",
+      tone: missed.some((m) => m.tone === "critical") ? "critical" : "warning",
     });
 
   // ── SYLAS a remarqué ───────────────────────────────────────────────────
