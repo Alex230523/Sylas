@@ -1,12 +1,16 @@
 import os from "node:os";
 import path from "node:path";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { createPool, type Pool } from "../../src/lib/db";
 import { addDays, localDate } from "../../src/lib/time";
 import { overdueLoanReminders } from "../../src/automations/inventory-reminders";
 import { createBook, getBook } from "../../src/domains/inventory/books";
-import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
+import { storeInVault } from "../../src/domains/documents/documents";
+import { attachDocument, createObject } from "../../src/domains/inventory/objects";
+import { parseKeyring } from "../../src/lib/crypto/field-encryption";
+import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_FAKE_AI_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
+import { FakeAnthropicRemote, reply } from "../support/fake-anthropic";
 import { FAKE_COVER } from "../support/fake-openlibrary";
 import { expectNoA11yViolations } from "./a11y";
 
@@ -268,4 +272,51 @@ test("assurance et vue d'ensemble : la liste par pièce, imprimable", async () =
   await expect(page.getByRole("heading", { name: "Papiers d'identité" })).toBeVisible();
   await expect(page.getByText("Tente e2e fictive").first()).toBeVisible();
   await expectNoA11yViolations(page);
+});
+
+test("ticket d'achat : la facture reliée à un objet remplit les champs vides de sa fiche, pas ceux d'Alex", async () => {
+  const ai = new FakeAnthropicRemote(E2E_FAKE_AI_URL);
+  const keyring = parseKeyring(E2E_ENCRYPTION_KEYS);
+  const objectId = await createObject(pool, { name: "Montre e2e fictive", brand: "Marque d'Alex" }, "owner");
+  const documentId = await storeInVault(
+    pool,
+    keyring,
+    { title: "Facture montre e2e", category: "facture" },
+    { name: "facture.pdf", bytes: await readFile("tests/fixtures/contrat-fictif.pdf") },
+    "owner",
+  );
+  await attachDocument(pool, objectId, documentId, "owner");
+  // La lecture par Claude demande une connexion récente, comme celle d'un document.
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+  try {
+    await ai.reset();
+    await ai.queue(
+      reply.json({
+        found: true,
+        merchant: "Boutique Exemple",
+        purchasedOn: "2026-11-15",
+        price: 219.99,
+        brand: "Autre Marque",
+        model: "FR-70",
+        serial: "",
+        warrantyMonths: null,
+      }),
+    );
+    await page.goto(`/inventaire/objets/${objectId}`);
+    const docs = page.getByRole("region", { name: /^Facture et garantie/ });
+    await docs.getByRole("button", { name: "Remplir la fiche depuis Facture montre e2e" }).click();
+    await expect(docs.getByRole("status")).toContainText(
+      "Rempli : date d'achat, prix, modèle, fin de garantie (Boutique Exemple). Garantie : deux ans à partir de l'achat, la garantie légale. Laissé tel quel : marque. Vérifie la fiche.",
+    );
+    // La fiche montre les valeurs lues, et garde la marque écrite par Alex.
+    await expect(page.getByLabel("Acheté le (facultatif)")).toHaveValue("2026-11-15");
+    await expect(page.getByLabel("Marque (facultatif)")).toHaveValue("Marque d'Alex");
+    await expect(page.getByLabel("Garantie jusqu'au (facultatif)")).toHaveValue("2028-11-15");
+    await expectNoA11yViolations(page);
+    if (process.env.SYLAS_E2E_CAPTURES)
+      await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/objet-ticket.png`, fullPage: true });
+  } finally {
+    await pool.query(`UPDATE "session" SET "createdAt" = now() - interval '1 hour'`).catch(() => {});
+    await pool.query(`DELETE FROM items WHERE id = ANY($1::uuid[])`, [[objectId, documentId]]).catch(() => {});
+  }
 });

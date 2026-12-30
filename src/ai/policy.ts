@@ -65,6 +65,7 @@ export const PURPOSE_DATA: Record<Purpose, readonly DataCategory[]> = {
   genres: ["publique"],
   depot: ["personnelle"],
   documents: ["personnelle", "tiers"],
+  ticket: ["personnelle", "tiers"],
   synonymes: ["personnelle", "tiers"],
   redaction: ["personnelle", "tiers"],
   "conseil-sport": ["personnelle", "sante"],

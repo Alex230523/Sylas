@@ -1,3 +1,4 @@
+import { ReceiptFill } from "@/components/inventory/receipt-fill";
 import { LodgingSelect } from "@/components/inventory/lodging-controls";
 import { listLodgings, lodgingOf } from "@/domains/inventory/lodgings";
 import Link from "@/components/link";
@@ -75,6 +76,8 @@ export default async function ObjectPage({ params }: { params: Promise<{ id: str
       <div className="g">
         <Panel id="fiche" title="Fiche" span={8}>
           <ObjectForm
+            // Un ticket lu remplit des champs : la fiche se remonte pour les montrer.
+            key={[object.purchasedOn, object.priceCents, object.brand, object.model, object.serial, object.warrantyUntil].join("|")}
             object={{
               id: object.id,
               name: object.name,
@@ -156,16 +159,22 @@ export default async function ObjectPage({ params }: { params: Promise<{ id: str
         </Panel>
         <Panel id="documents" title="Facture et garantie" aside={<b>{documents.length}</b>} span={6}>
           {documents.length === 0 ? (
-            <Empty>Aucun document relié. Range d&apos;abord la facture dans Documents, puis relie-la ici.</Empty>
+            <Empty>
+              Aucun document relié. Range d&apos;abord le ticket ou la facture dans Documents, puis relie-le ici : « Remplir la fiche » le
+              fera lire (PDF seulement) et complétera les champs vides.
+            </Empty>
           ) : (
             <ul className="list" style={{ gap: 6 }}>
               {documents.map((d) => (
-                <li key={d.id} className="row">
+                <li key={d.id} className="row" style={{ flexWrap: "wrap" }}>
                   <span>
                     <Link href={`/documents/${d.id}`}>{d.title}</Link>
                     <span className="tiny soft"> · {categoryLabel(d.category)}</span>
                   </span>
-                  <UnlinkButton path={`/api/inventaire/objets/${object.id}/documents/${d.id}`} label={d.title} />
+                  <span className="cluster">
+                    <ReceiptFill objectId={object.id} documentId={d.id} title={d.title} />
+                    <UnlinkButton path={`/api/inventaire/objets/${object.id}/documents/${d.id}`} label={d.title} />
+                  </span>
                 </li>
               ))}
             </ul>

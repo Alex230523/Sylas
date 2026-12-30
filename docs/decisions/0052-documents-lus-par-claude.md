@@ -31,6 +31,17 @@ Demande d'Alex : tirer davantage du document, proposer où le ranger, et dire qu
 - Les personnes citées sont **chiffrées** avec la lecture (`document_insights.people_enc`, contexte `document:<id>:people`). Le projet et le sous-dossier proposés sont en clair : ce sont des libellés d'Alex, pas un contenu du document. Un sous-dossier est un nom nettoyé (sans barre, 60 caractères) : il ne sert jamais de chemin sur un disque.
 - L'outil `documents` de l'assistant cherche aussi dans le projet et le sous-dossier, et dit où le document est rangé.
 
+### Mise à jour du 30 décembre 2026 : le ticket d'achat d'un objet
+
+Demande d'Alex : « pouvoir mettre un ticket preuve d'achat sur un objet, et ça remplit tout automatiquement ».
+
+- Sur la fiche d'un objet, « Remplir la fiche » fait lire par Claude un document **déjà relié à cet objet** (usage `ticket`, Haiku, prompt `ticket-v1`, sans outil). Claude reçoit le nom de l'objet (un libellé d'Alex) pour choisir la bonne ligne d'une facture.
+- **Toutes les protections ci-dessus tiennent** : texte du PDF extrait sur place, masqué, encadré ; une photo ou un scan sans texte ne part pas ; identité et santé jamais.
+- **Exception voulue à « Claude propose, Alex valide »** : la lecture écrit dans la fiche. Elle est bornée : c'est Alex qui clique, document par document ; seuls les **champs vides** sont remplis (date d'achat, prix, marque, modèle, numéro de série, fin de garantie) ; ce qu'Alex a écrit n'est jamais remplacé ; l'écran dit ce qui a été rempli et ce qui a été laissé ; une valeur impossible (date future, prix négatif) est écartée.
+- Sans garantie écrite, la fin de garantie est la garantie légale de deux ans à partir de la date d'achat, comme pour les commandes Amazon ; l'écran le dit.
+- Le journal d'audit (`inventory.object_read_by_ai`) garde les noms des champs, jamais leurs valeurs.
+- **Non retenu, malgré le « oui » d'Alex à la lecture des papiers par Claude** : lire une **photo** de ticket, ou un **papier d'identité**. Une image ne peut pas être masquée avant l'envoi, et une carte d'identité porte le numéro national : les envoyer affaiblirait une protection. À rouvrir avec un OCR local (le texte lu sur place, puis masqué), pas en envoyant l'image.
+
 ## Conséquences
 
 - Une dépendance de plus, `unpdf` (2,5 Mo, sans dépendance, licence MIT), version exacte.

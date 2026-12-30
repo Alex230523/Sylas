@@ -205,6 +205,7 @@ export const AUDIT_ACTIONS = [
   "inventory.object_removed",
   "inventory.wish_removed",
   "inventory.consumable_removed",
+  "inventory.object_read_by_ai",
   // Lot 9 · Maison connectée et Streameo (ADR 0035).
   "home.connected",
   "home.disconnected",

@@ -55,6 +55,10 @@ Bibliothèque, objets, collections, wishlist, prêts et papiers d'identité.
 - Onglet « Logements » : un sous-onglet par logement utilisé (« Chez moi », Homestead, biens de Finances cochés « J'utilise ce logement »), avec les objets et consommables qui y sont rangés ; « Rangé dans » sur les fiches ; « Tout ranger ici ».
 - Détail : `docs/evolutions/2026-12-30-h-inventaire-logements.md`.
 
+### Ticket d'achat lu (30/12/2026)
+
+- Sur la fiche d'un objet, « Remplir la fiche » fait lire par Claude le ticket ou la facture en PDF relié à l'objet, et remplit les champs vides (date d'achat, prix, marque, modèle, numéro de série, fin de garantie). Une photo n'est pas lue. Détail : ADR 0052 (mise à jour du 30/12) et `docs/evolutions/2026-12-30-i-ticket-d-achat.md`.
+
 ## Données et connecteurs
 
 Open Library (fiche et couverture par l'ISBN, `SYLAS_OPENLIBRARY_URL`), Documents (coffre et Paperless), Finances (transactions d'Actual), CRM (fiches des personnes). Import Notion : « Library » (ou « My Library ») et « Wishlist » (`npm run import:notion -- --bibliotheque … --wishlist …`).
