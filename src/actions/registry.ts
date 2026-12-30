@@ -612,6 +612,7 @@ const ACTIONS = {
   "health.shopping.list.rename": health.renameShoppingListAction,
   "health.shopping.list.remove": health.removeShoppingListAction,
   "health.shopping.list.link": health.linkShoppingListAction,
+  "health.shopping.list.aisles": health.orderShoppingListAislesAction,
   "health.shopping.done": health.setShoppingDoneAction,
   "health.shopping.remove": health.removeShoppingAction,
   "health.shopping.clear": health.clearShoppingAction,

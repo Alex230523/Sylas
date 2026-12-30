@@ -40,3 +40,8 @@
 - Fait : panneau « Budget courses » à côté de la liste (dépensé, prévu, reste du mois), lu dans les catégories de courses du budget personnel.
 - Testé : unitaire `courses-budget` (noms reconnus), intégration `courses-budget` (somme, mois, absence de catégorie). Pas de test de bout en bout : la base de ces tests n'a pas de budget relié, le panneau n'y apparaît pas.
 - Jamais vu avec le vrai budget d'Alex : le nom de ses catégories n'est pas connu ici.
+
+## Suite du même jour : ordre des rayons par magasin
+
+- Fait : un ordre de rayons par liste, réglable dans « Cette liste », suivi sur la liste et en mode magasin. Nouvelle migration `202612301410_courses_ordre_rayons.sql`, à appliquer avec celle des listes.
+- Testé : unitaire `shopping-aisles`, intégration `courses-listes`, bout en bout `courses` (réglage, effet sur la liste et en mode magasin, retour à l'ordre habituel).

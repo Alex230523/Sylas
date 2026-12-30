@@ -598,7 +598,14 @@ const writesGoThroughActions = {
           },
           {
             name: "@/domains/health/shopping-lists",
-            importNames: ["createShoppingList", "renameShoppingList", "removeShoppingList", "linkShoppingListEvent", "moveShoppingItem"],
+            importNames: [
+              "createShoppingList",
+              "renameShoppingList",
+              "removeShoppingList",
+              "linkShoppingListEvent",
+              "setShoppingListAisles",
+              "moveShoppingItem",
+            ],
             message: "Écriture d'une liste de courses : passer par une action (ownerAction, ADR 0045).",
           },
           {

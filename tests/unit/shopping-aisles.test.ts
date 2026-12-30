@@ -3,6 +3,7 @@ import {
   AISLES,
   alreadyInGarden,
   ENTRY_MAX,
+  aisleOrder,
   groupByAisle,
   guessAisle,
   parseShoppingEntry,
@@ -98,5 +99,23 @@ describe("champ unique de la liste de courses", () => {
   it("au plus trente articles d'un coup, des noms de 200 caractères au plus", () => {
     expect(parseShoppingEntry(Array.from({ length: 50 }, (_, i) => `article ${i}`).join(","))).toHaveLength(ENTRY_MAX);
     expect(parseShoppingEntry("a".repeat(300))[0]!.label).toHaveLength(200);
+  });
+});
+
+describe("ordre des rayons d'un magasin", () => {
+  it("met les rayons choisis d'abord, ignore les inconnus et les doublons, garde tous les rayons", () => {
+    const order = aisleOrder(["boulangerie", "inconnu", "boulangerie", "frais"]);
+    expect(order.slice(0, 2)).toEqual(["boulangerie", "frais"]);
+    expect(order).toHaveLength(aisleOrder().length);
+    expect(new Set(order).size).toBe(order.length);
+  });
+
+  it("range les articles dans cet ordre", () => {
+    const items = [
+      { label: "Pommes", aisle: "fruits-legumes" as const },
+      { label: "Pain", aisle: "boulangerie" as const },
+    ];
+    expect(groupByAisle(items).map((g) => g.id)).toEqual(["fruits-legumes", "boulangerie"]);
+    expect(groupByAisle(items, ["boulangerie"]).map((g) => g.id)).toEqual(["boulangerie", "fruits-legumes"]);
   });
 });

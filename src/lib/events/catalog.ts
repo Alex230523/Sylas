@@ -397,6 +397,7 @@ export const EVENT_SCHEMAS = {
       "list_renamed",
       "list_removed",
       "list_linked",
+      "list_ordered",
       "list_unlinked",
     ]),
     automatic: z.boolean(),

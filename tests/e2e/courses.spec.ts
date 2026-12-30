@@ -245,6 +245,29 @@ test("listes par magasin : créer une liste, y ranger des articles (menu et glis
   await expect(page.getByRole("checkbox", { name: `Café ${TAG}` })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: `Bananes ${TAG}` })).toHaveCount(0);
 
+  // L'ordre des rayons de ce magasin : le frais avant les fruits et légumes, ici et au magasin.
+  await pool.query("UPDATE shopping_list_items SET list_id = $1 WHERE label = $2", [listId, `Bananes ${TAG}`]);
+  await page.goto(`/courses?liste=${listId}`);
+  const aisles = () => page.getByRole("region", { name: "À acheter" }).locator("section.aisle h3");
+  await expect(aisles().first()).toContainText("Fruits et légumes");
+  const order = page.getByRole("region", { name: "Cette liste" }).locator("details", { hasText: "Ordre des rayons" });
+  await order.locator("summary").click();
+  await order.getByRole("button", { name: "Monter Frais" }).click();
+  await expect(order.getByRole("listitem").nth(1)).toContainText("Frais");
+  await order.getByRole("button", { name: "Monter Frais" }).click();
+  await expect(order.getByRole("listitem").first()).toContainText("Frais");
+  await expect(order.getByRole("button", { name: "Monter Frais" })).toBeDisabled();
+  await expect(aisles().first()).toContainText("Frais");
+  await expectNoA11yViolations(page);
+  if (folder) await page.screenshot({ path: `${folder}/courses-ordre-rayons-1440.png`, fullPage: true });
+  await page.goto(`/courses?magasin=1&liste=${listId}`);
+  await expect(aisles().first()).toContainText("Frais");
+  await page.goto(`/courses?liste=${listId}`);
+  await order.locator("summary").click();
+  await order.getByRole("button", { name: "Remettre l'ordre habituel" }).click();
+  await expect(aisles().first()).toContainText("Fruits et légumes");
+  await pool.query("UPDATE shopping_list_items SET list_id = NULL WHERE label = $1", [`Bananes ${TAG}`]);
+
   // Supprimer la liste : ses articles retournent « À ranger ».
   await page.goto(`/courses?liste=${listId}`);
   page.once("dialog", (dialog) => void dialog.accept());

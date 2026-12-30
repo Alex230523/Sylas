@@ -8,6 +8,7 @@ import {
   moveShoppingItem,
   removeShoppingList,
   renameShoppingList,
+  setShoppingListAisles,
   shoppingListsOfEvent,
 } from "@/domains/health/shopping-lists";
 import { listEvents } from "@/lib/events/events";
@@ -182,5 +183,25 @@ describe("listes de courses par magasin", () => {
     // Sans liste : tout ce qui est coché, comme avant.
     await setShoppingDone(db.pool, missing, true, "owner");
     expect(await clearDoneShopping(db.pool, "owner")).toBe(1);
+  });
+
+  it("ordre des rayons par magasin : les rayons choisis d'abord, les autres ensuite ; un rayon inconnu ou en double est refusé", async () => {
+    const id = await createShoppingList(db.pool, { name: "Marché du jeudi fictif" }, "owner");
+    const of = async () => (await listShoppingLists(db.pool, now)).find((l) => l.id === id)!.aisles;
+    const usual = await of();
+    expect(usual[0]).toBe("fruits-legumes");
+
+    await setShoppingListAisles(db.pool, id, { aisles: ["boulangerie", "frais"] }, "owner");
+    const ordered = await of();
+    expect(ordered.slice(0, 2)).toEqual(["boulangerie", "frais"]);
+    expect([...ordered].sort()).toEqual([...usual].sort());
+
+    await expect(setShoppingListAisles(db.pool, id, { aisles: ["boulangerie", "boulangerie"] }, "owner")).rejects.toThrow();
+    await expect(runAction(db.pool, { kind: "owner" }, "health.shopping.list.aisles", { id, aisles: ["rayon-inventé"] })).rejects.toThrow();
+    await runAction(db.pool, { kind: "owner" }, "health.shopping.list.aisles", { id, aisles: [] });
+    expect(await of()).toEqual(usual);
+    const events = (await listEvents(db.pool, { type: "shopping.list_changed", limit: 200 })).map((e) => e.payload);
+    expect(JSON.stringify(events)).toContain("list_ordered");
+    expect(JSON.stringify(events)).not.toContain("boulangerie");
   });
 });

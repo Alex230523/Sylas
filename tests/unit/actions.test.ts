@@ -109,6 +109,7 @@ describe("règle commune d'autorisation (ADR 0045)", () => {
       "health.shopping.clear",
       "health.shopping.done",
       // Listes par magasin (ADR 0080) : comme la liste, sans connexion récente.
+      "health.shopping.list.aisles",
       "health.shopping.list.create",
       "health.shopping.list.link",
       "health.shopping.list.remove",

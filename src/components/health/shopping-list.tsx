@@ -83,12 +83,15 @@ export function ShoppingList({
   lists = [],
   target = null,
   mixed = false,
+  aisleOrder = [],
 }: {
   items: ShoppingRow[];
   store?: boolean;
   lists?: ListOption[];
   target?: string | null;
   mixed?: boolean;
+  /** L'ordre des rayons du magasin, quand une seule liste est à l'écran. */
+  aisleOrder?: AisleId[];
 }) {
   // Le tri choisi par Alex ; sans choix, par magasin quand plusieurs listes sont à l'écran, par rayon dans une seule.
   const [chosen, setSort] = useState<Sort | null>(null);
@@ -103,10 +106,10 @@ export function ShoppingList({
   const open = shown.filter((i) => !i.done);
   const done = shown.filter((i) => (store ? i.inBasket : i.done));
   // Dans un magasin, l'ordre des rayons ; sinon, ce qu'Alex a choisi.
-  const byAisle = (rows: ShoppingRow[]) => groupByAisle(rows).flatMap((g) => g.items);
+  const byAisle = (rows: ShoppingRow[]) => groupByAisle(rows, aisleOrder).flatMap((g) => g.items);
   const groups: { id: string; label: string; items: ShoppingRow[] }[] =
     store || sort === "rayon"
-      ? groupByAisle(open)
+      ? groupByAisle(open, aisleOrder)
       : sort === "ajout"
         ? [{ id: "tout", label: "Tout", items: open }]
         : [{ id: "a-ranger", label: "À ranger", items: byAisle(open.filter((i) => !lists.some((l) => l.id === i.listId))) }]
@@ -463,11 +466,14 @@ export function ShoppingListSettings({
   name,
   eventId,
   events,
+  aisles,
 }: {
   id: string;
   name: string;
   eventId: string | null;
   events: { id: string; label: string }[];
+  /** Tous les rayons, dans l'ordre de ce magasin. */
+  aisles: AisleId[];
 }) {
   const router = useRouter();
   const { busy, error, notice, run } = useAction();
@@ -515,6 +521,52 @@ export function ShoppingListSettings({
           Renommer
         </button>
       </form>
+      <details className="shop-more">
+        <summary>Ordre des rayons dans ce magasin</summary>
+        <p className="tiny muted" style={{ marginTop: 0 }}>
+          Mets les rayons dans l&apos;ordre où tu les traverses : la liste suivra, ici et en mode magasin.
+        </p>
+        <ol className="list" style={{ gap: 4 }}>
+          {aisles.map((aisleId, index) => {
+            const label = AISLES.find((a) => a.id === aisleId)!.label;
+            const move = (to: number) => {
+              const next = [...aisles];
+              next.splice(to, 0, ...next.splice(index, 1));
+              void run(() => api(`/api/shopping/listes/${id}/rayons`, { method: "PUT", body: { aisles: next } }));
+            };
+            return (
+              <li key={aisleId} className="row" style={{ alignItems: "center" }}>
+                <span>{label}</span>
+                <span className="cluster" style={{ gap: 4, flexWrap: "nowrap" }}>
+                  <button type="button" className="btn small" disabled={busy || index === 0} onClick={() => move(index - 1)}>
+                    <span aria-hidden="true">↑</span>
+                    <span className="sr">Monter {label}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn small"
+                    disabled={busy || index === aisles.length - 1}
+                    onClick={() => move(index + 1)}
+                  >
+                    <span aria-hidden="true">↓</span>
+                    <span className="sr">Descendre {label}</span>
+                  </button>
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+        <button
+          type="button"
+          className="btn small"
+          disabled={busy}
+          onClick={() =>
+            void run(() => api(`/api/shopping/listes/${id}/rayons`, { method: "PUT", body: { aisles: [] } }), "Ordre habituel remis.")
+          }
+        >
+          Remettre l&apos;ordre habituel
+        </button>
+      </details>
       <div>
         <button
           type="button"

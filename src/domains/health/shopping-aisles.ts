@@ -268,8 +268,19 @@ export function guessAisle(label: string): AisleId {
 }
 
 /** Range des articles par rayon, dans l'ordre du magasin ; un rayon vide n'apparaît pas. */
-export function groupByAisle<T extends { aisle: AisleId }>(items: T[]): { id: AisleId; label: string; items: T[] }[] {
-  return AISLES.map((a) => ({ id: a.id, label: a.label, items: items.filter((i) => i.aisle === a.id) })).filter((g) => g.items.length > 0);
+/** L'ordre complet des rayons : ceux de `order` d'abord (inconnus et doublons ignorés), puis les autres dans l'ordre habituel. */
+export function aisleOrder(order: readonly string[] = []): AisleId[] {
+  const known = order.filter((id, i): id is AisleId => (AISLE_IDS as string[]).includes(id) && order.indexOf(id) === i);
+  return [...known, ...AISLE_IDS.filter((id) => !known.includes(id))];
+}
+
+export function groupByAisle<T extends { aisle: AisleId }>(
+  items: T[],
+  order: readonly string[] = [],
+): { id: AisleId; label: string; items: T[] }[] {
+  return aisleOrder(order)
+    .map((id) => ({ id, label: AISLES.find((a) => a.id === id)!.label, items: items.filter((i) => i.aisle === id) }))
+    .filter((g) => g.items.length > 0);
 }
 
 /**

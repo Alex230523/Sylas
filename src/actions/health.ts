@@ -26,11 +26,13 @@ import {
   shoppingInputSchema,
 } from "../domains/health/shopping";
 import {
+  aisleOrderInputSchema,
   createShoppingList,
   linkShoppingListEvent,
   moveShoppingItem,
   removeShoppingList,
   renameShoppingList,
+  setShoppingListAisles,
   shoppingListInputSchema,
 } from "../domains/health/shopping-lists";
 import { confirmSlot, intakeInputSchema, recordIntake, skipSlot, slotInputSchema } from "../domains/health/intakes";
@@ -424,6 +426,15 @@ export const linkShoppingListAction = defineAction({
   effect: "update",
   input: z.object({ id: z.uuid(), eventId: z.uuid().nullable() }),
   run: ({ db, actor }, input) => linkShoppingListEvent(db, input.id, input.eventId, actor),
+});
+
+export const orderShoppingListAislesAction = defineAction({
+  ...shopping,
+  name: "health.shopping.list.aisles",
+  summary: "Fixer l'ordre des rayons d'une liste de courses (celui du magasin)",
+  effect: "update",
+  input: aisleOrderInputSchema.extend({ id: z.uuid() }),
+  run: ({ db, actor }, input) => setShoppingListAisles(db, input.id, { aisles: input.aisles }, actor),
 });
 
 export const moveShoppingAction = defineAction({

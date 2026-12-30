@@ -113,6 +113,7 @@ export default async function ShoppingPage({
           lists={lists.map((l) => ({ id: l.id, name: l.name }))}
           target={picked ?? null}
           mixed={picked === undefined && lists.length > 0}
+          aisleOrder={pickedList?.aisles}
           items={items.map((i) => ({
             id: i.id,
             label: i.label,
@@ -237,6 +238,7 @@ export default async function ShoppingPage({
                   name={pickedList.name}
                   eventId={pickedList.event?.id ?? null}
                   events={eventOptions}
+                  aisles={pickedList.aisles}
                 />
               </section>
             )}
