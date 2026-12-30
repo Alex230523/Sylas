@@ -11685,6 +11685,39 @@ strong.pw-amount {
 .star-btn[aria-pressed="true"] svg {
   fill: currentColor;
 }
+/* Suivi d'un exercice : le conseil en grand, et les barres des charges (le conseil en pointillé). */
+.load-advice {
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 700;
+}
+.load-chart {
+  width: 100%;
+  max-width: 580px;
+  height: auto;
+}
+.load-chart-base {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.load-chart-bar {
+  fill: var(--accent);
+}
+.load-chart-next {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+}
+.load-chart-value {
+  fill: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+.load-chart-day {
+  fill: var(--muted);
+  font-size: 11px;
+}
 /* Séance du jour repliée : une ligne et une flèche, le détail dessous. */
 .session-fold > summary {
   display: flex;

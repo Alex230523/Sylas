@@ -1,3 +1,4 @@
+import { exerciseProgress } from "@/domains/sport/exercise-progress";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { addDays, localDate } from "@/lib/time";
 import { runAction } from "@/actions/run";
@@ -144,6 +145,30 @@ describe("séries réelles", () => {
     const close = perf.exercises.find((e) => e.exerciseId === closeGrip)!;
     expect(close).toMatchObject({ variant: "prise serrée", planned: null });
     expect(close.summary).toMatchObject({ sessions: 1, last: null, maxLoad: { load: 40 } });
+  });
+
+  it("suivi d'un exercice : ses séances, la charge de travail, réussi ou presque, et le conseil pour la prochaine fois", async () => {
+    const progress = (await exerciseProgress(db.pool, bench))!;
+    expect(progress.exercise).toMatchObject({ name: "Développé couché", starred: false, loadStep: null });
+    expect(progress.routine).toMatchObject({ name: "A — Poussée (essai)" });
+    expect(progress.target).toEqual({ sets: 3, amount: 8, load: 60, loadUnit: "kg" });
+    expect(progress.total).toBe(2);
+    // 8, 8, 7 à 60 kg : presque ; puis une seule série de 5 à 65 kg : presque aussi.
+    expect(progress.sessions.map((s) => [s.load, s.amounts, s.result])).toEqual([
+      [60, [8, 8, 7], "almost"],
+      [65, [5], "almost"],
+    ]);
+    // Deux charges différentes : pas « deux échecs à la même charge », donc même charge que la dernière fois.
+    expect(progress.advice).toMatchObject({ load: 65, sets: 3, reason: "retry", text: "3 × 8 à 65 kg" });
+    expect((await exerciseProgress(db.pool, bench, { readiness: "low" }))!.advice).toMatchObject({ sets: 2, held: "one_set_less" });
+    // Hors de toute séance type : l'historique, sans cible ni conseil.
+    const close = (await exerciseProgress(db.pool, closeGrip))!;
+    expect(close).toMatchObject({ routine: null, target: null, advice: null, total: 1 });
+    expect(close.sessions[0]).toMatchObject({ load: 40, result: null });
+    // Sans charge : une cible en secondes, rien à charger.
+    expect((await exerciseProgress(db.pool, plank))!.advice).toMatchObject({ load: null, reason: "no_load" });
+    expect(await exerciseProgress(db.pool, "pas-un-identifiant")).toBeNull();
+    expect(await exerciseProgress(db.pool, "00000000-0000-4000-8000-000000000000")).toBeNull();
   });
 
   it("corriger ou invalider une série recalcule tout ; retirer garde les numéros continus", async () => {

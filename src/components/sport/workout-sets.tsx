@@ -4,6 +4,8 @@ import { exerciseLabel, formatPrescription, isBodyweight, parseDecimal, TARGET_U
 import { formatLoadValue, formatSet, formatVolume } from "@/domains/sport/performance";
 import type { ExerciseBoard } from "@/domains/sport/sets";
 import { formatDay } from "../format";
+import Link from "../link";
+import { ExerciseStar } from "./exercise-star";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
@@ -140,7 +142,15 @@ function ExerciseSets({ workoutId, board }: { workoutId: string; board: Exercise
   const quick = advice && advice.amount !== null && unit === "reps" && valid < advice.sets ? advice : null;
   return (
     <section className="set-exercise stack" aria-label={label}>
-      <h3 style={{ margin: 0, fontSize: 15 }}>{label}</h3>
+      <div className="row" style={{ alignItems: "center", flexWrap: "wrap" }}>
+        <span className="cluster" style={{ gap: 4, flexWrap: "nowrap" }}>
+          <ExerciseStar id={board.exerciseId} label={label} starred={board.starred} />
+          <h3 style={{ margin: 0, fontSize: 15 }}>{label}</h3>
+        </span>
+        <Link className="tiny" href={`/sport/exercices/${board.exerciseId}`}>
+          Suivi<span className="sr"> de {label}</span>
+        </Link>
+      </div>
       {board.planned && (
         <p className="tiny soft" style={{ margin: 0 }}>
           Prévu : {formatPrescription(board.planned)}

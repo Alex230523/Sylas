@@ -11,6 +11,7 @@ import {
   type Muscle,
 } from "@/domains/sport/exercises";
 import { submitHandler } from "../forms";
+import Link from "../link";
 import { ExerciseStar } from "./exercise-star";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
@@ -126,7 +127,9 @@ export function ExerciseLibrary({ exercises }: { exercises: ExerciseRow[] }) {
                 <div className="row" style={{ alignItems: "center" }}>
                   <span className="cluster" style={{ gap: 4, flexWrap: "nowrap" }}>
                     <ExerciseStar id={e.id} label={exerciseLabel(e)} starred={e.starred} />
-                    <strong>{exerciseLabel(e)}</strong>
+                    <strong>
+                      <Link href={`/sport/exercices/${e.id}`}>{exerciseLabel(e)}</Link>
+                    </strong>
                   </span>
                   <span className="tiny muted">
                     {EQUIPMENT[e.equipment]}
