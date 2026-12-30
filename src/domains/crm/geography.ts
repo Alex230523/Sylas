@@ -112,6 +112,8 @@ export type CityGroup = {
   name: string;
   people: { id: string; name: string; kinds: AddressKind[] }[];
   position: Coordinates | null;
+  /** La ville et son pays dans Google Maps : jamais une rue, jamais un nom. Null sans ville. */
+  mapsUrl: string | null;
 };
 
 export type CountryGroup = { code: string | null; name: string; count: number; cities: CityGroup[] };
@@ -163,6 +165,17 @@ export async function contactsMap(db: Queryable, filter: MapFilter = "tout"): Pr
         name: a.city ?? "Ville non précisée",
         people: [],
         position: locate(a, cities),
+        mapsUrl: a.city
+          ? mapsUrl({
+              label: null,
+              street: null,
+              postalCode: null,
+              city: a.city,
+              region: null,
+              country: code ? countryName(code) : null,
+              countryCode: code,
+            })
+          : null,
       };
       country.cities.set(key, city);
       const kind = addressKind(a.label);
@@ -186,6 +199,23 @@ export async function contactsMap(db: Queryable, filter: MapFilter = "tout"): Pr
     unplaced: unplaced.sort(byName),
     total: everyone.size,
   };
+}
+
+/** Une ville de la carte, retrouvée par sa clé (« BE|bruxelles ») : sert à « Voir leurs liens ». */
+export function cityOf(map: ContactsMap, key: string): (CityGroup & { country: string }) | null {
+  for (const country of map.countries) {
+    const city = country.cities.find((c) => c.key === key);
+    if (city) return { ...city, country: country.name };
+  }
+  return null;
+}
+
+/** Les villes où Alex connaît le plus de monde, la plus peuplée d'abord. */
+export function topCities(map: ContactsMap, limit = 8): (CityGroup & { country: string })[] {
+  return map.countries
+    .flatMap((country) => country.cities.filter((c) => c.key.split("|")[1]).map((c) => ({ ...c, country: country.name })))
+    .sort((a, b) => b.people.length - a.people.length || a.name.localeCompare(b.name, "fr"))
+    .slice(0, limit);
 }
 
 // ── Voyages ──────────────────────────────────────────────────────────────────────────────────

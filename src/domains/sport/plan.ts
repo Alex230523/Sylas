@@ -31,24 +31,31 @@ export type SportSettings = {
   readinessEnabled: boolean;
   /** Plan unique 44 : proposer une semaine d'entraînement (coupé par défaut). */
   coachEnabled: boolean;
+  /** 29/12/2026 : un objectif de course se lit d'abord en allure par km (« pace ») ou en temps total (« total »). */
+  timeDisplay: TimeDisplay;
 };
+
+export const TIME_DISPLAYS = ["pace", "total"] as const;
+export type TimeDisplay = (typeof TIME_DISPLAYS)[number];
 
 export const sportSettingsSchema = z.object({
   trainingWeekdays: z.array(z.number().int().min(1).max(7)).max(7).optional(),
   readinessEnabled: z.boolean().optional(),
   coachEnabled: z.boolean().optional(),
+  timeDisplay: z.enum(TIME_DISPLAYS).optional(),
 });
 
 export async function getSportSettings(db: Queryable): Promise<SportSettings> {
   const row = (
-    await db.query<{ training_weekdays: number[]; readiness_enabled: boolean; coach_enabled: boolean }>(
-      `SELECT training_weekdays, readiness_enabled, coach_enabled FROM sport_settings`,
+    await db.query<{ training_weekdays: number[]; readiness_enabled: boolean; coach_enabled: boolean; time_display: TimeDisplay }>(
+      `SELECT training_weekdays, readiness_enabled, coach_enabled, time_display FROM sport_settings`,
     )
   ).rows[0];
   return {
     trainingWeekdays: row?.training_weekdays ?? [],
     readinessEnabled: row?.readiness_enabled ?? true,
     coachEnabled: row?.coach_enabled ?? false,
+    timeDisplay: row?.time_display ?? "pace",
   };
 }
 
@@ -65,11 +72,13 @@ export async function updateSportSettings(
       trainingWeekdays: data.trainingWeekdays ? [...new Set(data.trainingWeekdays)].sort((a, b) => a - b) : current.trainingWeekdays,
       readinessEnabled: data.readinessEnabled ?? current.readinessEnabled,
       coachEnabled: data.coachEnabled ?? current.coachEnabled,
+      timeDisplay: data.timeDisplay ?? current.timeDisplay,
     };
-    await client.query(`UPDATE sport_settings SET training_weekdays = $1, readiness_enabled = $2, coach_enabled = $3`, [
+    await client.query(`UPDATE sport_settings SET training_weekdays = $1, readiness_enabled = $2, coach_enabled = $3, time_display = $4`, [
       next.trainingWeekdays,
       next.readinessEnabled,
       next.coachEnabled,
+      next.timeDisplay,
     ]);
     await audit(client, { actor, action: "sport.settings_changed", details: { ...next }, ...meta });
     return next;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AppError } from "../lib/errors";
 import {
   addMaintenance,
   archiveMaintenance,
@@ -23,6 +24,7 @@ import {
   setGoalStep,
   updateGoal,
 } from "../domains/sport/goals";
+import { linkGoalMail, placeRaceInAgenda, raceEventOf, removeRaceEvent, syncRaceEvent, unlinkGoalMail } from "../domains/sport/goal-links";
 import {
   archiveExercise,
   archiveRoutine,
@@ -392,8 +394,15 @@ export const createGoalAction = defineAction({
   summary: "Se fixer un objectif sportif",
   effect: "create",
   agents: "validation",
-  input: goalInputSchema,
-  run: async ({ db, actor }, input) => ({ id: await createGoal(db, input, actor) }),
+  // `agenda: false` : une course sans rendez-vous (il se remet d'un geste depuis la fiche).
+  input: z.intersection(goalInputSchema, z.object({ agenda: z.boolean().optional() })),
+  run: async ({ db, actor }, input) => {
+    const { agenda, ...goal } = input;
+    const goalId = await createGoal(db, goal, actor);
+    // Une course a son jour dans l'agenda dès sa création ; sans calendrier modifiable, l'objectif existe quand même.
+    const event = goal.kind === "race" && agenda !== false ? await placeRaceInAgenda(db, goalId, actor) : null;
+    return { id: goalId, inAgenda: event !== null };
+  },
 });
 
 export const updateGoalAction = defineAction({
@@ -409,6 +418,8 @@ export const updateGoalAction = defineAction({
     const { id: goalId, status, ...patch } = input;
     if (Object.keys(patch).length) await updateGoal(db, goalId, patch, actor);
     if (status) await setGoalStatus(db, goalId, status, actor);
+    // Jour ou nom changé : le rendez-vous du jour de la course suit.
+    if (patch.raceOn !== undefined || patch.eventName !== undefined || patch.title !== undefined) await syncRaceEvent(db, goalId, actor);
     // Nouveau jour ou nouvelle distance : chercher tout de suite la séance qui en tient lieu.
     if (patch.raceOn !== undefined || patch.distanceKm !== undefined) await evaluateGoals(db, actor);
     // Option Hall of Fame cochée sur un résultat déjà acquis : inscrit maintenant, une seule fois.
@@ -449,7 +460,48 @@ export const removeGoalAction = defineAction({
   effect: "delete",
   agents: "validation",
   input: z.object({ id }),
-  run: ({ db, actor }, input) => removeGoal(db, input.id, actor),
+  run: async ({ db, actor }, input) => {
+    await removeRaceEvent(db, input.id, actor);
+    await removeGoal(db, input.id, actor);
+  },
+});
+
+export const goalAgendaAction = defineAction({
+  name: "sport.goal.agenda",
+  module: "sport",
+  summary: "Mettre le jour d'une course dans l'agenda, l'en retirer, ou prendre le jour de l'agenda",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ id, mode: z.enum(["show", "hide", "follow"]) }),
+  run: async ({ db, actor }, input) => {
+    if (input.mode === "hide") {
+      await removeRaceEvent(db, input.id, actor);
+      return { inAgenda: false };
+    }
+    if (input.mode === "follow") {
+      const event = await raceEventOf(db, input.id);
+      if (!event) throw new AppError("NOT_FOUND", "cette course n'est plus dans l'agenda");
+      await updateGoal(db, input.id, { raceOn: event.date }, actor);
+      await evaluateGoals(db, actor);
+      return { inAgenda: true };
+    }
+    const event = await placeRaceInAgenda(db, input.id, actor);
+    if (!event) throw new AppError("INVALID_INPUT", "aucun calendrier modifiable : connecte Apple Calendar dans Réglages › Agenda");
+    return { inAgenda: true };
+  },
+});
+
+export const goalMailAction = defineAction({
+  name: "sport.goal.mail",
+  module: "sport",
+  summary: "Relier un mail à un objectif sportif, ou l'en détacher",
+  effect: "update",
+  agents: "validation",
+  input: z.union([z.object({ id, mailId: id }), z.object({ id, linkId: id })]),
+  run: async ({ db, actor }, input) => {
+    if ("mailId" in input) await linkGoalMail(db, input.id, input.mailId, actor);
+    else await unlinkGoalMail(db, input.id, input.linkId, actor);
+  },
 });
 
 export const importActivityFileAction = defineAction({

@@ -75,3 +75,7 @@ Le runner s'occupe du reste : transaction (rien d'importé à moitié), suivi da
 - Jamais de secret ni de contenu complet (corps de mail) dans les logs ou les messages d'erreur.
 - Respecter `ctx.signal` (abandon après 5 minutes).
 - Un connecteur enregistré reste coupé tant qu'Alex ne l'active pas.
+
+## « Ce qui n'est pas passé » (30 décembre 2026)
+
+`missed.ts` rassemble ce qui a échoué — connecteurs en échec ou à réautoriser, relève des messages du Mac, Apple Santé muet — avec le geste de chaque famille. « Relancer » et « Tout relancer » déposent une demande de synchronisation (`requestSync`, `requestFailedSyncs`) : le worker reprend au curseur. Détail : `docs/evolutions/2026-12-30-a-ce-qui-n-est-pas-passe.md`.

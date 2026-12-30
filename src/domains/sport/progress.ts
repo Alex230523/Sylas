@@ -424,6 +424,29 @@ export function targetPace(distanceM: number, seconds: number): string {
   return `${Math.floor(perKm / 60)}:${String(perKm % 60).padStart(2, "0")} /km`;
 }
 
+/**
+ * La cible d'une course, dans l'ordre choisi par Alex (29/12/2026) : l'allure par km d'abord (« 5:12 /km, soit
+ * 52 min 00 s »), ou le temps total d'abord. Pur.
+ */
+export function formatRaceTarget(distanceM: number, seconds: number, display: "pace" | "total"): { main: string; other: string } {
+  const pace = targetPace(distanceM, seconds);
+  const total = formatRaceTime(seconds);
+  return display === "pace" ? { main: pace, other: total } : { main: total, other: pace };
+}
+
+/** Une allure saisie (« 5:12 », « 5'12 », « 5 min 12 ») en secondes par km. Null si illisible ou hors de 2 à 20 min/km. */
+export function parsePace(value: string): number | null {
+  const text = value
+    .trim()
+    .toLowerCase()
+    .replace(/\s*\/\s*km$/, "")
+    .trim();
+  const match = /^(\d{1,2})\s*(?::|'|min|m)\s*([0-5]?\d)?\s*(?:s|"|''|sec)?$/.exec(text);
+  if (!match) return null;
+  const seconds = Number(match[1]) * 60 + Number(match[2] ?? 0);
+  return seconds >= 120 && seconds <= 1200 ? seconds : null;
+}
+
 export type GoalStep = { id: string; label: string; dueOn: string | null; distanceM: number | null; doneOn: string | null };
 
 export type StepState = GoalStep & {

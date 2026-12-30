@@ -18,6 +18,7 @@ import { expectNoA11yViolations } from "./a11y";
 import { gpxTrack } from "../support/gpx";
 import { createObject } from "../../src/domains/inventory/objects";
 import { withTransaction } from "../../src/lib/db";
+import { createItem } from "../../src/lib/items/items";
 import { syncCalendarList } from "../../src/domains/calendar/calendars";
 
 /**
@@ -1379,7 +1380,8 @@ test("plan 43 : objectif daté, étapes, modification, abandon, date passée, r�
   await expect(page.getByRole("heading", { level: 1, name: "Semi fictif du plan 43" })).toBeVisible();
   const course = page.getByRole("region", { name: /^La course/ });
   await expect(course.getByText("Semi de Fictiville")).toBeVisible();
-  await expect(course.getByText("2 h 00 min 00 s · 5:41 /km")).toBeVisible();
+  // L'allure d'abord depuis le 29/12/2026 (réglage « Allure par km » par défaut).
+  await expect(course.getByText("5:41 /km · 2 h 00 min 00 s")).toBeVisible();
   await expect(course.getByText("dans 4 semaines et 2 jours")).toBeVisible();
   await page.getByRole("link", { name: "Sport", exact: true }).first().click();
   await expect(page).toHaveURL(/\/sport$/);
@@ -1585,4 +1587,90 @@ test("importer des courses : un fichier .gpx crée la sortie avec sa trace, rejo
   await expect(page.getByText("Fichier importé")).toBeVisible();
   // Cette sortie fictive ne doit pas compter dans la semaine des parcours suivants (Aujourd'hui, aperçus).
   await pool.query(`UPDATE items SET archived_at = now() WHERE id IN (SELECT item_id FROM workouts WHERE source = 'file')`);
+});
+
+test("objectif de course : créé depuis Course en allure par km, inscrit à l'agenda, mails proposés et reliés, temps total au choix", async () => {
+  const raceDay = addDays(today, 26);
+  await pool.query(`UPDATE sport_settings SET time_display = 'pace'`);
+  // Deux mails fictifs dont l'objet cite la course, un troisième sans rapport.
+  await pool.query(
+    `INSERT INTO connectors (id, kind, label, enabled, config) VALUES ('e2e-mail-course', 'gmail', 'Gmail course e2e', false, '{"address":"alex@example.test"}')
+     ON CONFLICT (id) DO NOTHING`,
+  );
+  for (const [key, subject] of [
+    ["c1", "Confirmation d'inscription — 10 km de Fictiville"],
+    ["c2", "10 km de Fictiville : retrait des dossards"],
+    ["c3", "Reçu de paiement fictif"],
+  ] as const) {
+    const item = await createItem(
+      pool,
+      { kind: "mail", title: subject, source: "e2e-mail-course", externalId: key },
+      "connector:e2e-mail-course",
+    );
+    await pool.query(
+      `INSERT INTO mail_messages (item_id, connector_id, provider_id, folder, from_name, from_address, subject, received_at)
+       VALUES ($1, 'e2e-mail-course', $2, 'inbox', 'Organisation', 'organisation@course.example.test', $3, now())`,
+      [item.id, key, subject],
+    );
+  }
+
+  await page.goto("/sport/course");
+  const panel = page.getByRole("region", { name: /^Objectifs de course/ });
+  await expect(panel.getByRole("tab", { name: "Allure par km" })).toHaveAttribute("aria-selected", "true");
+  await panel.getByRole("button", { name: "+ Objectif" }).click();
+  const form = page.getByRole("form", { name: "Nouvel objectif de course" });
+  await form.getByLabel("Nom de la course").fill("10 km de Fictiville");
+  await form.getByLabel("Date").fill(raceDay);
+  await form.getByLabel("Distance (km)").fill("10");
+  // Une allure illisible bloque l'envoi et dit comment l'écrire.
+  await form.getByLabel("Objectif (facultatif)").fill("vite");
+  await expect(form.getByText("Écris l'allure comme 5:12 (minutes et secondes par km).")).toBeVisible();
+  await expect(form.getByRole("button", { name: "Créer l'objectif" })).toBeDisabled();
+  await form.getByLabel("Objectif (facultatif)").fill("5:12");
+  await expect(form.getByText("soit 52 min 00 s sur 10 km")).toBeVisible();
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/objectif-course-formulaire.png`, fullPage: true });
+  await form.getByRole("button", { name: "Créer l'objectif" }).click();
+
+  // La fiche : l'allure d'abord, le jour dans l'agenda, les deux mails proposés.
+  await expect(page.getByRole("heading", { name: "10 km de Fictiville", level: 1 })).toBeVisible();
+  await expect(page.getByRole("region", { name: /^La course/ }).getByText("5:12 /km · 52 min 00 s")).toBeVisible();
+  const agenda = page.getByRole("region", { name: /^Dans l'agenda/ });
+  await expect(agenda.getByRole("link", { name: "10 km de Fictiville" })).toHaveAttribute("href", `/agenda?vue=jour&jour=${raceDay}`);
+  const mails = page.getByRole("region", { name: /^Mails liés/ });
+  const proposed = mails.getByRole("list", { name: "Mails proposés" });
+  await expect(proposed.getByRole("listitem")).toHaveCount(2);
+  await mails.getByRole("button", { name: "Relier : Confirmation d'inscription — 10 km de Fictiville" }).click();
+  await expect(proposed.getByRole("listitem")).toHaveCount(1);
+  await expect(mails.getByRole("button", { name: "Détacher : Confirmation d'inscription — 10 km de Fictiville" })).toBeVisible();
+  // « Relier un autre mail » : d'autres mots.
+  await mails.locator("summary", { hasText: "Relier un autre mail" }).click();
+  await mails.getByLabel("Mots de l'objet du mail").fill("paiement");
+  await mails.getByRole("button", { name: "Chercher" }).click();
+  await expect(mails.getByRole("button", { name: "Relier : Reçu de paiement fictif" })).toBeVisible();
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/objectif-course-fiche.png`, fullPage: true });
+
+  // Le jour de la course est dans l'agenda, en journée entière.
+  const events = await pool.query(
+    `SELECT e.all_day FROM calendar_events e JOIN items i ON i.id = e.item_id WHERE i.title = '10 km de Fictiville' AND i.archived_at IS NULL`,
+  );
+  expect(events.rows).toEqual([{ all_day: true }]);
+
+  // Retiré de l'agenda, puis remis.
+  await agenda.getByRole("button", { name: "Retirer de l'agenda" }).click();
+  await expect(agenda.getByText("Cette course n'est pas dans l'agenda.")).toBeVisible();
+  await agenda.getByRole("button", { name: "L'inscrire à l'agenda" }).click();
+  await expect(agenda.getByRole("link", { name: "10 km de Fictiville" })).toBeVisible();
+
+  // Course : « Temps total » retourne la lecture, ici et sur la fiche.
+  await page.goto("/sport/course");
+  await expect(panel.getByText(/objectif 5:12 \/km \(52 min 00 s\)/)).toBeVisible();
+  await panel.getByRole("tab", { name: "Temps total" }).click();
+  await expect(panel.getByText(/objectif 52 min 00 s \(5:12 \/km\)/)).toBeVisible();
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/objectif-course-liste.png`, fullPage: true });
+  await pool.query(`UPDATE sport_settings SET time_display = 'pace'`);
 });

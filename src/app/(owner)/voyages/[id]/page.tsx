@@ -19,7 +19,7 @@ import { formatCents, formatSignedCents } from "@/domains/finances/format";
 import { ticketLabel } from "@/domains/halloffame/format";
 import { listTickets } from "@/domains/halloffame/tickets";
 import { isClosed } from "@/domains/tasks/tasks";
-import { countriesByName, countryCodeFromName, countryName } from "@/domains/travel/countries";
+import { countriesByName, countryName, destinationPlace } from "@/domains/travel/countries";
 import { contactsForDestinations } from "@/domains/crm/geography";
 import { isModuleEnabled } from "@/lib/modules/settings";
 import { countdown, formatDateRange, nightsBetween, PLACE_KIND_LABELS, TRIP_STATUS_LABELS } from "@/domains/travel/format";
@@ -45,17 +45,6 @@ const PHOTOS_SHOWN = 60;
  * reliées, checklist, photos d'Immich et carnet.
  */
 /** « Lisbonne, Portugal » → ville et pays ; « Portugal » seul → le pays. */
-function destinationOf(text: string): { city: string | null; countryCode: string | null } {
-  const parts = text
-    .split(",")
-    .map((p) => p.trim())
-    .filter(Boolean);
-  const whole = countryCodeFromName(text);
-  if (whole) return { city: null, countryCode: whole };
-  const country = parts.length > 1 ? countryCodeFromName(parts[parts.length - 1]) : null;
-  return { city: parts[0] ?? null, countryCode: country };
-}
-
 export default async function TripPage({ params }: { params: Promise<{ id: string }> }) {
   await requireOwnerPage();
   const { id } = await params;
@@ -76,7 +65,7 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
   const nearby = (await isModuleEnabled(pool, "crm"))
     ? await contactsForDestinations(pool, [
         ...trip.itinerary.map((stop) => ({ city: stop.city ?? (stop.kind === "city" ? stop.name : null), countryCode: stop.countryCode })),
-        ...(trip.destination ? [destinationOf(trip.destination)] : []),
+        ...(trip.destination ? [destinationPlace(trip.destination)] : []),
       ])
     : null;
   // Atlas, fonction D : les accompagnants viennent du carnet ; module Contacts éteint, rien n'en est lu.

@@ -191,3 +191,22 @@
   align-items: center;
   min-height: 44px;
 }
+/* Étape 3, vue Lieux : les villes où l'on connaît le plus de monde. */
+.cities {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.cities li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cities li :global(.btn) {
+  min-height: 44px;
+}
+.cities li b {
+  margin-left: auto;
+}
