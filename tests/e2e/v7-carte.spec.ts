@@ -120,3 +120,59 @@ test("carte générale : par pays puis par ville, filtre personnel / professionn
   await expect(nearby).toContainText("rien ne dit qu'ils seront là à ces dates");
   await expectNoA11yViolations(page);
 });
+
+test("Ma carte, vue Lieux : villes du volet, fiche d'une ville, Google Maps sans nom, « Voir leurs liens »", async () => {
+  const soon = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+  const later = new Date(Date.now() + 33 * 86_400_000).toISOString().slice(0, 10);
+  const weekend = await createTrip(
+    pool,
+    { title: "Week-end e2e09 lieux", destination: "Zorgand, Belgique", startsOn: soon, endsOn: later },
+    "owner",
+  );
+  try {
+    await page.goto("/contacts/carte");
+    const side = page.getByRole("complementary", { name: "À côté de la carte" });
+    await expect(side.getByRole("heading", { name: "Là où tu connais du monde" })).toBeVisible();
+    await expect(side).toContainText("Voyage à venir");
+    await expect(side.getByRole("link", { name: "Week-end e2e09 lieux" })).toBeVisible();
+    await expect(side.getByRole("link", { name: "Nora Carte e2e09" })).toBeVisible();
+    await expect(side).toContainText("rien ne dit qu'ils seront là à ces dates");
+    await expectNoA11yViolations(page);
+    if (process.env.SYLAS_E2E_CAPTURES) await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/ma-carte-lieux.png` });
+
+    await side
+      .getByRole("list", { name: "Villes où tu connais le plus de monde" })
+      .getByRole("button", { name: /^Zorgand/ })
+      .click();
+    const city = side.getByRole("region", { name: "Zorgand" });
+    await expect(city).toContainText("Belgique · 1 personne");
+    await expect(city.getByRole("list", { name: "Personnes à Zorgand" })).toContainText("travail");
+    const maps = city.getByRole("link", { name: /^Ouvrir dans Google Maps/ });
+    await expect(maps).toHaveAttribute("href", "https://www.google.com/maps/search/?api=1&query=Zorgand%2C%20Belgique");
+    // La ville s'est aussi ouverte dans la liste, pour qui lit sans la carte.
+    await expect(
+      page.getByRole("list", { name: "Contacts par pays et par ville" }).getByRole("button", { name: /: Zorgand$/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expectNoA11yViolations(page);
+    if (process.env.SYLAS_E2E_CAPTURES) await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/ma-carte-lieux-ville.png` });
+
+    await city.getByRole("link", { name: "Voir leurs liens" }).click();
+    await expect(page).toHaveURL(/\/contacts\/reseau\?ville=BE%7Czorgand$/);
+    const answer = page.getByRole("region", { name: "Demander à la carte" }).getByRole("status");
+    await expect(answer).toContainText("À Zorgand (Belgique) : 1 personne");
+    // Nommée une seule fois, avec sa raison ; pas répétée sous « Hors de la carte ».
+    await expect(answer.getByRole("link", { name: "Nora Carte e2e09" })).toHaveCount(1);
+    await expect(answer.getByRole("list", { name: "Pourquoi ces personnes" })).toContainText("travail · hors de la carte");
+    await expectNoA11yViolations(page);
+    if (process.env.SYLAS_E2E_CAPTURES) await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/ma-carte-lieux-liens.png` });
+    await answer.getByRole("link", { name: "Retour à la vue Lieux" }).click();
+    await expect(page).toHaveURL(/\/contacts\/carte$/);
+
+    // Une clé inventée n'allume rien et ne casse rien.
+    await page.goto("/contacts/reseau?ville=XX%7Cnulle-part");
+    await expect(page.getByRole("heading", { name: "Ma carte", level: 1 })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Demander à la carte" }).getByRole("status")).toHaveCount(0);
+  } finally {
+    await pool.query(`DELETE FROM items WHERE id = $1`, [weekend]).catch(() => {});
+  }
+});
