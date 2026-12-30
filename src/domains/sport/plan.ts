@@ -344,6 +344,8 @@ export type Exercise = {
   primaryMuscles: Muscle[];
   secondaryMuscles: Muscle[];
   instructions: string | null;
+  /** L'étoile d'Alex : un exercice qu'il connaît, proposé avant les autres. */
+  starred: boolean;
   /** Nombre de séances types de la rotation qui l'utilisent. */
   usedBy: number;
 };
@@ -370,17 +372,19 @@ type ExerciseRow = {
   primary_muscles: Muscle[];
   secondary_muscles: Muscle[];
   instructions: string | null;
+  starred: boolean;
   used_by: number;
 };
 
 export async function listExercises(db: Queryable): Promise<Exercise[]> {
   return (
     await db.query<ExerciseRow>(
-      `SELECT e.id, e.name, e.variant, e.equipment, e.primary_muscles, e.secondary_muscles, e.instructions,
+      `SELECT e.id, e.name, e.variant, e.equipment, e.primary_muscles, e.secondary_muscles, e.instructions, e.starred,
               (SELECT count(DISTINCT re.routine_id)::int FROM sport_routine_exercises re
                  JOIN sport_routines r ON r.id = re.routine_id AND r.archived_at IS NULL
                 WHERE re.exercise_id = e.id) AS used_by
-         FROM sport_exercises e WHERE e.archived_at IS NULL ORDER BY lower(e.name), lower(coalesce(e.variant, ''))`,
+         FROM sport_exercises e WHERE e.archived_at IS NULL
+        ORDER BY e.starred DESC, lower(e.name), lower(coalesce(e.variant, ''))`,
     )
   ).rows.map((r) => ({
     id: r.id,
@@ -390,6 +394,7 @@ export async function listExercises(db: Queryable): Promise<Exercise[]> {
     primaryMuscles: r.primary_muscles,
     secondaryMuscles: r.secondary_muscles,
     instructions: r.instructions,
+    starred: r.starred,
     usedBy: r.used_by,
   }));
 }
@@ -434,6 +439,20 @@ export async function updateExercise(db: Queryable, id: string, input: z.input<t
     if (!result.rowCount) throw new AppError("NOT_FOUND", "exercice introuvable");
     await audit(client, { actor, action: "sport.exercise_updated", target: id });
     await emitEvent(client, { type: "sport.plan_changed", actor, payload: { what: "exercise", verb: "updated" } });
+  });
+}
+
+/** Pose ou retire l'étoile d'un exercice. Elle ne change ni les séances types ni les séries faites. */
+export async function setExerciseStar(db: Queryable, id: string, starred: boolean, actor: Actor): Promise<void> {
+  if (!z.uuid().safeParse(id).success) throw new AppError("NOT_FOUND", "exercice introuvable");
+  await withTransaction(db, async (client) => {
+    const row = (
+      await client.query<{ starred: boolean }>(`SELECT starred FROM sport_exercises WHERE id = $1 AND archived_at IS NULL FOR UPDATE`, [id])
+    ).rows[0];
+    if (!row) throw new AppError("NOT_FOUND", "exercice introuvable");
+    if (row.starred === starred) return;
+    await client.query(`UPDATE sport_exercises SET starred = $2 WHERE id = $1`, [id, starred]);
+    await emitEvent(client, { type: "sport.plan_changed", actor, payload: { what: "exercise", verb: starred ? "starred" : "unstarred" } });
   });
 }
 

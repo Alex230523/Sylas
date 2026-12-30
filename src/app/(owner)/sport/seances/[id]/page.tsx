@@ -190,7 +190,8 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
             <WorkoutSets
               workoutId={workout.id}
               boards={performance.exercises}
-              library={library.map((e) => ({ id: e.id, label: exerciseLabel(e) }))}
+              // Ceux à étoile viennent en premier (ordre de la bibliothèque) ; l'étoile se lit aussi dans la liste.
+              library={library.map((e) => ({ id: e.id, label: `${e.starred ? "★ " : ""}${exerciseLabel(e)}` }))}
             />
           </Panel>
         )}

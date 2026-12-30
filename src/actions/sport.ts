@@ -34,6 +34,7 @@ import {
   createSkill,
   duplicateRoutine,
   exerciseInputSchema,
+  setExerciseStar,
   moveRoutine,
   routineExercisesSchema,
   routineInputSchema,
@@ -170,6 +171,17 @@ export const updateExerciseAction = defineAction({
   agents: "autonomous",
   input: z.object({ id, exercise: exerciseInputSchema }),
   run: ({ db, actor }, input) => updateExercise(db, input.id, input.exercise, actor),
+});
+
+export const starExerciseAction = defineAction({
+  name: "sport.exercise.star",
+  module: "sport",
+  summary: "Poser ou retirer l'étoile d'un exercice (ceux qu'Alex connaît, proposés en premier)",
+  effect: "update",
+  // L'étoile dit ce qu'Alex connaît : un agent la propose, Alex la valide.
+  agents: "validation",
+  input: z.object({ id, starred: z.boolean() }),
+  run: ({ db, actor }, input) => setExerciseStar(db, input.id, input.starred, actor),
 });
 
 export const archiveExerciseAction = defineAction({

@@ -11520,7 +11520,7 @@ strong.pw-amount {
   stroke-width: 1;
 }
 .muscle-region {
-  stroke-width: 1;
+  stroke-width: 1.5;
 }
 .muscle-off {
   fill: var(--border);
@@ -11530,16 +11530,10 @@ strong.pw-amount {
   fill: var(--accent);
   stroke: var(--accent);
 }
+/* Secondaire : le contour seul, sur un fond à peine teinté. */
 .muscle-secondary {
-  fill: var(--hatch);
-  stroke: var(--accent);
-}
-.muscle-hatch-bg {
   fill: var(--accent-soft);
-}
-.muscle-hatch-line {
   stroke: var(--accent);
-  stroke-width: 2;
 }
 .muscle-view-label {
   fill: var(--muted);
@@ -11557,7 +11551,58 @@ strong.pw-amount {
   background: var(--accent);
 }
 .muscle-key-secondary {
-  background: repeating-linear-gradient(45deg, var(--accent) 0 2px, var(--accent-soft) 2px 5px);
+  background: var(--accent-soft);
+}
+/* Étoile d'un exercice : vide, ou pleine pour un exercice qu'Alex connaît. */
+.star-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm, 10px);
+  background: none;
+  color: var(--warn);
+  cursor: pointer;
+}
+.star-btn svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.star-btn[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+/* Séance du jour repliée : une ligne et une flèche, le détail dessous. */
+.session-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+}
+.session-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.session-fold > summary::after {
+  content: "";
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-left: auto;
+  border-right: 2px solid var(--accent);
+  border-bottom: 2px solid var(--accent);
+  transform: rotate(45deg);
+}
+.session-fold[open] > summary::after {
+  transform: rotate(-135deg);
+}
+.session-fold > .stack {
+  padding-top: 10px;
 }
 .set-exercise {
   gap: 8px;

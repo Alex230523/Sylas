@@ -3,6 +3,7 @@ import { addDays, localDate } from "@/lib/time";
 import { runAction } from "@/actions/run";
 import {
   archiveExercise,
+  setExerciseStar,
   archiveRoutine,
   createExercise,
   createRoutine,
@@ -72,6 +73,28 @@ describe("bibliothèque d'exercices", () => {
     expect(library.find((e) => e.id === pullups)).toMatchObject({ equipment: "bodyweight", secondaryMuscles: ["biceps"], usedBy: 0 });
     await archiveExercise(db.pool, close, "owner");
     expect((await listExercises(db.pool)).some((e) => e.id === close)).toBe(false);
+  });
+
+  it("étoile : l'exercice passe en premier ; la retirer rend l'ordre ; un agent ne la pose pas seul", async () => {
+    expect((await listExercises(db.pool)).every((e) => !e.starred)).toBe(true);
+    await setExerciseStar(db.pool, pullups, true, "owner");
+    // Deux fois de suite : une seule écriture.
+    await setExerciseStar(db.pool, pullups, true, "owner");
+    let library = await listExercises(db.pool);
+    expect(library[0]).toMatchObject({ id: pullups, starred: true });
+    expect(library.slice(1).map((e) => e.name)).toEqual(["Développé couché", "Gainage"]);
+    const stars = (await db.pool.query(`SELECT payload FROM events WHERE type = 'sport.plan_changed' AND payload->>'verb' = 'starred'`))
+      .rows;
+    expect(stars).toEqual([{ payload: { what: "exercise", verb: "starred" } }]);
+
+    await runAction(db.pool, { kind: "owner" }, "sport.exercise.star", { id: pullups, starred: false });
+    library = await listExercises(db.pool);
+    expect(library.map((e) => e.name)).toEqual(["Développé couché", "Gainage", "Tractions"]);
+    await expect(setExerciseStar(db.pool, "00000000-0000-4000-8000-000000000000", true, "owner")).rejects.toThrow(/introuvable/);
+    await expect(runAction(db.pool, agent, "sport.exercise.star", { id: pullups, starred: true })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    expect((await listExercises(db.pool)).find((e) => e.id === pullups)!.starred).toBe(false);
   });
 });
 

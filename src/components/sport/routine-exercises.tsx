@@ -186,6 +186,7 @@ export function RoutineExercisesEditor({
                           {!exercise && <option value={l.exerciseId}>(retiré de la bibliothèque)</option>}
                           {library.map((e) => (
                             <option key={e.id} value={e.id}>
+                              {e.starred ? "★ " : ""}
                               {exerciseLabel(e)} — {EQUIPMENT[e.equipment]}
                             </option>
                           ))}

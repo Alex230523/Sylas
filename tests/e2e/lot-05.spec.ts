@@ -197,7 +197,13 @@ test("le matin : Apple Santé envoie la nuit, la forme du jour propose la versio
   await expect(page.getByRole("heading", { name: "Sport", level: 1 })).toBeVisible();
   const todayPanel = page.getByRole("region", { name: /Aujourd'hui/ });
   await expect(todayPanel.getByText(/Séance prévue : A — Poussée/)).toBeVisible();
+  // 30/12/2026 : la séance tient sur une ligne ; la flèche ouvre le détail (silhouette, exercices, version allégée).
+  const fold = todayPanel.locator("details.session-fold");
+  await expect(fold.locator("summary")).toContainText("version allégée proposée");
+  await expect(todayPanel.getByText("Version allégée proposée. 3×8 sans aller à l'échec")).toBeHidden();
+  await fold.locator("summary").click();
   await expect(todayPanel.getByText("Version allégée proposée. 3×8 sans aller à l'échec")).toBeVisible();
+  await expect(fold.getByRole("link", { name: "Modifier la séance" })).toHaveAttribute("href", "/sport/plan");
   await expect(todayPanel.getByText(/Forme du jour : Forme basse \(nuit courte, récupération en baisse\)/)).toBeVisible();
   await expectNoA11yViolations(page);
 });
@@ -1083,6 +1089,17 @@ test("plan 40 : bibliothèque d'exercices, séances types détaillées, copie, i
   }
   await expect(library.getByText("2 exercices")).toBeVisible();
   await expectNoA11yViolations(page);
+
+  // L'étoile : pleine au clic, l'exercice passe en premier ; vide au second clic, l'ordre alphabétique revient.
+  const first = library.locator("ul.exercise-list > li").first();
+  await expect(first).toContainText("Développé couché");
+  await library.getByRole("button", { name: "Mettre une étoile à Tractions" }).click();
+  await expect(library.getByRole("button", { name: "Retirer l'étoile de Tractions" })).toHaveAttribute("aria-pressed", "true");
+  await expect(first).toContainText("Tractions");
+  await expectNoA11yViolations(page);
+  await library.getByRole("button", { name: "Retirer l'étoile de Tractions" }).click();
+  await expect(first).toContainText("Développé couché");
+  await expect(library.getByRole("button", { name: "Mettre une étoile à Tractions" })).toHaveAttribute("aria-pressed", "false");
 
   // La séance A détaillée : 4 × 8–10 à 62,5 kg, deux minutes de repos.
   const rotation = page.getByRole("region", { name: /^Rotation/ });
