@@ -271,9 +271,11 @@ async function usualTimes(db: Queryable, today: string): Promise<Record<"salle" 
     )
   ).rows;
   const times = (keep: (r: (typeof rows)[number]) => boolean) => rows.filter(keep).map((r) => localTime(r.started_at));
+  // Une habitude hors de la journée (séance saisie de nuit, montre mal réglée) ne sert pas d'heure proposée.
+  const sane = (time: string | null) => (time && time >= "07:00" && time <= "21:00" ? time : DEFAULT_TIME);
   return {
-    salle: usualTime(times((r) => r.gym)) ?? DEFAULT_TIME,
-    course: usualTime(times((r) => !r.gym && r.sport === "running")) ?? DEFAULT_TIME,
+    salle: sane(usualTime(times((r) => r.gym))),
+    course: sane(usualTime(times((r) => !r.gym && r.sport === "running"))),
   };
 }
 
