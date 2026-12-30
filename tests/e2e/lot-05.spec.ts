@@ -1230,6 +1230,29 @@ test("plan 41 : séries réelles, dernière fois et records, correction, exercic
   await expect(bench.getByText("Série 4 : 10 × 62,5 kg")).toBeVisible();
   await expect(bench.getByRole("button", { name: /^Série 5 faite/ })).toBeVisible();
 
+  // L'étoile se pose aussi depuis la fiche de la séance, et « Suivi » ouvre la page de l'exercice.
+  await bench.getByRole("button", { name: "Mettre une étoile à Développé couché" }).click();
+  await expect(bench.getByRole("button", { name: "Retirer l'étoile de Développé couché" })).toHaveAttribute("aria-pressed", "true");
+  await bench.getByRole("link", { name: "Suivi de Développé couché" }).click();
+  await expect(page.getByRole("heading", { name: "Développé couché", level: 1 })).toBeVisible();
+  const nextTime = page.getByRole("region", { name: /^Prochaine fois/ });
+  // Trois séries valides sur quatre visées à 62,5 kg : presque réussi, même charge. La forme du jour est basse
+  // (mesures du test « forme du jour », plus haut) : une série de moins, et la page le dit.
+  await expect(nextTime).toContainText("3 × 10 à 62,5 kg");
+  await expect(nextTime).toContainText("Presque réussi la dernière fois");
+  await expect(nextTime).toContainText("Forme du jour basse : une série de moins.");
+  await expect(
+    page.getByRole("img", { name: /Charge de travail des 1 dernières séances : 62,5 kg, puis 62,5 kg conseillés/ }),
+  ).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Dernières séances/ })).toContainText("9 · 8 · 10");
+  await expect(page.getByRole("region", { name: /^Comment le conseil est calculé/ })).toContainText("+ 2,5 kg pour cet exercice");
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/suivi-exercice-1440.png`, fullPage: true });
+  await page.getByRole("button", { name: "Retirer l'étoile de Développé couché" }).click();
+  await expect(page.getByRole("button", { name: "Mettre une étoile à Développé couché" })).toHaveAttribute("aria-pressed", "false");
+  await page.goto(`/sport/seances/${workoutId}`);
+
   // Un exercice hors programme, sans charge.
   await series.getByLabel("Autre exercice").selectOption({ label: "Tractions" });
   await series.getByLabel("Répétitions de la 1re série").fill("12");

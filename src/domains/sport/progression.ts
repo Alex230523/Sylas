@@ -38,13 +38,13 @@ export type LoadAdvice = {
 const round = (n: number) => Math.round(n * 100) / 100;
 
 /** La charge de travail d'une séance : la plus lourde de ses séries. */
-function workingLoad(session: PastSession): number | null {
+export function workingLoad(session: PastSession): number | null {
   const loads = session.sets.map((s) => s.load).filter((l): l is number => l !== null && l > 0);
   return loads.length ? Math.max(...loads) : null;
 }
 
 /** Réussie : autant de séries que visé, à la charge de travail, avec au moins les répétitions visées. */
-function succeeded(session: PastSession, target: ProgressionTarget): boolean {
+export function succeeded(session: PastSession, target: ProgressionTarget): boolean {
   if (target.amount === null) return session.sets.length >= target.sets;
   const load = workingLoad(session);
   const full = session.sets.filter((s) => (load === null || (s.load ?? 0) >= load) && s.amount >= target.amount!);

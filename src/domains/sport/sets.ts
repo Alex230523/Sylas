@@ -313,6 +313,8 @@ export type ExerciseBoard = {
   planned: PrescribedExercise | null;
   sets: WorkoutSet[];
   summary: ExerciseSummary;
+  /** L'étoile d'Alex sur cet exercice (faux pour un exercice retiré de la bibliothèque). */
+  starred: boolean;
   /** Le conseil de charge du jour (règle de `progression.ts`) ; null pour un exercice hors modèle. */
   advice: (LoadAdvice & { text: string; why: string }) | null;
 };
@@ -355,11 +357,11 @@ export async function workoutPerformance(
   const history = await exerciseHistory(db, ids);
   const steps = new Map(
     (
-      await db.query<{ id: string; load_step: string | null }>(
-        `SELECT id, load_step::text FROM sport_exercises WHERE id = ANY($1::uuid[])`,
+      await db.query<{ id: string; load_step: string | null; starred: boolean }>(
+        `SELECT id, load_step::text, starred AND archived_at IS NULL AS starred FROM sport_exercises WHERE id = ANY($1::uuid[])`,
         [ids],
       )
-    ).rows.map((r) => [r.id, r.load_step === null ? null : Number(r.load_step)]),
+    ).rows.map((r) => [r.id, { step: r.load_step === null ? null : Number(r.load_step), starred: r.starred }]),
   );
   const exercises = ids.map((exerciseId) => {
     const plan = planned.find((p) => p.exerciseId === exerciseId) ?? null;
@@ -374,7 +376,10 @@ export async function workoutPerformance(
       planned: plan,
       sets: own,
       summary: exerciseSummary(history.get(exerciseId) ?? [], { beforeWorkout: workoutId }),
-      advice: plan ? adviceFor(plan, history.get(exerciseId) ?? [], workoutId, steps.get(exerciseId) ?? null, options.readiness) : null,
+      starred: steps.get(exerciseId)?.starred ?? false,
+      advice: plan
+        ? adviceFor(plan, history.get(exerciseId) ?? [], workoutId, steps.get(exerciseId)?.step ?? null, options.readiness)
+        : null,
     };
   });
   const valid = sets.filter((s) => !s.invalid);
