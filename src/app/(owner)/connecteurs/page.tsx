@@ -1,4 +1,7 @@
 import { ConnectorActions } from "@/components/connectors/connector-actions";
+import { MissedList } from "@/components/connectors/missed";
+import { missedFrom } from "@/connectors/missed";
+import { relayOverview } from "@/domains/messages/relay";
 import { formatAgo, formatDateTime } from "@/components/format";
 import { StatusDot, type Status } from "@/components/hud";
 import { CONNECTOR_CATALOG, findDefinition } from "@/connectors/registry";
@@ -26,7 +29,13 @@ const STATUS: Record<ConnectorRow["status"], { status: Status; label: string }> 
 export default async function ConnectorsPage() {
   await requireOwnerPage();
   const pool = getPool();
-  const [connectors, receipts, tokens] = await Promise.all([listConnectors(pool), listReceipts(pool, 1), listCaptureTokens(pool)]);
+  const [connectors, receipts, tokens, relay] = await Promise.all([
+    listConnectors(pool),
+    listReceipts(pool, 1),
+    listCaptureTokens(pool),
+    relayOverview(pool),
+  ]);
+  const missed = missedFrom({ connectors, relay, lastReceipt: receipts[0]?.receivedAt ?? null });
   const configuredKinds = new Set(connectors.map((c) => c.kind));
   const inbound = CONNECTOR_CATALOG.filter((c) => c.inboundScope);
   const planned = CONNECTOR_CATALOG.filter((c) => !configuredKinds.has(c.kind) && !c.inboundScope);
@@ -41,6 +50,19 @@ export default async function ConnectorsPage() {
           système envoie une alerte.
         </p>
       </div>
+
+      {missed.length > 0 && (
+        <section className="panel" id="pas-passe" aria-labelledby="t-missed">
+          <h2 id="t-missed" className="lbl">
+            <span>Ce qui n&apos;est pas passé</span>
+            <b>{missed.length}</b>
+          </h2>
+          <p className="tiny soft">
+            Chaque relance reprend depuis la dernière donnée bien reçue : rien n&apos;est doublé, rien n&apos;est sauté.
+          </p>
+          <MissedList lines={missed.map(({ since, family: _family, ...m }) => ({ ...m, since: since ? formatAgo(since) : null }))} />
+        </section>
+      )}
 
       <section className="panel" aria-labelledby="t-configured">
         <h2 id="t-configured" className="lbl">
