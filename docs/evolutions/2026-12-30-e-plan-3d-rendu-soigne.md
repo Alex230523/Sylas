@@ -14,6 +14,8 @@ Le plan 3D du Homestead et celui de « Chez moi » (même scène) :
 5. **Détails d'architecture** : encadrement de pierre en relief autour de chaque arcade, soubassement au pied des bâtiments, bandeau à chaque plancher, gouttières au bas des toits à deux et quatre pans avec une descente d'eau.
 6. **Arbres** : un feuillage en plusieurs masses, un peu différent d'un arbre à l'autre (mais toujours le même pour un arbre donné) ; les cyprès en fuseau.
 
+7. **« Sans toits » et vue d'un étage** : chaque pièce a de vrais murs, épais de 12 cm et coupés à 1,20 m, comme une maquette ouverte ; on voit son sol et ses meubles au lieu de les deviner à travers un volume translucide. L'enveloppe du bâtiment n'est plus qu'un contour et ne fait plus d'ombre sur les pièces.
+
 Ces habillages ne viennent pas du plan : ils ne changent ni les cotes, ni les données, ni le rendu simple.
 
 **Bouton « Rendu soigné »** dans la barre du plan, activé par défaut. Le couper rend le dessin d'avant (couleurs unies, fond uni), plus léger ; le choix se retient sur l'appareil.
@@ -34,7 +36,7 @@ Ces habillages ne viennent pas du plan : ils ne changent ni les cotes, ni les do
 ## Limites connues
 
 - Les fantômes (« Aujourd'hui, le reste en fantôme »), les vues de réseau et la sélection gardent des couleurs unies : c'est voulu, la matière brouillerait la lecture.
-- Pas de fenêtres aux étages : le plan n'en contient pas, et en inventer donnerait une fausse image de la maison. L'épaisseur des murs (vue « Sans toits ») n'est pas faite non plus.
+- Pas de fenêtres aux étages : le plan n'en contient pas, et en inventer donnerait une fausse image de la maison. Pas de portes non plus dans les murs des pièces, pour la même raison.
 - Le toit en pyramide d'un kiosque reste uni (un cône n'a pas de coordonnées de texture en mètres).
 - La bibliothèque 3D de l'inventaire (autre scène) n'est pas concernée.
 - Mesuré seulement dans un navigateur sans carte graphique (rendu logiciel), où reconstruire et redessiner la scène de démonstration coûte environ deux fois le rendu simple, et quatre fois avec les ombres de contact forcées. **Pas encore mesuré sur l'iPhone ni le Mac d'Alex** : le bouton est là pour ça.
