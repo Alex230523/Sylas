@@ -1,3 +1,5 @@
+import { LodgingSelect } from "@/components/inventory/lodging-controls";
+import { listLodgings, lodgingOf } from "@/domains/inventory/lodgings";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { Empty, Panel } from "@/components/hud";
@@ -29,6 +31,7 @@ export default async function ObjectPage({ params }: { params: Promise<{ id: str
   const object = await getObject(pool, id);
   if (!object) notFound();
   const today = localDate();
+  const [lodging, lodgings] = await Promise.all([lodgingOf(pool, id), listLodgings(pool)]);
   const [places, documents, candidates, purchase, loans, people, tree, shelfPlaces, asFurniture, homeTargets, homesteadTargets] =
     await Promise.all([
       objectPlaces(pool),
@@ -97,6 +100,9 @@ export default async function ObjectPage({ params }: { params: Promise<{ id: str
             rooms={places.rooms}
             collections={places.collections}
           />
+          <div style={{ marginTop: 12, maxWidth: 320 }}>
+            <LodgingSelect itemId={object.id} name={object.name} value={lodging} lodgings={lodgings} />
+          </div>
         </Panel>
         <Panel id="photo" title="Photo" span={4}>
           <div className="stack">

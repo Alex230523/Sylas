@@ -540,6 +540,8 @@ const ACTIONS = {
   "inventory.consumable.update": inventory.updateConsumableAction,
   "inventory.consumable.move": inventory.moveConsumableAction,
   "inventory.consumable.remove": inventory.removeConsumableAction,
+  "inventory.lodging.set": inventory.setLodgingAction,
+  "inventory.lodging.adopt": inventory.adoptLodgingAction,
   "inventory.loan.open": inventory.openLoanAction,
   "inventory.loan.close": inventory.closeLoanAction,
   "inventory.shelf.update": inventory.updateShelfAction,
