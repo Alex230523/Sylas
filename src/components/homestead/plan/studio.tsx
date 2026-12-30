@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { label, SPACE_STATUSES } from "@/domains/homestead/format";
 import { partDisplay, type Moment } from "@/domains/homestead/plan-calc";
 import {
@@ -39,6 +39,33 @@ import type { PlanScene, SceneInput } from "./scene";
 type Mode = "plan" | Network;
 type Positions = Record<string, Partial<Record<Pane, PaneState>>>;
 
+/** Le choix « rendu soigné / simple » se garde sur l'appareil : c'est lui qui peine ou non. */
+const QUALITY_KEY = "sylas:plan-rendu";
+const qualityWatchers = new Set<() => void>();
+const watchQuality = (notify: () => void) => {
+  qualityWatchers.add(notify);
+  return () => void qualityWatchers.delete(notify);
+};
+/** Mémoire de la visite, si le stockage est refusé (navigation privée). */
+let fineThisVisit: boolean | null = null;
+function readFine(): boolean {
+  if (fineThisVisit !== null) return fineThisVisit;
+  try {
+    return window.localStorage.getItem(QUALITY_KEY) !== "simple";
+  } catch {
+    return true;
+  }
+}
+function chooseFine(next: boolean): void {
+  fineThisVisit = next;
+  try {
+    window.localStorage.setItem(QUALITY_KEY, next ? "soigne" : "simple");
+  } catch {
+    // Le choix vaudra pour cette visite seulement.
+  }
+  qualityWatchers.forEach((notify) => notify());
+}
+
 export function PlanStudio({
   view,
   today,
@@ -74,6 +101,8 @@ export function PlanStudio({
   };
   const [moment, setMoment] = useState<Moment>("all");
   const [cutaway, setCutaway] = useState(false);
+  // Rendu soigné (ciel, matières, ombres de contact) par défaut ; « simple » se retient sur cet appareil.
+  const fine = useSyncExternalStore(watchQuality, readFine, () => true);
   const [focusLevel, setFocusLevel] = useState<number | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -249,8 +278,9 @@ export function PlanStudio({
       focus: building && focusLevel !== null ? { buildingId: building.id, level: focusLevel } : null,
       sun: { ...sun.direction, elevation: sun.position.elevation },
     };
+    scene.setQuality(fine ? "soigne" : "simple");
     scene.update(input);
-  }, [webgl, view, parts, reliefDraft, plantCounts, fronts, display, mode, selectedId, cutaway, building, focusLevel, sun]);
+  }, [fine, webgl, view, parts, reliefDraft, plantCounts, fronts, display, mode, selectedId, cutaway, building, focusLevel, sun]);
 
   useEffect(() => {
     const scene = sceneRef.current;
@@ -369,6 +399,15 @@ export function PlanStudio({
         )}
         <button type="button" className="tool" aria-pressed={cutaway} onClick={() => setCutaway(!cutaway)}>
           Sans toits
+        </button>
+        <button
+          type="button"
+          className="tool"
+          aria-pressed={fine}
+          title="Ciel, matières et ombres de contact. À couper si la vue rame sur cet appareil."
+          onClick={() => chooseFine(!fine)}
+        >
+          Rendu soigné
         </button>
         <div className="plan-tools" role="group" aria-label="Caméra">
           <button type="button" className="tool" onClick={() => sceneRef.current?.frame("3d")}>
