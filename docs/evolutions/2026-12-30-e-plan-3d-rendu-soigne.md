@@ -22,7 +22,7 @@ Le plan 3D du Homestead et celui de « Chez moi » (même scène) :
 
 ## Technique
 
-- `src/components/homestead/plan/look.ts` (ciel, tons, occlusion ambiante par `GTAOPass` de Three.js, déjà dans la dépendance `three`) ; `surfaces.ts` (matières dessinées, coordonnées de texture en mètres) ; `scene.ts` (matériaux physiques, cadrage des ombres, `setQuality`) ; `studio.tsx` (bouton).
+- `src/components/homestead/plan/look.ts` (ciel, tons, ombres de contact par une passe écrite ici : Three.js 0.188 n'en fournit plus pour WebGL ; aucune dépendance nouvelle) ; `surfaces.ts` (matières dessinées, coordonnées de texture en mètres) ; `scene.ts` (matériaux physiques, cadrage des ombres, `setQuality`) ; `studio.tsx` (bouton).
 - Three.js 0.188 a retiré `PCFSoftShadowMap` (il retombait déjà sur `PCFShadowMap`, avec un avertissement en console) : le type est maintenant demandé tel quel.
 - Aucune dépendance nouvelle, aucune migration.
 
