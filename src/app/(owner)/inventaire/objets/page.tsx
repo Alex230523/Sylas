@@ -1,5 +1,6 @@
 import Link from "@/components/link";
 import { Empty, Panel } from "@/components/hud";
+import { ObjectTabs } from "@/components/inventory/object-tabs";
 import { formatDay } from "@/components/format";
 import { CategoryManager } from "@/components/inventory/category-manager";
 import { ObjectForm } from "@/components/inventory/forms";
@@ -51,6 +52,7 @@ export default async function ObjectsPage({
         <h1 className="page-title">Objets</h1>
         <p className="page-intro">Ce que tu possèdes, où c&apos;est, ce que ça vaut et jusqu&apos;à quand c&apos;est garanti.</p>
       </div>
+      <ObjectTabs current="objets" />
       <div className="g">
         <Panel
           id="liste"

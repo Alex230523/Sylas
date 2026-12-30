@@ -45,10 +45,24 @@ test.afterAll(async () => {
 });
 
 test("livres : ajout par l'ISBN (fiche et couverture d'Open Library), ISBN inconnu complété à la main, lecture", async () => {
-  await page.goto("/inventaire/livres");
-  await expect(page.getByRole("heading", { name: "Livres", level: 1 })).toBeVisible();
+  // 30/12/2026 : les livres vivent dans Bibliothèque ; l'ancienne adresse y mène, et l'ajout s'ouvre par « + ».
+  const openAdd = async () => {
+    await page.goto("/inventaire/livres");
+    await expect(page).toHaveURL(/\/inventaire\/bibliotheque$/);
+    await page.getByRole("button", { name: "Ajouter un livre", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Ajouter un livre" })).toBeVisible();
+  };
+  await page.goto("/inventaire/bibliotheque");
+  await expect(page.getByRole("heading", { name: "Bibliothèque", level: 1 })).toBeVisible();
+  // La recherche est en haut, avant le choix de la maison.
+  const search = page.getByRole("search", { name: "Chercher un livre" });
+  await expect(search.getByLabel("Chercher (titre, auteur, ISBN)")).toBeVisible();
+  expect((await search.boundingBox())!.y).toBeLessThan((await page.getByRole("navigation", { name: "Maison" }).boundingBox())!.y);
+  await expectNoA11yViolations(page);
+  await openAdd();
   await expect(page.getByRole("button", { name: "Scanner le code-barres" })).toBeVisible();
   await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/bibliotheque-ajouter.png` });
 
   // ISBN-10 tapé avec ses tirets : SYLAS le convertit en ISBN-13.
   await page.getByLabel("ISBN", { exact: true }).fill("2-07-036822-X");
@@ -62,7 +76,7 @@ test("livres : ajout par l'ISBN (fiche et couverture d'Open Library), ISBN incon
   await expectNoA11yViolations(page);
 
   // Le même livre une seconde fois : pas de doublon.
-  await page.goto("/inventaire/livres");
+  await openAdd();
   await page.getByLabel("ISBN", { exact: true }).fill("9782070368228");
   await page.getByRole("button", { name: "Ajouter par l'ISBN" }).click();
   await expect(page.getByText("Déjà dans la bibliothèque : « Le Jardin fictif ».")).toBeVisible();
@@ -78,7 +92,7 @@ test("livres : ajout par l'ISBN (fiche et couverture d'Open Library), ISBN incon
   await page.waitForURL(new RegExp(`/inventaire/livres/${imported}$`));
   await expect(page.getByRole("heading", { name: "Livre sans couverture", level: 1 })).toBeVisible();
   await expect.poll(async () => (await getBook(pool, imported))?.isbn13).toBe("9781234567897");
-  await page.goto("/inventaire/livres");
+  await openAdd();
 
   // ISBN inconnu d'Open Library : la fiche manuelle s'ouvre, ISBN déjà rempli.
   await page.getByLabel("ISBN", { exact: true }).fill("9780306406157");
@@ -103,8 +117,18 @@ test("livres : ajout par l'ISBN (fiche et couverture d'Open Library), ISBN incon
   await expect(page.getByLabel("Fini le")).toHaveValue(today);
 
   await page.goto("/inventaire/livres?etat=read");
-  await expect(page.getByRole("link", { name: /Carnet e2e fictif/ })).toBeVisible();
+  await expect(page).toHaveURL(/\/inventaire\/bibliotheque\?etat=read$/);
+  await expect(page.getByRole("region", { name: /^Lu/ }).getByRole("link", { name: /Carnet e2e fictif/ })).toBeVisible();
   await expectNoA11yViolations(page);
+  // La recherche vaut aussi pour le Homestead, et garde la maison choisie.
+  await page.goto("/inventaire/bibliotheque?maison=homestead");
+  await search.getByLabel("Chercher (titre, auteur, ISBN)").fill("Carnet e2e");
+  await search.getByRole("button", { name: "Filtrer" }).click();
+  await expect(page).toHaveURL(/maison=homestead/);
+  await expect(
+    page.getByRole("region", { name: /^Résultats pour « Carnet e2e »/ }).getByRole("link", { name: /Carnet e2e fictif/ }),
+  ).toBeVisible();
+  if (process.env.SYLAS_E2E_CAPTURES) await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/bibliotheque-recherche.png` });
 });
 
 test("objets : fiche, photo, prêt avec rappel dans Tâches, retour", async () => {
@@ -141,6 +165,10 @@ test("objets : fiche, photo, prêt avec rappel dans Tâches, retour", async () =
 
   await page.goto("/inventaire/prets");
   await expect(page.getByRole("heading", { name: "Prêts", level: 1 })).toBeVisible();
+  // Prêts et « Pour l'assurance » sont des sous-onglets d'Objets.
+  const tabs = page.getByRole("navigation", { name: "Objets" });
+  await expect(tabs.getByRole("link", { name: "Prêts" })).toHaveAttribute("aria-current", "page");
+  await expect(tabs.getByRole("link", { name: "Pour l'assurance" })).toHaveAttribute("href", "/inventaire/assurance");
   await expect(page.getByText("Voisin e2e").first()).toBeVisible();
   await expectNoA11yViolations(page);
   await page.getByRole("button", { name: "C'est rendu : Perceuse e2e fictive" }).click();

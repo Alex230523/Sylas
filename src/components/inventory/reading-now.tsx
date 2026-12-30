@@ -13,7 +13,8 @@ export function ReadingNow({ books }: { books: readonly Book[] }) {
   if (books.length === 0) {
     return (
       <Empty>
-        Aucun livre en cours. Dans <Link href="/inventaire/livres?etat=to_read">Livres</Link>, « Je commence » le passe en cours de lecture.
+        Aucun livre en cours. Dans <Link href="/inventaire/bibliotheque?etat=to_read">Bibliothèque</Link>, « Je commence » le passe en cours
+        de lecture.
       </Empty>
     );
   }

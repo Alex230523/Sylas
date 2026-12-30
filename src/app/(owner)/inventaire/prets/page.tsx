@@ -1,5 +1,6 @@
 import Link from "@/components/link";
 import { Empty, Panel } from "@/components/hud";
+import { ObjectTabs } from "@/components/inventory/object-tabs";
 import { formatDay } from "@/components/format";
 import { LoanReturn } from "@/components/inventory/forms";
 import { localDate } from "@/lib/time";
@@ -51,6 +52,7 @@ export default async function LoansPage() {
         <h1 className="page-title">Prêts</h1>
         <p className="page-intro">Avec une date de retour, une tâche te le rappelle ; si la date passe, SYLAS te prévient.</p>
       </div>
+      <ObjectTabs current="prets" />
       <div className="g">
         <Panel id="pretes" title="Je l'ai prêté" aside={<b>{out.length}</b>} span={6}>
           {out.length === 0 ? (

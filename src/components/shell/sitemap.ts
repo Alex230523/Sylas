@@ -9,6 +9,8 @@ export type SitePage = {
   label: string;
   /** Sous-parties d'une page (les vues du plan 3D, par exemple) : dans le menu seulement. */
   parts?: readonly { href: string; label: string }[];
+  /** D'autres adresses rangées sous cet onglet (les fiches des livres sous Bibliothèque, par exemple). */
+  also?: readonly string[];
 };
 export type SiteModule = { id: string; label: string; href: string; pages: readonly SitePage[] };
 export type SiteSection = { id: string; label: string; modules: readonly SiteModule[] };
@@ -198,13 +200,12 @@ export const SITE: readonly SiteSection[] = [
         href: "/inventaire",
         pages: [
           { href: "/inventaire", label: "Vue d'ensemble" },
-          { href: "/inventaire/livres", label: "Livres" },
-          { href: "/inventaire/bibliotheque", label: "Bibliothèque" },
-          { href: "/inventaire/demenagement", label: "Déménagement" },
-          { href: "/inventaire/objets", label: "Objets" },
+          // 30/12/2026 (demande d'Alex) : les livres vivent dans Bibliothèque ; Prêts et « Pour l'assurance » sont des
+          // sous-onglets d'Objets. Leurs adresses restent, pour les liens des notifications.
+          { href: "/inventaire/bibliotheque", label: "Bibliothèque", also: ["/inventaire/livres"] },
+          { href: "/inventaire/objets", label: "Objets", also: ["/inventaire/prets", "/inventaire/assurance"] },
           { href: "/inventaire/wishlist", label: "Wishlist" },
-          { href: "/inventaire/prets", label: "Prêts" },
-          { href: "/inventaire/assurance", label: "Pour l'assurance" },
+          { href: "/inventaire/demenagement", label: "Déménagement" },
         ],
       },
       {
@@ -311,8 +312,13 @@ export function moduleOf(pathname: string): { section: SiteSection; module: Site
 /** L'onglet courant d'un module : la page dont l'adresse est le plus long début du chemin (une fiche reste sous sa liste). */
 export function currentPage(module: SiteModule, pathname: string): SitePage | null {
   let best: SitePage | null = null;
+  let bestLength = 0;
   for (const page of module.pages) {
-    if (within(pathname, page.href) && (!best || page.href.length > best.href.length)) best = page;
+    const match = [page.href, ...(page.also ?? [])].filter((href) => within(pathname, href)).sort((a, b) => b.length - a.length)[0];
+    if (match && (!best || match.length > bestLength)) {
+      best = page;
+      bestLength = match.length;
+    }
   }
   return best;
 }
