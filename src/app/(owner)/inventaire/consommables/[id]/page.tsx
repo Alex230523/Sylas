@@ -20,6 +20,7 @@ export default async function ConsumablePage({ params }: { params: Promise<{ id:
   const consumable = await getConsumable(getPool(), (await params).id);
   if (!consumable) notFound();
   const url = `${publicUrl().origin}/inventaire/consommables/${consumable.id}`;
+  const buttonEndpoint = new URL("/api/capture/consommable", publicUrl()).href;
 
   return (
     <div className="stack">
@@ -47,6 +48,18 @@ export default async function ConsumablePage({ params }: { params: Promise<{ id:
           <p className="tiny muted">
             Scanné avec l&apos;iPhone (Tailscale allumé), il ouvre cette page.{" "}
             <Link href="/inventaire/consommables/etiquettes">Imprimer toutes les étiquettes</Link>.
+          </p>
+        </Panel>
+        <Panel id="bouton" title="Bouton physique" span={12}>
+          <p className="soft">
+            Un bouton connecté, une étiquette NFC ou un Raccourci peut retirer 1 sans ouvrir SYLAS. Il lui faut un jeton de portée «
+            Consommables » (<Link href="/reglages/raccourcis">Réglages › Raccourcis iOS</Link>) : ce jeton ne sait rien faire d&apos;autre.
+          </p>
+          <p className="tiny">
+            Adresse (POST) : <code className="mono">{buttonEndpoint}</code>
+          </p>
+          <p className="tiny">
+            Corps (JSON) : <code className="mono">{JSON.stringify({ id: consumable.id })}</code>
           </p>
         </Panel>
       </div>

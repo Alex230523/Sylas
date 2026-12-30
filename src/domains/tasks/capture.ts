@@ -34,7 +34,8 @@ export const TOKEN_PREFIX = "sylas_cap_";
  * mesures), « sport » ne fait que noter une arrivée à la salle (ADR 0028).
  * Lot 7 : « notes » ne fait que déposer un mémo. Lot 9 : « streameo » ne fait
  * que recevoir les événements de lecture de Streameo (ADR 0035). Atlas : « voyages » ne fait que déposer les exports
- * Pin Traveler du dossier surveillé du Mac ; un dépôt n'écrit aucun lieu, il attend Alex.
+ * Pin Traveler du dossier surveillé du Mac ; un dépôt n'écrit aucun lieu, il attend Alex. 30/12/2026 :
+ * « consommables » ne fait que retirer 1 à un consommable (bouton physique, étiquette NFC).
  */
 export const TOKEN_SCOPES = [
   "capture",
@@ -47,6 +48,7 @@ export const TOKEN_SCOPES = [
   "homestead",
   "messages",
   "voyages",
+  "consommables",
 ] as const;
 export type TokenScope = (typeof TOKEN_SCOPES)[number];
 

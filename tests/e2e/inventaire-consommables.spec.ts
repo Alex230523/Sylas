@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { createCaptureToken } from "../../src/domains/tasks/capture";
 import { createPool, type Pool } from "../../src/lib/db";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
@@ -26,6 +27,7 @@ test.beforeAll(async ({ browser }) => {
 test.afterAll(async () => {
   await pool?.query(`DELETE FROM notifications WHERE item_id IN (SELECT id FROM items WHERE title = $1)`, [NAME]).catch(() => {});
   await pool?.query(`DELETE FROM items WHERE title = $1`, [NAME]).catch(() => {});
+  await pool?.query(`DELETE FROM capture_tokens WHERE label LIKE 'Bouton e2e-conso%'`).catch(() => {});
   await pool?.end();
   await page?.context().close();
 });
@@ -108,6 +110,26 @@ test("QR code : la page d'un consommable (celle que le QR ouvre) et la feuille d
   await expect(page.getByRole("button", { name: "Imprimer les étiquettes" })).toBeVisible();
   await expectNoA11yViolations(page);
   if (folder) await page.screenshot({ path: `${folder}/consommables-etiquettes.png`, fullPage: true });
+
+  // Le bouton physique : un jeton « consommables » retire 1, et rien d'autre ; un double appui ne compte qu'une fois.
+  await page.goto(`/inventaire/consommables/${id}`);
+  await expect(page.getByRole("region", { name: "Bouton physique" }).getByText(`{"id":"${id}"}`)).toBeVisible();
+  const made = async (scope: "consommables" | "sport") =>
+    (await createCaptureToken(pool, { label: `Bouton e2e-conso (${scope})`, scope }, "owner")).token;
+  const [button, wrong] = [await made("consommables"), await made("sport")];
+  const press = (token: string, data: unknown) =>
+    page.request.post("/api/capture/consommable", { headers: { authorization: `Bearer ${token}` }, data });
+  expect((await press(wrong, { id })).status()).toBe(401);
+  expect((await press("", { id })).status()).toBe(401);
+  expect((await press(button, { id: "00000000-0000-4000-8000-000000000000" })).status()).toBe(404);
+  expect((await press(button, { id, delta: 50 })).status()).toBe(200);
+  const first = await pool.query(`SELECT quantity FROM consumables WHERE item_id = $1`, [id]);
+  expect(first.rows[0].quantity).toBe(5);
+  const twice = await press(button, { id });
+  expect(await twice.json()).toMatchObject({ ok: true, repeated: true, quantity: 5, message: "Appui déjà noté." });
+  expect((await pool.query(`SELECT quantity FROM consumables WHERE item_id = $1`, [id])).rows[0].quantity).toBe(5);
+  await page.reload();
+  await expect(page.getByText("Il en reste 5 têtes")).toBeVisible();
   // Une adresse inventée ne montre rien.
   expect((await page.goto("/inventaire/consommables/00000000-0000-4000-8000-000000000000"))!.status()).toBe(404);
 });
