@@ -35,6 +35,7 @@ Tout ce qui parle à Claude : la passerelle unique, le client de l'API, les mod�
 | `prompts/drop-sort.ts`        | Zone « Déposer » : tri d'un texte en vrac (`depot-v1`), **sans outil** : texte encadré comme donnée non fiable, 30 éléments au plus (tâche, rendez-vous, note, lieu visité, bucket list), un rendez-vous sans date devient une tâche ; chaque élément devient une proposition                                                                        |
 | `prompts/document-reading.ts` | Lecture d'un document déposé (`lecture-v1`), **sans outil** : texte du PDF extrait sur place, masqué et encadré, 40 000 caractères au plus ; résumé, faits, dates suggérées, tâches proposées ([ADR 0052](../../docs/decisions/0052-documents-lus-par-claude.md))                                                                                    |
 | `prompts/writing.ts`          | Assistant de rédaction (`redaction-v1`, Communication V7 M10), **sans outil** : le passage choisi seulement, encadré comme donnée ; réécritures (corriger, reformuler, raccourcir, clarifier, ton, traduire, développer, liste, paragraphes, « Mon style ») et synonymes ; JSON validé, rien n'est appliqué sans Alex                                |
+| `prompts/sport-advice.ts`     | Conseil sport (`conseil-sport-v1`, ADR 0079), **sans outil** : des faits chiffrés entre balises (séances, séries, objectifs, forme, sommeil ; jamais Strava), un avis court validé et borné                                                                                                                                                          |
 | `eval/triage-cases.ts`        | Jeu de test du tri : 100 mails **fictifs** et ce que le tri doit en dire                                                                                                                                                                                                                                                                             |
 | `eval/score.ts`               | Notation par critère et seuils (pur) ; lancé par `npm run ai:eval` (`scripts/ai-eval.ts`)                                                                                                                                                                                                                                                            |
 
@@ -42,31 +43,32 @@ Tout ce qui parle à Claude : la passerelle unique, le client de l'API, les mod�
 
 Chaque appel déclare un usage (`PURPOSES`, `models.ts`), qui fixe le modèle, l'effort et la réflexion, et regroupe la dépense dans Réglages › IA :
 
-| Usage          | Modèle     | Pour                                      |
-| -------------- | ---------- | ----------------------------------------- |
-| `tri`          | Haiku 5.5  | Tri des mails                             |
-| `captures`     | Haiku 5.5  | Tri des captures (Siri, partage)          |
-| `digest`       | Haiku 5.5  | Digest des newsletters                    |
-| `evaluation`   | Haiku 5.5  | Jeu de test du tri                        |
-| `brouillon`    | Sonnet 5.5 | Brouillons de réponse, relances           |
-| `briefing`     | Sonnet 5.5 | Briefing du matin                         |
-| `revue`        | Sonnet 5.5 | Revue du dimanche                         |
-| `point-hebdo`  | Sonnet 5.5 | Point hebdo du méga hub                   |
-| `assistant`    | Sonnet 5.5 | Chat et « Dis Siri, SYLAS »               |
-| `message`      | Sonnet 5.5 | Messages proposés (CRM, lot 3)            |
-| `transactions` | Haiku 5.5  | Classement des transactions (lot 4)       |
-| `reservations` | Haiku 5.5  | Lecture des mails de réservation (lot 6)  |
-| `idee-du-mois` | Haiku 5.5  | Idée du mois (lot 6)                      |
-| `compte-rendu` | Sonnet 5.5 | Compte rendu d'un mémo de réunion (lot 7) |
-| `terrains`     | Haiku 5.5  | Lecture des alertes immobilières (lot 7)  |
-| `trouvailles`  | Haiku 5.5  | Rangement des trouvailles (lot 11)        |
-| `genres`       | Haiku 5.5  | Genre des livres (lot 12)                 |
-| `depot`        | Haiku 5.5  | Tri d'un dépôt (zone « Déposer »)         |
-| `documents`    | Haiku 5.5  | Lecture des documents déposés             |
-| `carnet`       | Sonnet 5.5 | Carnet de voyage (lot 6)                  |
-| `recap`        | Sonnet 5.5 | Texte du cadre de l'année (lot 6)         |
-| `synonymes`    | Haiku 5.5  | Synonymes (assistant de rédaction)        |
-| `redaction`    | Sonnet 5.5 | Assistant de rédaction (V7, M10)          |
+| Usage           | Modèle     | Pour                                                                                      |
+| --------------- | ---------- | ----------------------------------------------------------------------------------------- |
+| `tri`           | Haiku 5.5  | Tri des mails                                                                             |
+| `captures`      | Haiku 5.5  | Tri des captures (Siri, partage)                                                          |
+| `digest`        | Haiku 5.5  | Digest des newsletters                                                                    |
+| `evaluation`    | Haiku 5.5  | Jeu de test du tri                                                                        |
+| `brouillon`     | Sonnet 5.5 | Brouillons de réponse, relances                                                           |
+| `briefing`      | Sonnet 5.5 | Briefing du matin                                                                         |
+| `revue`         | Sonnet 5.5 | Revue du dimanche                                                                         |
+| `point-hebdo`   | Sonnet 5.5 | Point hebdo du méga hub                                                                   |
+| `assistant`     | Sonnet 5.5 | Chat et « Dis Siri, SYLAS »                                                               |
+| `message`       | Sonnet 5.5 | Messages proposés (CRM, lot 3)                                                            |
+| `transactions`  | Haiku 5.5  | Classement des transactions (lot 4)                                                       |
+| `reservations`  | Haiku 5.5  | Lecture des mails de réservation (lot 6)                                                  |
+| `idee-du-mois`  | Haiku 5.5  | Idée du mois (lot 6)                                                                      |
+| `compte-rendu`  | Sonnet 5.5 | Compte rendu d'un mémo de réunion (lot 7)                                                 |
+| `conseil-sport` | Sonnet 5.5 | Conseil sport, à la demande ; catégorie « Sport et forme », éteinte par défaut (ADR 0079) |
+| `terrains`      | Haiku 5.5  | Lecture des alertes immobilières (lot 7)                                                  |
+| `trouvailles`   | Haiku 5.5  | Rangement des trouvailles (lot 11)                                                        |
+| `genres`        | Haiku 5.5  | Genre des livres (lot 12)                                                                 |
+| `depot`         | Haiku 5.5  | Tri d'un dépôt (zone « Déposer »)                                                         |
+| `documents`     | Haiku 5.5  | Lecture des documents déposés                                                             |
+| `carnet`        | Sonnet 5.5 | Carnet de voyage (lot 6)                                                                  |
+| `recap`         | Sonnet 5.5 | Texte du cadre de l'année (lot 6)                                                         |
+| `synonymes`     | Haiku 5.5  | Synonymes (assistant de rédaction)                                                        |
+| `redaction`     | Sonnet 5.5 | Assistant de rédaction (V7, M10)                                                          |
 
 Opus 5.5 est réservé aux gros travaux ponctuels (aucun usage au lot 2).
 

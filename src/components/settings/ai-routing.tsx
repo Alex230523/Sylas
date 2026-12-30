@@ -74,7 +74,10 @@ export function ProviderForm({ provider, categories }: { provider: ProviderView;
         </label>
       )}
       <fieldset className="stack" style={{ gap: 6 }}>
-        <legend className="tiny soft">Données qu&apos;il peut recevoir (la santé ne part chez aucun fournisseur)</legend>
+        <legend className="tiny soft">
+          Données qu&apos;il peut recevoir (« Sport et forme » ne sert qu&apos;au conseil sport, et seulement si tu la coches ; le reste de
+          la santé ne part chez aucun fournisseur)
+        </legend>
         <div className="cluster">
           {categories.map((c) => (
             <label key={c.id} className="toggle">

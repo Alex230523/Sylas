@@ -1,7 +1,7 @@
 # 0024 — Santé : tout chiffré, rien en clair hors de la zone santé, rien chez Claude
 
 - **Date** : 2026-12-03
-- **Statut** : Acceptée ; durée de la connexion récente portée à 30 minutes par [0053](0053-connexion-recente-30-minutes.md)
+- **Statut** : Acceptée ; durée de la connexion récente portée à 30 minutes par [0053](0053-connexion-recente-30-minutes.md) — amendée le 30/12/2026 par l'[ADR 0079](0079-conseil-sport-par-ia.md) : une catégorie « Sport et forme », éteinte par défaut, qu'Alex peut ouvrir à un fournisseur pour le seul conseil sport
 - **Lot** : 03
 
 ## Contexte
