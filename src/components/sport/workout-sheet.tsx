@@ -79,7 +79,9 @@ export function WorkoutSheet({ data, titleId, mapInstalled }: { data: WorkoutShe
         </div>
       )}
 
-      <WorkoutNotes key={w.notes ?? ""} id={w.id} notes={w.notes} />
+      {/* Pas de clé liée à la note : enregistrer la changerait, le formulaire serait recréé et « Note enregistrée. »
+          disparaîtrait dès la page relue (une demi-seconde à l'écran ; test instable du 30/12/2026). */}
+      <WorkoutNotes id={w.id} notes={w.notes} />
 
       <p className="cluster">
         <Link className="btn" href={`/sport/seances/${w.id}`}>
