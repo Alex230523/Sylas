@@ -93,9 +93,23 @@ test("les articles sont rangés par rayon ; le rayon se choisit à l'ajout", asy
   expect(fruits.y).toBeLessThan(grocery.y);
   // Un nom que SYLAS ne connaît pas, rangé à la main.
   await page.getByRole("textbox", { name: "À acheter" }).fill(`Truc ${TAG}`);
+  await page.getByText("Préciser la quantité ou le rayon").click();
   await page.getByLabel("Rayon").selectOption({ label: "Maison" });
   await page.getByRole("button", { name: "Ajouter", exact: true }).click();
   await expect(aisle("Maison").getByRole("checkbox", { name: `Truc ${TAG}` })).toBeVisible();
+  // Un seul champ pour plusieurs articles : la virgule sépare, le nombre en tête est la quantité, le rayon est deviné.
+  await page.getByRole("textbox", { name: "À acheter" }).fill(`2 citrons ${TAG}, 1 kg de riz ${TAG}`);
+  await page.getByRole("button", { name: "Ajouter", exact: true }).click();
+  const lemons = aisle("Fruits et légumes")
+    .getByRole("listitem")
+    .filter({ hasText: `Citrons ${TAG}` });
+  await expect(lemons).toContainText("· 2");
+  await expect(
+    aisle("Épicerie")
+      .getByRole("listitem")
+      .filter({ hasText: `Riz ${TAG}` }),
+  ).toContainText("· 1 kg");
+  await expect(page.getByRole("textbox", { name: "À acheter" })).toHaveValue("");
   await expectNoA11yViolations(page);
   if (folder) await page.screenshot({ path: `${folder}/courses-rayons-1440.png`, fullPage: true });
 });

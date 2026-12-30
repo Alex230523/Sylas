@@ -12,13 +12,13 @@
 - **Ranger** : un menu « Liste » sur chaque ligne ; sur ordinateur, la ligne se glisse sur une pastille.
 - **Une liste** : ajouter y range l'article ; « Mode magasin » ne montre qu'elle ; à droite, « Cette liste » : rendez-vous relié, nom, suppression.
 - **Agenda** : la page d'un rendez-vous relié montre la liste et « Ouvrir au magasin ».
-- Sans aucune liste, la page Courses est inchangée.
+- **Un seul champ** : « lait, 2 œufs, 1 kg de farine » ajoute trois articles, quantité lue et rayon deviné ; « Préciser la quantité ou le rayon » reste dessous pour un article seul.
+- Sans aucune liste, le reste de la page Courses est inchangé.
 
 ## Ce qui n'est pas fait
 
 - **Stock sous 2 → « À ranger »** : attend les consommables (refonte d'Inventaire, étape 3, autre session). Le point d'arrivée est prêt : une ligne sans liste.
 - **Écran « Courses finies »** de la maquette (remise en stock, objet proposé à l'inventaire, montant du ticket) : même attente.
-- Le premier écran de la maquette, plus dépouillé (un seul champ « lait, 2 œufs ») : la page garde son formulaire actuel.
 - Ordre des rayons propre à un magasin.
 
 ## Vérifié

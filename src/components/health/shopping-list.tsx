@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "@/components/link";
-import { AISLES, groupByAisle, guessAisle, type AisleId } from "@/domains/health/shopping-aisles";
+import { AISLES, groupByAisle, guessAisle, parseShoppingEntry, type AisleId } from "@/domains/health/shopping-aisles";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
@@ -192,30 +192,51 @@ export function ShoppingList({
           className="cluster"
           style={{ alignItems: "flex-end" }}
           onSubmit={submitHandler(async (data, form) => {
-            const label = String(data.get("label") ?? "").trim();
-            const quantity = String(data.get("quantity") ?? "") || null;
+            const text = String(data.get("label") ?? "");
+            const quantity = String(data.get("quantity") ?? "").trim() || null;
             const aisle = (String(data.get("aisle") ?? "") || null) as AisleId | null;
-            // L'article apparaît et le formulaire se vide au clic ; un échec retire l'article et remet la saisie.
-            const key = `${PENDING}${added.all().length}-${label}`;
-            added.choose(key, {
-              id: key,
-              label,
-              quantity,
-              addedBy: "owner",
-              done: false,
-              aisle: aisle ?? guessAisle(label),
-              inBasket: false,
-              listId: target,
-            });
+            // Un seul champ : « lait, 2 œufs, pain » fait trois articles. La quantité et le rayon précisés
+            // dessous ne valent que pour un article seul ; à plusieurs, SYLAS lit la quantité et devine le rayon.
+            const parsed = parseShoppingEntry(text);
+            if (parsed.length === 0) return;
+            const single = parsed.length === 1;
+            const entries = parsed.map((entry) => ({
+              label: entry.label,
+              quantity: single ? (quantity ?? entry.quantity) : entry.quantity,
+              aisle: single ? aisle : null,
+            }));
+            // Les articles apparaissent et le formulaire se vide au clic ; un échec les retire et remet la saisie.
+            const keys = entries.map((entry, index) => `${PENDING}${added.all().length + index}-${entry.label}`);
+            entries.forEach((entry, index) =>
+              added.choose(keys[index]!, {
+                id: keys[index]!,
+                label: entry.label,
+                quantity: entry.quantity,
+                addedBy: "owner",
+                done: false,
+                aisle: entry.aisle ?? guessAisle(entry.label),
+                inBasket: false,
+                listId: target,
+              }),
+            );
             form.reset();
-            const ok = await run(() => api("/api/shopping", { body: { label, quantity, aisle, listId: target } }));
+            // L'un après l'autre : la liste garde l'ordre de la saisie.
+            let sent = 0;
+            const ok = await run(async () => {
+              for (const entry of entries) {
+                await api("/api/shopping", { body: { ...entry, listId: target } });
+                sent += 1;
+              }
+            });
             if (!ok) {
-              added.undo(key);
+              keys.forEach((key) => added.undo(key));
+              // Ce qui n'est pas parti revient dans le champ, pour ne pas le retaper.
+              const left = entries.slice(sent).map((entry) => (entry.quantity ? `${entry.quantity} ${entry.label}` : entry.label));
               const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null;
               for (const [name, value] of [
-                ["label", label],
-                ["quantity", quantity ?? ""],
-                ["aisle", aisle ?? ""],
+                ["label", left.join(", ")],
+                ["quantity", single ? (quantity ?? "") : ""],
+                ["aisle", single ? (aisle ?? "") : ""],
               ] as const) {
                 const input = field(name);
                 if (input && !input.value) input.value = value;
@@ -223,28 +244,36 @@ export function ShoppingList({
             }
           })}
         >
-          <label className="field" style={{ flex: "1 1 220px" }}>
+          <label className="field" style={{ flex: "1 1 260px" }}>
             <span>À acheter</span>
-            <input className="input" name="label" required maxLength={200} autoComplete="off" />
-          </label>
-          <label className="field" style={{ flex: "0 1 140px" }}>
-            <span>Quantité</span>
-            <input className="input" name="quantity" maxLength={60} placeholder="2 boîtes" />
-          </label>
-          <label className="field" style={{ flex: "0 1 190px" }}>
-            <span>Rayon</span>
-            <select className="select" name="aisle" defaultValue="">
-              <option value="">Deviné d&apos;après le nom</option>
-              {AISLES.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.label}
-                </option>
-              ))}
-            </select>
+            <input className="input" name="label" required maxLength={2000} autoComplete="off" placeholder="lait, 2 œufs, pain…" />
           </label>
           <button type="submit" className="btn" disabled={busy}>
             Ajouter
           </button>
+          <details className="shop-more">
+            <summary>Préciser la quantité ou le rayon</summary>
+            <div className="cluster" style={{ alignItems: "flex-end" }}>
+              <label className="field" style={{ flex: "0 1 140px" }}>
+                <span>Quantité</span>
+                <input className="input" name="quantity" maxLength={60} placeholder="2 boîtes" />
+              </label>
+              <label className="field" style={{ flex: "0 1 190px" }}>
+                <span>Rayon</span>
+                <select className="select" name="aisle" defaultValue="">
+                  <option value="">Deviné d&apos;après le nom</option>
+                  {AISLES.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <p className="tiny muted" style={{ margin: 0 }}>
+              Pour un seul article. À plusieurs, sépare par des virgules : « 2 œufs » donne la quantité, le rayon est deviné.
+            </p>
+          </details>
         </form>
       )}
       <Feedback error={error} notice={notice} />

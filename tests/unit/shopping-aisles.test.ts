@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { AISLES, alreadyInGarden, groupByAisle, guessAisle, shoppingKey, shoppingText } from "../../src/domains/health/shopping-aisles";
+import {
+  AISLES,
+  alreadyInGarden,
+  ENTRY_MAX,
+  groupByAisle,
+  guessAisle,
+  parseShoppingEntry,
+  shoppingKey,
+  shoppingText,
+} from "../../src/domains/health/shopping-aisles";
 
 describe("rayons de la liste de courses", () => {
   it("ramène un nom à une clé sans accents ni majuscules", () => {
@@ -57,5 +66,37 @@ describe("rayons de la liste de courses", () => {
       ]),
     ).toBe("Fruits et légumes\n- Bananes\n\nÉpicerie\n- Café (500 g)");
     expect(shoppingText([])).toBe("");
+  });
+});
+
+describe("champ unique de la liste de courses", () => {
+  it("une virgule sépare ; un nombre en tête devient la quantité, avec son unité", () => {
+    expect(parseShoppingEntry("lait, 2 œufs, 1 kg de farine")).toEqual([
+      { label: "Lait", quantity: null },
+      { label: "Œufs", quantity: "2" },
+      { label: "Farine", quantity: "1 kg" },
+    ]);
+    expect(parseShoppingEntry("3 boîtes de thon; 1,5 l d'eau\n500g riz")).toEqual([
+      { label: "Thon", quantity: "3 boîtes" },
+      { label: "Eau", quantity: "1,5 l" },
+      { label: "Riz", quantity: "500 g" },
+    ]);
+  });
+
+  it("un seul article, des espaces, des virgules en trop", () => {
+    expect(parseShoppingEntry("  pain   complet ")).toEqual([{ label: "Pain complet", quantity: null }]);
+    expect(parseShoppingEntry(" , ,pain,, ")).toEqual([{ label: "Pain", quantity: null }]);
+    expect(parseShoppingEntry("   ")).toEqual([]);
+  });
+
+  it("un nombre collé au nom, ou seul, reste un nom", () => {
+    expect(parseShoppingEntry("7up")).toEqual([{ label: "7up", quantity: null }]);
+    expect(parseShoppingEntry("42")).toEqual([{ label: "42", quantity: null }]);
+    expect(parseShoppingEntry("vis de 40")).toEqual([{ label: "Vis de 40", quantity: null }]);
+  });
+
+  it("au plus trente articles d'un coup, des noms de 200 caractères au plus", () => {
+    expect(parseShoppingEntry(Array.from({ length: 50 }, (_, i) => `article ${i}`).join(","))).toHaveLength(ENTRY_MAX);
+    expect(parseShoppingEntry("a".repeat(300))[0]!.label).toHaveLength(200);
   });
 });
