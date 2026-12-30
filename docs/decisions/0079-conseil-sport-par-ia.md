@@ -15,17 +15,17 @@ SYLAS propose déjà une semaine d'entraînement par des règles locales (plan u
 - **Un seul usage l'envoie : `conseil-sport`** (Claude Sonnet par défaut, sans outil, sorties structurées). Avec Ollama branché, le même usage peut tourner sur la machine d'Alex : rien ne quitte alors son réseau.
 - **À la demande seulement** : un bouton « Demander un conseil ». Pas d'appel automatique, donc pas de dépense surprise ; au plus six demandes par heure. Chaque appel passe par la passerelle (clé, plafond en euros, journal des appels).
 - **Ce qui ne part jamais**, même la catégorie cochée : le cache de l'API Strava (son accord interdit de nourrir une IA), les traces et les lieux, les notes, la fréquence cardiaque, les traitements, examens et documents de la zone santé.
-- **Le conseil est un texte.** Il s'affiche, daté et signé du fournisseur ; il n'inscrit rien dans le plan ni dans l'agenda. La réponse est validée (textes bornés, exercices inconnus et dates hors période écartés) et gardée chiffrée ; l'audit note qu'un conseil a été demandé, jamais son contenu.
+- **Le conseil est un texte, plus une semaine proposée.** Le texte s'affiche, daté et signé du fournisseur. Pour la semaine, l'IA ne peut que choisir un jour et une séance du **catalogue d'Alex** (ses séances types et ses modèles de sortie, sous des références) : elle ne peut rien inventer. SYLAS trouve l'heure dans l'agenda, qui ne part pas. **Rien ne s'inscrit sans Alex** : il coche, puis « Inscrire » ; tout ou rien, sans chevauchement, comme le plan 44. La réponse est validée (textes bornés, références inconnues et dates hors période écartées) et gardée chiffrée ; l'audit note qu'un conseil a été demandé, jamais son contenu.
 
 ## Conséquences
 
 - La santé reste « chiffrée, rien en clair hors de la zone santé » (0024) : seul un résumé (niveau de forme, moyenne de sommeil, nombre de nuits courtes) entre dans les faits, et seulement après l'accord d'Alex.
-- Le conseil par règles locales (plan 44) reste, et reste le seul à pouvoir inscrire une semaine.
+- Le conseil par règles locales (plan 44) reste, sans IA. Les deux inscrivent par le même chemin (`planSession`) et les mêmes vérifications.
 - Un fournisseur qui entraîne ses modèles sur les données ne reçoit que `publique` : il ne peut pas recevoir `sante`, quoi qu'on règle (règle du lot 18, inchangée).
 - Le coût s'ajoute au budget de l'IA (un appel Sonnet d'environ 1 500 jetons d'entrée et 600 de sortie par demande) ; il se lit dans Réglages › IA, usage « Conseil sport ».
 
 ## Options écartées
 
 - **Appeler l'IA après chaque séance** (maquette : « Nouveau : course de ce matin ») : repoussé à une étape suivante, avec un plafond propre, pour ne pas dépenser sans qu'Alex le voie.
-- **Laisser l'IA modifier la semaine** : écarté pour l'instant. Une proposition qui s'applique d'un clic demandera sa propre vérification (créneaux, chevauchements), comme le plan 44.
+- **Laisser l'IA modifier ou annuler une séance déjà prévue** : écarté pour l'instant. Elle ne propose que des séances à ajouter, les jours libres.
 - **Envoyer les données de Strava** : interdit par l'accord de l'API.

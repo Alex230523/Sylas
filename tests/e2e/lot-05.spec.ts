@@ -18,6 +18,8 @@ import { getConnector } from "../../src/connectors/store";
 import { expectNoA11yViolations } from "./a11y";
 import { createObject } from "../../src/domains/inventory/objects";
 import { withTransaction } from "../../src/lib/db";
+import { planWindow } from "../../src/domains/sport/ai-advice";
+import { cancelPlannedSession, listPlannedSessions } from "../../src/domains/sport/planning";
 import { syncCalendarList } from "../../src/domains/calendar/calendars";
 
 /**
@@ -1569,6 +1571,16 @@ test("conseil sport par IA : éteint par défaut, demandé une fois « Sport et 
     await pool.query(
       `UPDATE ai_providers SET enabled = true, categories = array_append(array_remove(categories, 'sante'), 'sante') WHERE id = 'anthropic'`,
     );
+    // Un jour de la fenêtre sans séance prévue, pour « Ta semaine, proposée » (les parcours d'avant en ont planifié).
+    const window = planWindow(today);
+    const taken = new Set((await listPlannedSessions(pool, { from: window.from, to: window.to })).map((p) => localDate(p.start)));
+    let freeDay: string | null = null;
+    for (let day = window.from; day <= window.to; day = addDays(day, 1)) {
+      if (!taken.has(day)) {
+        freeDay = day;
+        break;
+      }
+    }
     await ai.reset();
     await ai.queue(
       reply.json({
@@ -1579,6 +1591,7 @@ test("conseil sport par IA : éteint par défaut, demandé une fois « Sport et 
           gap: "Ton allure se rapproche de celle visée.",
           next: [{ day: addDays(today, 2), session: "6 km facile", why: "Récupérer après la dernière sortie" }],
         },
+        plan: freeDay ? [{ day: freeDay, ref: "s1", why: "Reprendre la rotation" }] : [],
       }),
     );
     await page.reload();
@@ -1593,8 +1606,20 @@ test("conseil sport par IA : éteint par défaut, demandé une fois « Sport et 
     await expectNoA11yViolations(page);
     if (process.env.SYLAS_E2E_CAPTURES)
       await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/conseil-ia-apercu.png`, fullPage: true });
-    // Les faits partis ne contiennent rien du cache Strava, et aucun outil n'est donné.
     expect((await ai.state()).count).toBe(1);
+
+    // « Ta semaine, proposée » : la séance du catalogue, à une heure libre ; inscrite seulement quand Alex le demande.
+    if (freeDay) {
+      const proposed = advice.getByRole("list", { name: "Séances proposées pour la semaine" });
+      await expect(proposed.getByRole("listitem")).toHaveCount(1);
+      await expect(proposed.getByRole("checkbox")).toBeChecked();
+      await advice.getByRole("button", { name: "Inscrire cette séance" }).click();
+      await expect(proposed.getByText(/inscrite dans l'agenda/)).toBeVisible();
+      const added = (await listPlannedSessions(pool, { from: freeDay, to: freeDay })).filter((p) => p.state === "upcoming");
+      expect(added).toHaveLength(1);
+      // La séance d'essai ne doit pas peser sur les parcours suivants.
+      await cancelPlannedSession(pool, added[0]!.workoutId, { scope: "one" }, "owner");
+    }
 
     await page.goto("/sport/course");
     const run = page.getByRole("region", { name: /^Conseil · Course/ });

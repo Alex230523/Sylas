@@ -3,7 +3,22 @@ import { generateKey, parseKeyring } from "@/lib/crypto/field-encryption";
 import { addDays, localDate } from "@/lib/time";
 import { saveProvider } from "@/ai/routing";
 import { setApiKey } from "@/ai/settings";
-import { adviceAvailability, adviceFacts, clearAdvice, readAdvice, refreshAdvice } from "@/domains/sport/ai-advice";
+import { withTransaction } from "@/lib/db";
+import { connectICloud } from "@/connectors/calendar-accounts";
+import { pullCalendars } from "@/domains/calendar/sync";
+import {
+  adviceAvailability,
+  adviceFacts,
+  applyAdvicePlan,
+  clearAdvice,
+  planWindow,
+  readAdvice,
+  refreshAdvice,
+} from "@/domains/sport/ai-advice";
+import { createRoutine } from "@/domains/sport/plan";
+import { listPlannedSessions } from "@/domains/sport/planning";
+import { createRunTemplateFromPreset } from "@/domains/sport/run-templates";
+import { FakeCalendarServer } from "../support/fake-calendar";
 import { createGoal } from "@/domains/sport/goals";
 import { createManualWorkout } from "@/domains/sport/workouts";
 import { createTestDatabase, type TestDatabase } from "../support/database";
@@ -123,6 +138,55 @@ describe("une fois « Sport et forme » coché pour Claude", () => {
     );
     await expect(refreshAdvice(db.pool, deps(), "owner")).rejects.toMatchObject({ code: "UNAVAILABLE" });
     expect((await readAdvice(db.pool, keyring))?.advice.overview.headline).toBe("Tu es dans le rythme");
+  });
+
+  it("« Ta semaine, proposée » : séances du catalogue seulement, heure choisie ici, inscrites à la demande d'Alex", async () => {
+    const server = new FakeCalendarServer();
+    server.addCalendar("home", "Calendrier");
+    await connectICloud(
+      db.pool,
+      keyring,
+      { username: "alex@example.test", password: "abcd-efgh-ijkl-mnop" },
+      "owner",
+      {},
+      async () => server,
+    );
+    await withTransaction(db.pool, (client) => pullCalendars(client, "icloud", server, { actor: "connector:icloud" }));
+    await createRoutine(db.pool, { name: "A — Poussée (essai)", content: "Échauffement" }, "owner");
+    await createRunTemplateFromPreset(db.pool, "easy", "owner");
+    const { facts } = await adviceFacts(db.pool, keyring, today);
+    expect(facts.catalogue.map((c) => [c.ref, c.kind])).toEqual([
+      ["s1", "salle"],
+      ["s2", "course"],
+    ]);
+    const window = planWindow(today);
+    expect(facts.window).toEqual(window);
+    ai.queue.push(
+      reply.json({
+        ...answer(),
+        plan: [
+          { day: window.from, ref: "s1", why: "Reprendre la rotation" },
+          { day: window.from, ref: "s2", why: "même jour : écartée" },
+          { day: addDays(window.to, 3), ref: "s2", why: "hors de la fenêtre : écartée" },
+          { day: window.to, ref: "s99", why: "séance inventée : écartée" },
+        ],
+      }),
+    );
+    const stored = await refreshAdvice(db.pool, deps(), "owner");
+    // L'agenda ne part pas : ni rendez-vous ni créneau dans ce qui est envoyé.
+    expect(JSON.stringify(ai.requests[0]!.body)).not.toMatch(/busy|créneau libre/);
+    expect(stored.plan).toHaveLength(1);
+    expect(stored.plan[0]).toMatchObject({ date: window.from, section: "salle", title: "A — Poussée (essai)", appliedAt: null });
+    expect(stored.plan[0]!.time).toMatch(/^\d{2}:\d{2}$/);
+
+    await expect(applyAdvicePlan(db.pool, keyring, { keys: ["2000-01-01:salle"] }, "owner")).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(await applyAdvicePlan(db.pool, keyring, { keys: [stored.plan[0]!.key] }, "owner")).toEqual({ sessions: 1 });
+    const planned = await listPlannedSessions(db.pool, { from: window.from, to: window.to });
+    expect(planned.map((p) => [localDate(p.start), p.section, p.name])).toEqual([[window.from, "salle", "A — Poussée (essai)"]]);
+    expect((await readAdvice(db.pool, keyring))!.plan[0]!.appliedAt).not.toBeNull();
+    // Une seconde fois : refusé, rien n'est doublé.
+    await expect(applyAdvicePlan(db.pool, keyring, { keys: [stored.plan[0]!.key] }, "owner")).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(await listPlannedSessions(db.pool, { from: window.from, to: window.to })).toHaveLength(1);
   });
 
   it("décoché : plus aucun appel ; le conseil s'efface à la demande", async () => {
