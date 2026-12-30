@@ -39,7 +39,7 @@ SYLAS n'avait qu'une liste de courses, rangée par rayon. Alex fait ses courses 
 - « Vider les cochés » (`health.shopping.clear`) accepte maintenant une liste (`{ list }` : `a-ranger` ou un identifiant) : finir les courses d'un magasin ne touche pas aux autres listes. Sans liste, le comportement d'avant.
 - Une case **« C'est un objet à garder »** par article : au rangement, l'article est créé dans les objets de l'inventaire (action existante `inventory.object.create`), avec la date d'achat du jour. Rien n'est créé sans cette case : SYLAS ne devine pas ce qui est un objet.
 - Les objets sont créés avant de vider le panier : si une création échoue, le panier reste entier.
-- **Pas fait, volontairement** : remettre en stock ce qui a été acheté, et proposer d'office ce qui passe sous le seuil. Les consommables suivis (refonte de l'Inventaire, étape 3) n'existent pas encore.
+- Le lien avec le stock est décrit plus bas (« Courses et consommables »).
 
 ## Complément du 30/12 : budget des courses sur la page
 
@@ -55,3 +55,15 @@ SYLAS n'avait qu'une liste de courses, rangée par rayon. Alex fait ses courses 
 - L'ordre sert quand une seule liste est à l'écran, et en mode magasin de cette liste. Dans « Tout » et « À ranger », l'ordre habituel.
 - Tableau vide = ordre habituel ; un rayon absent du tableau vient après les autres (`aisleOrder`). Un rayon ajouté plus tard à SYLAS n'oblige donc à rien.
 - Action `health.shopping.list.aisles`, route `PUT /api/shopping/listes/:id/rayons`. L'événement dit seulement `list_ordered`.
+
+## Complément du 30/12 : courses et consommables
+
+Les consommables de l'inventaire (#338) sont arrivés sur `main` ; le lien demandé par Alex se branche dessus.
+
+- **Sous le seuil, dans la liste.** Quand un consommable passe sous son seuil d'alerte (2 par défaut, réglable par article), au moment où son alerte part, une ligne à son nom arrive dans la liste de courses, **sans magasin** (« À ranger »), marquée « ajouté par SYLAS (stock bas) ». Alex la range par le menu ou en la glissant. Seuls les consommables suivis sont concernés : rien d'autre n'est compté.
+- **Une seule ligne.** Une ligne ouverte par consommable (`shopping_list_items.consumable_item_id`, index unique). Si Alex a déjà écrit le même article à la main, SYLAS n'ajoute rien.
+- **Racheté sans la liste.** Si le stock remonte au-dessus du seuil depuis l'inventaire, la ligne posée par SYLAS et pas encore cochée est retirée.
+- **Courses finies.** Pour un consommable coché, l'écran propose « Remis en stock » avec un nombre (celui écrit sur la ligne, sinon 1). « Ranger » ajoute ce nombre au stock et vide le panier dans **une seule transaction** (`finishShopping`, `src/domains/inventory/consumable-shopping.ts`, par l'action `health.shopping.clear { list?, restock }`). Seule une ligne posée par le stock bas, cochée et dans la liste qu'on range, peut remettre du stock.
+- **Consommable supprimé** : sa ligne reste sur la liste comme un article ordinaire.
+- Les médicaments suivis dans Santé gardent leur règle propre (inchangée).
+- Migration `202612301510_courses_consommables.sql`. Les événements ne portent ni nom ni quantité restante.

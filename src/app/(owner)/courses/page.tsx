@@ -181,7 +181,7 @@ export default async function ShoppingPage({
             <span>{basket.length}</span>
           </h2>
           <FinishShopping
-            basket={basket.map((i) => ({ id: i.id, label: i.label, quantity: i.quantity }))}
+            basket={basket.map((i) => ({ id: i.id, label: i.label, quantity: i.quantity, consumable: i.consumableId !== null }))}
             left={open.map((i) => ({ id: i.id, label: i.label }))}
             scope={picked === undefined ? undefined : (picked ?? UNFILED)}
             back={backHref}

@@ -600,7 +600,8 @@ export function FinishShopping({
   back,
   today,
 }: {
-  basket: { id: string; label: string; quantity: string | null }[];
+  /** `consumable` : la ligne vient d'un consommable sous son seuil ; l'acheter le remet en stock. */
+  basket: { id: string; label: string; quantity: string | null; consumable: boolean }[];
   left: { id: string; label: string }[];
   /** La liste concernée (`a-ranger` ou son identifiant) ; absente : toutes. */
   scope?: string;
@@ -611,6 +612,11 @@ export function FinishShopping({
   const router = useRouter();
   const { busy, error, run } = useAction();
   const [objects, setObjects] = useState<string[]>([]);
+  // Combien d'unités remettre en stock, par consommable : le nombre écrit sur la ligne (« 3 »), sinon 1.
+  const [bought, setBought] = useState<Record<string, number>>({});
+  const countOf = (item: { id: string; quantity: string | null }) =>
+    bought[item.id] ?? Math.max(1, Math.min(1000, parseInt(item.quantity ?? "", 10) || 1));
+  const stocked = basket.filter((item) => item.consumable);
   return (
     <div className="stack">
       {basket.length === 0 ? (
@@ -623,17 +629,38 @@ export function FinishShopping({
                 {item.label}
                 {item.quantity && <span className="tiny muted"> · {item.quantity}</span>}
               </span>
-              <label className="toggle" style={{ minHeight: 44 }}>
-                <input
-                  type="checkbox"
-                  checked={objects.includes(item.id)}
-                  disabled={busy}
-                  onChange={(e) => setObjects((ids) => (e.target.checked ? [...ids, item.id] : ids.filter((id) => id !== item.id)))}
-                />{" "}
-                <span className="tiny">
-                  C&apos;est un objet à garder<span className="sr"> : {item.label}</span>
-                </span>
-              </label>
+              {item.consumable ? (
+                <label className="cluster" style={{ gap: 8, minHeight: 44, alignItems: "center" }}>
+                  <span className="tiny">
+                    Remis en stock<span className="sr"> : {item.label}</span>
+                  </span>
+                  <input
+                    className="input"
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={1000}
+                    style={{ width: 88 }}
+                    value={countOf(item)}
+                    disabled={busy}
+                    onChange={(e) =>
+                      setBought((all) => ({ ...all, [item.id]: Math.max(1, Math.min(1000, Math.round(Number(e.target.value)) || 1)) }))
+                    }
+                  />
+                </label>
+              ) : (
+                <label className="toggle" style={{ minHeight: 44 }}>
+                  <input
+                    type="checkbox"
+                    checked={objects.includes(item.id)}
+                    disabled={busy}
+                    onChange={(e) => setObjects((ids) => (e.target.checked ? [...ids, item.id] : ids.filter((id) => id !== item.id)))}
+                  />{" "}
+                  <span className="tiny">
+                    C&apos;est un objet à garder<span className="sr"> : {item.label}</span>
+                  </span>
+                </label>
+              )}
             </li>
           ))}
         </ul>
@@ -656,7 +683,9 @@ export function FinishShopping({
               for (const item of basket.filter((b) => objects.includes(b.id))) {
                 await api("/api/inventaire/objets", { body: { name: item.label, purchasedOn: today } });
               }
-              await api("/api/shopping/clear", { body: scope ? { list: scope } : {} });
+              await api("/api/shopping/clear", {
+                body: { ...(scope ? { list: scope } : {}), restock: stocked.map((item) => ({ id: item.id, count: countOf(item) })) },
+              });
               router.push(back);
             })
           }
@@ -667,6 +696,12 @@ export function FinishShopping({
           Pas maintenant
         </Link>
       </div>
+      {stocked.length > 0 && (
+        <p className="tiny muted" style={{ margin: 0 }}>
+          {stocked.length > 1 ? `${stocked.length} consommables remontent` : "1 consommable remonte"} en stock dans l&apos;inventaire, du
+          nombre indiqué.
+        </p>
+      )}
       {objects.length > 0 && (
         <p className="tiny muted" style={{ margin: 0 }}>
           {objects.length} article{objects.length > 1 ? "s seront ajoutés" : " sera ajouté"} aux objets de l&apos;inventaire, acheté

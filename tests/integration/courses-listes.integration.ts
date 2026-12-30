@@ -177,7 +177,10 @@ describe("listes de courses par magasin", () => {
     // Ce qui n'a pas été trouvé reste, comme ce qui est coché ailleurs.
     expect(await ids()).toEqual(expect.arrayContaining([missing, loose]));
 
-    expect(await runAction(db.pool, { kind: "owner" }, "health.shopping.clear", { list: "a-ranger" })).toEqual({ removed: 1 });
+    expect(await runAction(db.pool, { kind: "owner" }, "health.shopping.clear", { list: "a-ranger" })).toEqual({
+      removed: 1,
+      restocked: 0,
+    });
     expect(await ids()).not.toContain(loose);
     await expect(runAction(db.pool, { kind: "owner" }, "health.shopping.clear", { list: "ailleurs" })).rejects.toThrow();
     // Sans liste : tout ce qui est coché, comme avant.

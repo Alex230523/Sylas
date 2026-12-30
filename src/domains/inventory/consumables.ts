@@ -6,6 +6,7 @@ import { emitEvent } from "../../lib/events/events";
 import { archiveItem, createItem, updateItem } from "../../lib/items/items";
 import { notify } from "../../lib/notifications/notifications";
 import { patchOf } from "../../lib/patch";
+import { addShoppingForConsumable, dropShoppingForConsumable } from "../health/shopping";
 import { personalContextId } from "./books";
 
 /**
@@ -141,9 +142,16 @@ async function settleAlert(
       itemId: id,
     });
     await emitEvent(db, { type: "inventory.consumable_low", actor, itemId: id, payload: { empty: quantity === 0 } });
+    // Sous le seuil : l'article arrive aussi sur la liste de courses, sans magasin (ADR 0080).
+    const name = (await db.query<{ title: string }>(`SELECT title FROM items WHERE id = $1`, [id])).rows[0]?.title;
+    if (name) await addShoppingForConsumable(db, id, name, actor);
     return true;
   }
-  if (!low && notifiedAt) await db.query(`UPDATE consumables SET low_notified_at = NULL WHERE item_id = $1`, [id]);
+  if (!low && notifiedAt) {
+    await db.query(`UPDATE consumables SET low_notified_at = NULL WHERE item_id = $1`, [id]);
+    // Racheté sans passer par la liste : la ligne que SYLAS y avait mise n'a plus lieu d'être.
+    await dropShoppingForConsumable(db, id, actor);
+  }
   return false;
 }
 

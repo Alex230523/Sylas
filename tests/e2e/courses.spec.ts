@@ -1,3 +1,4 @@
+import { createConsumable, getConsumable, moveConsumable } from "@/domains/inventory/consumables";
 import { expect, test, type Page } from "@playwright/test";
 import { createPool, type Pool } from "../../src/lib/db";
 import { addShoppingItem, setShoppingDone } from "../../src/domains/health/shopping";
@@ -74,7 +75,7 @@ test.afterAll(async () => {
   await pool?.query("DELETE FROM shopping_lists WHERE name LIKE $1", [`%${TAG}`]).catch(() => {});
   await pool?.query("DELETE FROM shopping_history WHERE label LIKE $1", [`%${TAG}`]).catch(() => {});
   await pool?.query("DELETE FROM items WHERE id = ANY($1::uuid[])", [created]).catch(() => {});
-  await pool?.query("DELETE FROM items WHERE kind = 'object' AND title LIKE $1", [`%${TAG}`]).catch(() => {});
+  await pool?.query("DELETE FROM items WHERE kind IN ('object', 'consumable') AND title LIKE $1", [`%${TAG}`]).catch(() => {});
   await pool?.query("DELETE FROM calendars WHERE connector_id = $1", [CONNECTOR]).catch(() => {});
   await pool?.query("DELETE FROM connectors WHERE id = $1", [CONNECTOR]).catch(() => {});
   await pool?.end();
@@ -307,5 +308,30 @@ test("courses finies : le panier se range, ce qui n'a pas été trouvé reste, u
   );
   expect(objects.rows).toHaveLength(1);
   expect(objects.rows[0]!.purchased_on).not.toBeNull();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+});
+
+test("stock bas : le consommable arrive « à ranger », et « Courses finies » le remet en stock", async () => {
+  const id = await createConsumable(pool, { name: `Éponges ${TAG}`, quantity: 3, alertAt: 2 }, "owner");
+  await moveConsumable(pool, id, { delta: -1 }, "owner");
+  await page.goto("/courses?liste=a-ranger");
+  const row = page.locator(".shop-row").filter({ hasText: `Éponges ${TAG}` });
+  await expect(row).toContainText("ajouté par SYLAS (stock bas)");
+
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto("/courses?magasin=1&liste=a-ranger");
+  await page.getByRole("checkbox", { name: `Éponges ${TAG}` }).check();
+  await page.getByRole("link", { name: "Courses finies" }).click();
+  const panel = page.getByRole("region", { name: "Dans le panier" });
+  // Un consommable se remet en stock : pas de case « objet à garder » pour lui.
+  await expect(panel.getByRole("checkbox", { name: /objet à garder : Éponges/ })).toHaveCount(0);
+  await panel.getByRole("spinbutton", { name: /Remis en stock : Éponges/ }).fill("4");
+  await expect(panel).toContainText("1 consommable remonte en stock");
+  await expectNoA11yViolations(page);
+  if (folder) await page.screenshot({ path: `${folder}/courses-finies-stock-390.png`, fullPage: true });
+  await panel.getByRole("button", { name: "Ranger" }).click();
+  await expect(page).toHaveURL(/\/courses\?liste=a-ranger$/);
+  await expect(page.getByRole("checkbox", { name: `Éponges ${TAG}` })).toHaveCount(0);
+  expect(await getConsumable(pool, id)).toMatchObject({ quantity: 6, low: false });
   await page.setViewportSize({ width: 1440, height: 1000 });
 });

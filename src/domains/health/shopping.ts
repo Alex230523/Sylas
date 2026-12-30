@@ -26,6 +26,8 @@ export type ShoppingItem = {
   aisle: AisleId;
   /** La liste (le magasin) où l'article est rangé ; `null` : « à ranger ». */
   listId: string | null;
+  /** Le consommable de l'inventaire dont le stock bas a posé cette ligne ; l'acheter le remet en stock. */
+  consumableId: string | null;
 };
 
 type Row = {
@@ -38,10 +40,11 @@ type Row = {
   aisle: AisleId | null;
   in_basket: boolean;
   list_id: string | null;
+  consumable_item_id: string | null;
 };
 
 const COLUMNS =
-  "id, label, quantity, added_by, done_at, created_at, aisle, coalesce(done_at > now() - interval '12 hours', false) AS in_basket, list_id";
+  "id, label, quantity, added_by, done_at, created_at, aisle, coalesce(done_at > now() - interval '12 hours', false) AS in_basket, list_id, consumable_item_id";
 
 const toItem = (r: Row): ShoppingItem => ({
   id: r.id,
@@ -51,8 +54,10 @@ const toItem = (r: Row): ShoppingItem => ({
   done: r.done_at !== null,
   inBasket: r.in_basket,
   createdAt: r.created_at,
-  aisle: r.aisle ?? (r.added_by === "automation" ? "hygiene" : guessAisle(r.label)),
+  // Un rachat de complément : hygiène et pharmacie. Un consommable : d'après son nom, comme un article ordinaire.
+  aisle: r.aisle ?? (r.added_by === "automation" && !r.consumable_item_id ? "hygiene" : guessAisle(r.label)),
   listId: r.list_id,
+  consumableId: r.consumable_item_id,
 });
 
 /** Lignes à acheter, puis celles cochées ces 7 derniers jours. */
@@ -118,13 +123,48 @@ export async function addShoppingForTreatment(db: Queryable, treatmentId: string
   });
 }
 
+/**
+ * Ajout par l'inventaire : un consommable passé sous son seuil arrive sur la liste, sans magasin
+ * (« à ranger »). Une seule ligne ouverte par consommable (index unique) ; rien non plus si Alex a
+ * déjà écrit le même article lui-même. Retourne false si rien n'a été ajouté.
+ */
+export async function addShoppingForConsumable(db: Queryable, consumableId: string, label: string, actor: Actor): Promise<boolean> {
+  return withTransaction(db, async (client) => {
+    const key = shoppingKey(label);
+    const open = (await client.query<{ label: string }>(`SELECT label FROM shopping_list_items WHERE done_at IS NULL`)).rows;
+    if (key && open.some((row) => shoppingKey(row.label) === key)) return false;
+    const inserted = await client.query(
+      `INSERT INTO shopping_list_items (label, consumable_item_id, added_by) VALUES ($1, $2, 'automation')
+       ON CONFLICT (consumable_item_id) WHERE done_at IS NULL AND consumable_item_id IS NOT NULL DO NOTHING`,
+      [label.slice(0, 200), consumableId],
+    );
+    if (!inserted.rowCount) return false;
+    await emitEvent(client, { type: "shopping.list_changed", actor, payload: { action: "added", automatic: true } });
+    return true;
+  });
+}
+
+/** Le stock est remonté sans passer par la liste : la ligne posée par SYLAS, pas encore cochée, s'en va. */
+export async function dropShoppingForConsumable(db: Queryable, consumableId: string, actor: Actor): Promise<void> {
+  await withTransaction(db, async (client) => {
+    const deleted = await client.query(
+      `DELETE FROM shopping_list_items WHERE consumable_item_id = $1 AND done_at IS NULL AND added_by = 'automation'`,
+      [consumableId],
+    );
+    if (deleted.rowCount)
+      await emitEvent(client, { type: "shopping.list_changed", actor, payload: { action: "removed", automatic: true } });
+  });
+}
+
 export async function setShoppingDone(db: Queryable, id: string, done: boolean, actor: Actor): Promise<void> {
   if (!z.uuid().safeParse(id).success) throw new AppError("NOT_FOUND");
   await withTransaction(db, async (client) => {
     if (!done) {
       // Décocher une ligne de rachat alors que la règle en a déjà remis une : on garderait deux fois la même chose.
       const duplicate = await client.query(
-        `SELECT 1 FROM shopping_list_items s JOIN shopping_list_items o ON o.treatment_item_id = s.treatment_item_id AND o.id <> s.id
+        `SELECT 1 FROM shopping_list_items s
+           JOIN shopping_list_items o
+             ON o.id <> s.id AND (o.treatment_item_id = s.treatment_item_id OR o.consumable_item_id = s.consumable_item_id)
           WHERE s.id = $1 AND o.done_at IS NULL`,
         [id],
       );
