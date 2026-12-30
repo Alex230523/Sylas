@@ -44,6 +44,11 @@ Bibliothèque, objets, collections, wishlist, prêts et papiers d'identité.
 - **Objets** a trois sous-onglets : Objets, Prêts, Pour l'assurance.
 - Détail : `docs/evolutions/2026-12-30-e-inventaire-onglets.md`.
 
+### Consommables (30/12/2026)
+
+- Onglet « Consommables » : stock, seuil d'alerte par article, « J'en entame un » (-1), « Racheté : +1 », une notification par passage sous le seuil. Les médicaments d'un traitement restent dans Santé.
+- Détail : `docs/evolutions/2026-12-30-g-consommables.md`.
+
 ## Données et connecteurs
 
 Open Library (fiche et couverture par l'ISBN, `SYLAS_OPENLIBRARY_URL`), Documents (coffre et Paperless), Finances (transactions d'Actual), CRM (fiches des personnes). Import Notion : « Library » (ou « My Library ») et « Wishlist » (`npm run import:notion -- --bibliotheque … --wishlist …`).

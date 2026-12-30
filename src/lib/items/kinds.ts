@@ -49,6 +49,8 @@ export const ITEM_KINDS = {
   book: { label: "Livre", module: "inventaire" },
   // Lot 8 · une envie de la wishlist (ADR 0034).
   wish: { label: "Envie", module: "inventaire" },
+  // Consommable suivi (30/12/2026) : ce qu'on rachète quand il n'en reste presque plus.
+  consumable: { label: "Consommable", module: "inventaire" },
   app_task: { label: "Tâche d'app", module: "mega-hub" },
   app_request: { label: "Demande utilisateur", module: "mega-hub" },
 } as const satisfies Record<string, { label: string; module: string }>;
