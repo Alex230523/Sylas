@@ -217,3 +217,23 @@ test("maison : un compteur de Home Assistant se relie au plan sans taper d'ident
   await expect(sensors.getByText("Relier au plan")).toHaveCount(0);
   await expectNoA11yViolations(page);
 });
+
+test("plan 3D : le rendu soigné est le rendu par défaut, se coupe d'un bouton et le choix se retient sur l'appareil", async () => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/homestead/plan");
+  await expect(canvas()).toBeVisible();
+  const fine = page.getByRole("button", { name: "Rendu soigné" });
+  await expect(fine).toHaveAttribute("aria-pressed", "true");
+  if (process.env.SYLAS_E2E_CAPTURES) await canvas().screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan-rendu-soigne.png` });
+  await fine.click();
+  await expect(fine).toHaveAttribute("aria-pressed", "false");
+  // La vue reste là, redessinée sans le ciel ni les matières.
+  await expect(canvas()).toBeVisible();
+  if (process.env.SYLAS_E2E_CAPTURES) await canvas().screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan-rendu-simple.png` });
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Rendu soigné" })).toHaveAttribute("aria-pressed", "false");
+  await expectNoA11yViolations(page);
+  // Remis comme avant pour les parcours suivants.
+  await page.getByRole("button", { name: "Rendu soigné" }).click();
+  await expect(page.getByRole("button", { name: "Rendu soigné" })).toHaveAttribute("aria-pressed", "true");
+});
