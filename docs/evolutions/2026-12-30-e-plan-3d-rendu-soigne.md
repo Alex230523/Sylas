@@ -11,6 +11,11 @@ Le plan 3D du Homestead et celui de « Chez moi » (même scène) :
 3. **Ombres portées plus fines** : elles se cadrent sur ce qui est construit, plus sur tout le terrain : à taille de carte égale, elles sont bien plus nettes. Les moirés sur l'eau et la serre disparaissent.
 4. **Matières** : tuiles en rangs sur les toits à pans, bardage en planches, pierre en assises, crépi, herbe nuancée, gravier, terre ; l'eau, le verre et les panneaux solaires reflètent le ciel. Tout est dessiné par le code : rien n'est téléchargé. Une matière nuance la couleur du plan, elle ne la remplace pas.
 
+5. **Détails d'architecture** : encadrement de pierre en relief autour de chaque arcade, soubassement au pied des bâtiments, bandeau à chaque plancher, gouttières au bas des toits à deux et quatre pans avec une descente d'eau.
+6. **Arbres** : un feuillage en plusieurs masses, un peu différent d'un arbre à l'autre (mais toujours le même pour un arbre donné) ; les cyprès en fuseau.
+
+Ces habillages ne viennent pas du plan : ils ne changent ni les cotes, ni les données, ni le rendu simple.
+
 **Bouton « Rendu soigné »** dans la barre du plan, activé par défaut. Le couper rend le dessin d'avant (couleurs unies, fond uni), plus léger ; le choix se retient sur l'appareil.
 
 ## Pour rester léger
@@ -22,19 +27,20 @@ Le plan 3D du Homestead et celui de « Chez moi » (même scène) :
 
 ## Technique
 
-- `src/components/homestead/plan/look.ts` (ciel, tons, ombres de contact par une passe écrite ici : Three.js 0.188 n'en fournit plus pour WebGL ; aucune dépendance nouvelle) ; `surfaces.ts` (matières dessinées, coordonnées de texture en mètres) ; `scene.ts` (matériaux physiques, cadrage des ombres, `setQuality`) ; `studio.tsx` (bouton).
+- `src/components/homestead/plan/look.ts` (ciel, tons, ombres de contact par une passe écrite ici : Three.js 0.188 n'en fournit plus pour WebGL ; aucune dépendance nouvelle) ; `details.ts` (encadrements, feuillages) ; `surfaces.ts` (matières dessinées, coordonnées de texture en mètres) ; `scene.ts` (matériaux physiques, cadrage des ombres, `setQuality`) ; `studio.tsx` (bouton).
 - Three.js 0.188 a retiré `PCFSoftShadowMap` (il retombait déjà sur `PCFShadowMap`, avec un avertissement en console) : le type est maintenant demandé tel quel.
 - Aucune dépendance nouvelle, aucune migration.
 
 ## Limites connues
 
 - Les fantômes (« Aujourd'hui, le reste en fantôme »), les vues de réseau et la sélection gardent des couleurs unies : c'est voulu, la matière brouillerait la lecture.
+- Pas de fenêtres aux étages : le plan n'en contient pas, et en inventer donnerait une fausse image de la maison. L'épaisseur des murs (vue « Sans toits ») n'est pas faite non plus.
 - Le toit en pyramide d'un kiosque reste uni (un cône n'a pas de coordonnées de texture en mètres).
 - La bibliothèque 3D de l'inventaire (autre scène) n'est pas concernée.
 - Mesuré seulement dans un navigateur sans carte graphique (rendu logiciel), où reconstruire et redessiner la scène de démonstration coûte environ deux fois le rendu simple, et quatre fois avec les ombres de contact forcées. **Pas encore mesuré sur l'iPhone ni le Mac d'Alex** : le bouton est là pour ça.
 
 ## Vérifié
 
-- Unitaires : `tests/unit/plan-rendu.test.ts` (ciel selon le soleil, matières à l'échelle sur un mur et sur un pan de toit).
+- Unitaires : `tests/unit/plan-rendu.test.ts` (ciel selon le soleil, matières à l'échelle sur un mur et sur un pan de toit, silhouette stable des arbres, encadrement d'arcade).
 - Bout en bout : `tests/e2e/lot-10.spec.ts`, « plan 3D : le rendu soigné… ».
 - À l'œil : captures avant/après de la même scène.
