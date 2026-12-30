@@ -2,6 +2,7 @@ import { AppError } from "@/lib/errors";
 import { localDate } from "@/lib/time";
 import { readinessSuggestsLight } from "@/domains/sport/readiness";
 import { getReadiness } from "@/domains/sport/readiness-store";
+import { spokenMinutes } from "@/domains/sport/checkins";
 import { arrivalSchema, recordArrival } from "@/domains/sport/workouts";
 import { authenticateCaptureToken } from "@/domains/tasks/capture";
 import { failure, json, readJson } from "@/server/http";
@@ -34,7 +35,13 @@ export async function POST(request: Request) {
     const readiness = await getReadiness(pool, localDate());
     const light = readiness && readinessSuggestsLight(readiness.level) ? " Version allégée proposée (voir SYLAS)." : "";
     const what = result.routine ? `Séance ${result.routine.name}.` : "Séance notée.";
-    const message = result.created ? `${what} Bonne séance !${light}` : `Arrivée déjà notée. ${what}`;
+    // Un passage de plus pendant la séance : on dit où en est le compteur, pour que le Raccourci puisse l'afficher.
+    const counter = result.estimate
+      ? ` Passage ${result.checkins} : environ ${spokenMinutes(result.estimate.minutes)} sur place.`
+      : result.checkins > 1
+        ? ` Passage ${result.checkins} noté.`
+        : "";
+    const message = result.created ? `${what} Bonne séance !${light}` : `Arrivée déjà notée. ${what}${counter}`;
     return json({ ok: true, id: result.workout.id, created: result.created, message }, { status: result.created ? 201 : 200 });
   } catch (error) {
     return failure(error);

@@ -185,10 +185,23 @@ describe("règle commune d'autorisation (ADR 0045)", () => {
   });
 
   it("inventaire : ranger et compléter seule ; prêt, achat déclaré, rangement complet et retraits sur validation", () => {
-    for (const name of ["inventory.object.create", "inventory.book.create", "inventory.shelf.place", "inventory.wish.create"] as const) {
+    for (const name of [
+      "inventory.object.create",
+      "inventory.book.create",
+      "inventory.shelf.place",
+      "inventory.wish.create",
+      "inventory.consumable.create",
+      "inventory.consumable.move",
+    ] as const) {
       expect(authorize(agent, getAction(name)).allowed).toBe(true);
     }
-    for (const name of ["inventory.loan.open", "inventory.wish.obtain", "inventory.shelving.apply", "inventory.object.remove"] as const) {
+    for (const name of [
+      "inventory.loan.open",
+      "inventory.wish.obtain",
+      "inventory.shelving.apply",
+      "inventory.object.remove",
+      "inventory.consumable.remove",
+    ] as const) {
       expect(getAction(name).agents).toBe("validation");
     }
   });

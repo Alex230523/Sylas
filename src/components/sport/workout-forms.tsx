@@ -21,12 +21,24 @@ const numberOrNull = (value: FormDataEntryValue | null) => {
   return text ? Number(text) : null;
 };
 
-export function PendingWorkoutActions({ id, label }: { id: string; label: string }) {
+/**
+ * Confirmer une arrivée à la salle en un geste (30/12/2026) : « Oui, faite » prend la durée estimée d'après les
+ * passages reçus, s'il y en a une ; « Corriger la durée » la laisse changer avant.
+ */
+export function PendingWorkoutActions({
+  id,
+  label,
+  estimateMinutes = null,
+}: {
+  id: string;
+  label: string;
+  estimateMinutes?: number | null;
+}) {
   const { busy, error, run } = useAction();
   return (
     <form
       className="cluster"
-      style={{ alignItems: "flex-end" }}
+      style={{ alignItems: "center" }}
       onSubmit={submitHandler(async (data) => {
         if (data.get("intent") === "ecarter") {
           await run(() => api(`/api/sport/seances/${id}/ecarter`, { body: {} }));
@@ -36,18 +48,52 @@ export function PendingWorkoutActions({ id, label }: { id: string; label: string
         await run(() => api(`/api/sport/seances/${id}/confirmer`, { body: { durationMinutes: minutes } }));
       })}
     >
-      <label className="field" style={{ maxWidth: 140 }}>
-        <span>Durée (min)</span>
-        <input className="input mono" name="minutes" inputMode="numeric" pattern="[0-9]*" placeholder="facultatif" />
-      </label>
-      <button type="submit" name="intent" value="confirmer" className="btn primary small" disabled={busy}>
-        Séance faite<span className="sr"> : {label}</span>
+      <button type="submit" name="intent" value="confirmer" className="btn primary" disabled={busy}>
+        Oui, faite<span className="sr"> : {label}</span>
       </button>
-      <button type="submit" name="intent" value="ecarter" className="btn small" disabled={busy}>
+      <button type="submit" name="intent" value="ecarter" className="btn" disabled={busy}>
         Pas de séance<span className="sr"> : {label}</span>
       </button>
+      <details className="pending-fix">
+        <summary>
+          Corriger la durée<span className="sr"> : {label}</span>
+        </summary>
+        <label className="field" style={{ maxWidth: 160 }}>
+          <span>Durée (min)</span>
+          <input
+            className="input mono"
+            name="minutes"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            placeholder="facultatif"
+            defaultValue={estimateMinutes ?? ""}
+          />
+        </label>
+      </details>
       <Feedback error={error} />
     </form>
+  );
+}
+
+/** Plusieurs séances à confirmer : toutes d'un coup, chacune avec sa durée estimée quand il y en a une. */
+export function ConfirmAllPending({ items }: { items: { id: string; minutes: number | null }[] }) {
+  const { busy, error, run } = useAction();
+  return (
+    <span className="cluster">
+      <button
+        type="button"
+        className="btn small"
+        disabled={busy}
+        onClick={() =>
+          void run(async () => {
+            for (const item of items) await api(`/api/sport/seances/${item.id}/confirmer`, { body: { durationMinutes: item.minutes } });
+          })
+        }
+      >
+        Tout confirmer ({items.length})
+      </button>
+      <Feedback error={error} />
+    </span>
   );
 }
 

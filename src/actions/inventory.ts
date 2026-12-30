@@ -1,3 +1,12 @@
+import {
+  consumableInputSchema,
+  consumableMoveSchema,
+  consumablePatchSchema,
+  createConsumable,
+  moveConsumable,
+  removeConsumable,
+  updateConsumable,
+} from "../domains/inventory/consumables";
 import { z } from "zod";
 import {
   addAmazonLine,
@@ -319,6 +328,48 @@ export const removeWishAction = defineAction({
   agents: "validation",
   input: z.object({ id }),
   run: ({ db, actor }, input) => removeWish(db, input.id, actor),
+});
+
+// ── Consommables (30/12/2026) ────────────────────────────────────────────
+
+export const createConsumableAction = defineAction({
+  name: "inventory.consumable.create",
+  module: "inventaire",
+  summary: "Suivre un consommable (stock et seuil d'alerte)",
+  effect: "create",
+  agents: "autonomous",
+  input: consumableInputSchema,
+  run: async ({ db, actor }, input) => ({ id: await createConsumable(db, input, actor) }),
+});
+
+export const updateConsumableAction = defineAction({
+  name: "inventory.consumable.update",
+  module: "inventaire",
+  summary: "Modifier un consommable (nom, stock, seuil, rangement)",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ id, patch: consumablePatchSchema }),
+  run: ({ db, actor }, input) => updateConsumable(db, input.id, input.patch, actor),
+});
+
+export const moveConsumableAction = defineAction({
+  name: "inventory.consumable.move",
+  module: "inventaire",
+  summary: "Entamer une unité d'un consommable, ou noter un rachat",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ id, move: consumableMoveSchema }),
+  run: ({ db, actor }, input) => moveConsumable(db, input.id, input.move, actor),
+});
+
+export const removeConsumableAction = defineAction({
+  name: "inventory.consumable.remove",
+  module: "inventaire",
+  summary: "Ne plus suivre un consommable",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => removeConsumable(db, input.id, actor),
 });
 
 export const openLoanAction = defineAction({
