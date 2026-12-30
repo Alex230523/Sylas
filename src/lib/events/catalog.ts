@@ -191,6 +191,8 @@ export const EVENT_SCHEMAS = {
   // Lot 20 · LinkedIn : seulement des comptes, jamais un nom ni un lien.
   "crm.contacts_imported": z.object({ format: z.enum(["xlsx", "csv", "vcf"]), created: count, completed: count, skipped: count }),
   "crm.import_undone": z.object({ removed: count, kept: count }),
+  // Fiches proposées (29/12/2026) : des nombres, jamais un nom ni une adresse.
+  "crm.proposals_decided": z.object({ created: count, attached: count, dismissed: count }),
   "crm.linkedin_imported": z.object({ connections: count, linked: count, alreadyLinked: count, notInContacts: count, ambiguous: count }),
   // Lot 20 · Slack : des comptes, jamais un nom, un canal ni un message.
   "messages.shared_changed": z.object({ action: z.enum(["created", "deleted", "links"]) }),
@@ -731,6 +733,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "mail.sender_context_changed": "Mails : expéditeur relié à une casquette",
   "crm.contacts_imported": "Contacts : fichier importé",
   "crm.import_undone": "Contacts : import annulé",
+  "crm.proposals_decided": "Contacts : fiches proposées, décision",
   "crm.linkedin_imported": "CRM : liens LinkedIn relus",
   "messages.shared_changed": "Messages : extrait partagé modifié",
   "messages.relay_changed": "Messages : état de la relève du Mac",
