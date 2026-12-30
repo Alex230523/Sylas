@@ -25,7 +25,9 @@ export default async function ConsumablesPage() {
   const line = (c: Consumable) => (
     <li key={c.id} className="find-card">
       <div className="row" style={{ alignItems: "flex-start" }}>
-        <p className="find-title">{c.name}</p>
+        <p className="find-title">
+          <Link href={`/inventaire/consommables/${c.id}`}>{c.name}</Link>
+        </p>
         <b className="mono">{consumableCount(c.quantity, c.unit)}</b>
       </div>
       <p className="tiny muted" style={{ margin: 0 }}>
@@ -58,7 +60,12 @@ export default async function ConsumablesPage() {
             unité, un clic ; sous le seuil, SYLAS te prévient.
           </p>
         </div>
-        <ConsumableAddButton />
+        <div className="cluster">
+          <Link className="btn" href="/inventaire/consommables/etiquettes">
+            QR codes à coller
+          </Link>
+          <ConsumableAddButton />
+        </div>
       </div>
       {consumables.length === 0 ? (
         <Panel id="consommables" title="Suivis" span={12}>

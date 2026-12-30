@@ -86,6 +86,31 @@ test("consommables : ajouter par « + », entamer jusqu'au seuil, l'alerte, rach
   await expect(stock.getByRole("listitem").filter({ hasText: NAME })).toContainText("7 têtes");
 });
 
+test("QR code : la page d'un consommable (celle que le QR ouvre) et la feuille d'étiquettes", async () => {
+  await page.goto("/inventaire/consommables");
+  await page.getByRole("link", { name: NAME }).click();
+  await expect(page.getByRole("heading", { name: NAME, level: 1 })).toBeVisible();
+  const id = page.url().split("/").pop()!;
+  await expect(page.getByText("Il en reste 7 têtes")).toBeVisible();
+  await expect(page.getByRole("img", { name: `QR code de ${NAME}` })).toBeVisible();
+  // Ouvrir la page ne retire rien : c'est le bouton qui retire.
+  expect((await pool.query(`SELECT quantity FROM consumables WHERE item_id = $1`, [id])).rows[0].quantity).toBe(7);
+  await page.getByRole("button", { name: `J'en entame un : ${NAME}` }).click();
+  await expect(page.getByText("Il en reste 6 têtes")).toBeVisible();
+  await expectNoA11yViolations(page);
+  if (folder) await page.screenshot({ path: `${folder}/consommable-qr.png`, fullPage: true });
+
+  await page.getByRole("link", { name: "Imprimer toutes les étiquettes" }).click();
+  await expect(page.getByRole("heading", { name: "Étiquettes des consommables", level: 1 })).toBeVisible();
+  const label = page.getByRole("list", { name: "Étiquettes" }).getByRole("listitem").filter({ hasText: NAME });
+  await expect(label.getByRole("img", { name: `QR code de ${NAME}` })).toBeVisible();
+  await expect(label).toContainText("Salle de bain");
+  await expect(page.getByRole("button", { name: "Imprimer les étiquettes" })).toBeVisible();
+  await expectNoA11yViolations(page);
+  if (folder) await page.screenshot({ path: `${folder}/consommables-etiquettes.png`, fullPage: true });
+  // Une adresse inventée ne montre rien.
+  expect((await page.goto("/inventaire/consommables/00000000-0000-4000-8000-000000000000"))!.status()).toBe(404);
+});
 test("logements : un onglet par logement, ranger un consommable, le retrouver sous son logement", async () => {
   await page.goto("/inventaire/consommables");
   const card = page.getByRole("listitem").filter({ hasText: NAME });
