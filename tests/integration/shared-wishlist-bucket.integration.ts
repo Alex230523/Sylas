@@ -80,8 +80,8 @@ describe("wishlist partagée", () => {
   it("un proche voit les envies qu'Alex n'a pas encore, les plus fortes d'abord", async () => {
     const wishes = await as("lea", (c) => listSharedWishes(c));
     expect(wishes.map((w) => [w.name, w.priorityLabel, w.priceCents, w.taken])).toEqual([
-      ["Vélo fictif", "Très envie", 45000, false],
-      ["Livre fictif", "Un jour", null, false],
+      ["Vélo fictif", "Alex très heureux", 45000, false],
+      ["Livre fictif", "Quand je serai riche", null, false],
     ]);
     expect(wishes[0]!.notes).toBe("Taille M");
   });

@@ -731,53 +731,87 @@ export function LoanReturn({ loanId, label }: { loanId: string; label: string })
 
 // ── Wishlist ─────────────────────────────────────────────────────────────
 
-export function WishForm({ priorities }: { priorities: Option[] }) {
+export type WishDraft = {
+  id: string;
+  name: string;
+  price: number | null;
+  url: string | null;
+  priority: string;
+  categories: string[];
+  notes: string | null;
+};
+
+/** « sport, tech » → ["sport", "tech"] : les catégories se tapent séparées par des virgules. */
+const categoryList = (value: FormDataEntryValue | null) =>
+  text(value)
+    .split(",")
+    .map((c) => c.trim())
+    .filter(Boolean)
+    .slice(0, 8);
+
+/** Ajouter une envie, ou la modifier (`wish` donné). `known` : les catégories déjà utilisées, proposées à la frappe. */
+export function WishForm({
+  priorities,
+  wish,
+  known = [],
+  onDone,
+}: {
+  priorities: Option[];
+  wish?: WishDraft;
+  known?: string[];
+  onDone?: () => void;
+}) {
   const { busy, error, notice, run } = useAction();
+  const listId = `categories-${wish?.id ?? "nouvelle"}`;
   return (
     <form
       className="form-grid"
       onSubmit={submitHandler(async (data, form) => {
+        const body = {
+          name: text(data.get("name")),
+          price: amount(data.get("price")),
+          url: optional(data.get("url")),
+          priority: text(data.get("priority")),
+          categories: categoryList(data.get("categories")),
+          notes: optional(data.get("notes")),
+        };
         const ok = await run(
-          () =>
-            api("/api/inventaire/envies", {
-              body: {
-                name: text(data.get("name")),
-                price: amount(data.get("price")),
-                url: optional(data.get("url")),
-                priority: text(data.get("priority")),
-                category: optional(data.get("category")),
-                notes: optional(data.get("notes")),
-              },
-            }),
-          "Envie ajoutée.",
+          () => (wish ? api(`/api/inventaire/envies/${wish.id}`, { method: "PATCH", body }) : api("/api/inventaire/envies", { body })),
+          wish ? "Envie enregistrée." : "Envie ajoutée.",
         );
-        if (ok) form.reset();
+        if (ok && !wish) form.reset();
+        if (ok) onDone?.();
       })}
     >
       <label className="field" style={{ gridColumn: "1 / -1" }}>
         <span>Envie</span>
-        <input className="input" name="name" required maxLength={200} placeholder="Casque à réduction de bruit" />
+        <input className="input" name="name" required maxLength={200} defaultValue={wish?.name} placeholder="Casque à réduction de bruit" />
       </label>
       <label className="field">
         <span>Prix en euros (facultatif)</span>
-        <input className="input" name="price" inputMode="decimal" />
+        <input className="input" name="price" inputMode="decimal" defaultValue={wish?.price ?? ""} />
       </label>
-      <Select label="Priorité" name="priority" options={priorities} value="medium" />
+      <Select label="Priorité" name="priority" options={priorities} value={wish?.priority ?? "medium"} />
       <label className="field">
-        <span>Catégorie (facultatif)</span>
-        <input className="input" name="category" maxLength={100} />
+        <span>Catégories, séparées par des virgules (facultatif)</span>
+        <input className="input" name="categories" maxLength={400} list={listId} defaultValue={wish?.categories.join(", ")} />
+        <datalist id={listId}>
+          {known.map((c) => (
+            <option key={c} value={c} />
+          ))}
+        </datalist>
       </label>
       <label className="field">
         <span>Lien (facultatif)</span>
-        <input className="input mono" name="url" type="url" maxLength={1000} />
+        <input className="input mono" name="url" type="url" maxLength={1000} defaultValue={wish?.url ?? ""} />
       </label>
       <label className="field" style={{ gridColumn: "1 / -1" }}>
         <span>Notes (facultatif)</span>
-        <textarea className="input" name="notes" rows={2} maxLength={5000} />
+        <textarea className="input" name="notes" rows={3} maxLength={5000} defaultValue={wish?.notes ?? ""} />
       </label>
       <div>
         <button type="submit" className="btn primary" disabled={busy}>
-          Ajouter l&apos;envie
+          {wish ? "Enregistrer l'envie" : "Ajouter l'envie"}
         </button>
       </div>
       <Feedback error={error} notice={notice} />

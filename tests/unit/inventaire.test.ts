@@ -202,7 +202,10 @@ describe("import Notion de la bibliothèque et de la wishlist", () => {
     expect(ratingFromNotion("5/5")).toBe(5);
     expect(wishPriorityFromNotion("Alex très heureux")).toBe("high");
     expect(wishPriorityFromNotion("Alex Heureux")).toBe("medium");
-    expect(wishPriorityFromNotion("Nécessité pour le travail")).toBe("high");
+    // 30/12/2026 : les cinq priorités d'Alex gardent chacune la leur.
+    expect(wishPriorityFromNotion("Nécessité pour le travail")).toBe("work");
+    expect(wishPriorityFromNotion("Utile pour objectif perso")).toBe("goal");
+    expect(wishPriorityFromNotion("Un mot inconnu")).toBeNull();
     expect(wishPriorityFromNotion("Quand je serai riche")).toBe("someday");
   });
 
@@ -278,6 +281,7 @@ describe("import Notion de la bibliothèque et de la wishlist", () => {
       price: 199,
       priority: "high",
       category: "Tech",
+      categories: ["Tech"],
       url: "https://boutique.example.test/casque",
     });
   });

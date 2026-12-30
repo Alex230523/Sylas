@@ -32,6 +32,12 @@ Bibliothèque, objets, collections, wishlist, prêts et papiers d'identité.
 - Les bandes dessinées (séries et tomes, tomes manquants, scénariste et dessinateur, catalogue de la BnF, rayon à part). — **Lot 12C**.
 - Des meubles plus détaillés (scan 3D à l'iPhone, modèle proposé d'après une photo). — **Lot 12D**.
 
+### Wishlist au format Notion (30/12/2026)
+
+- Cartes ; cinq priorités aux mots d'Alex (plus « Pourquoi pas ») ; plusieurs catégories par envie ; vues « Par priorité », « Par catégorie », « Obtenues » ; ajout et modification dans une fenêtre.
+- L'import Notion garde chaque priorité et toutes les catégories ; rejoué, il remet au format les envies jamais retouchées.
+- Détail : `docs/evolutions/2026-12-30-f-wishlist-format-notion.md`.
+
 ### Onglets (30/12/2026)
 
 - Les livres vivent dans **Bibliothèque** : recherche et filtre par état en haut (pour les deux maisons), bouton « + Ajouter un livre » qui ouvre l'ajout dans une fenêtre, « Tous les livres » en bas de page. `/inventaire/livres` y mène ; les fiches gardent leur adresse.

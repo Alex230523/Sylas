@@ -24,14 +24,14 @@ TypeScript pur comme tout le cœur (ADR 0002). Le module **lit** les Documents (
 
 ## Tables (migration 0024)
 
-| Table                       | Contenu                                                                                                                                                                      |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `books`                     | Un livre par élément `book` : ISBN-13 (unique), auteurs, éditeur, année, pages, format, état, note, dates de lecture, étagère, couverture (500 Ko au plus)                   |
-| `inventory_objects`         | Un objet par élément `object` : catégorie, pièce, collection, marque, modèle, série, quantité, achat, prix, valeur, garantie (et dernier rappel), photo (5 Mo)               |
-| `amazon_order_lines` (0056) | Lot 20 : un article par commande Amazon (clé : commande + ASIN), en attente, ajouté (objet créé) ou ignoré                                                                   |
-| `wishes`                    | Une envie par élément `wish` : prix, adresse web, priorité, catégorie, date d'obtention et objet créé                                                                        |
-| `loans`                     | Les prêts : élément prêté, sens (prêté, emprunté), fiche du CRM ou nom, dates, tâche de rappel, dernier avertissement de retard ; un seul prêt ouvert par élément            |
-| `placements` (0028)         | Lot 12 : la place d'un élément dans une maison (`home` ou `homestead`) : étagère (`furniture_shelves`, voir `src/domains/homestead/furniture.ts`) et rang de gauche à droite |
+| Table                       | Contenu                                                                                                                                                                        |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `books`                     | Un livre par élément `book` : ISBN-13 (unique), auteurs, éditeur, année, pages, format, état, note, dates de lecture, étagère, couverture (500 Ko au plus)                     |
+| `inventory_objects`         | Un objet par élément `object` : catégorie, pièce, collection, marque, modèle, série, quantité, achat, prix, valeur, garantie (et dernier rappel), photo (5 Mo)                 |
+| `amazon_order_lines` (0056) | Lot 20 : un article par commande Amazon (clé : commande + ASIN), en attente, ajouté (objet créé) ou ignoré                                                                     |
+| `wishes`                    | Une envie par élément `wish` : prix, adresse web, priorité (six, dont les cinq d'Alex), catégories (`categories`, la première dans `category`), date d'obtention et objet créé |
+| `loans`                     | Les prêts : élément prêté, sens (prêté, emprunté), fiche du CRM ou nom, dates, tâche de rappel, dernier avertissement de retard ; un seul prêt ouvert par élément              |
+| `placements` (0028)         | Lot 12 : la place d'un élément dans une maison (`home` ou `homestead`) : étagère (`furniture_shelves`, voir `src/domains/homestead/furniture.ts`) et rang de gauche à droite   |
 
 Lot 12 (migration 0028) : `books` gagne `genre`, `genre_proposal`, `genre_source`, `genre_attempts`, `subjects`, `binding`, `height_cm`, `thickness_mm`, `spine_color`.
 

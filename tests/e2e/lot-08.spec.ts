@@ -213,20 +213,44 @@ test("prêts en retard : la règle prévient une fois, sans nom dans la notifica
 test("wishlist : une envie devient un objet de l'inventaire", async () => {
   await page.goto("/inventaire/wishlist");
   await expect(page.getByRole("heading", { name: "Wishlist", level: 1 })).toBeVisible();
-  await page.getByLabel("Envie", { exact: true }).fill("Casque e2e fictif");
-  await page.getByLabel("Prix en euros (facultatif)").fill("199");
-  await page.getByLabel("Lien (facultatif)").fill("https://boutique.example.test/casque");
-  await page.getByRole("button", { name: "Ajouter l'envie" }).click();
-  await expect(page.getByText("Envie ajoutée.")).toBeVisible();
-  await expect(page.getByRole("link", { name: /Casque e2e fictif/ })).toBeVisible();
+  // 30/12/2026 : le format de la page Notion — ajout par « + », cinq priorités, plusieurs catégories, des cartes.
+  await page.getByRole("button", { name: "Ajouter une envie", exact: true }).click();
+  const add = page.getByRole("dialog", { name: "Ajouter une envie" });
+  await add.getByLabel("Envie", { exact: true }).fill("Casque e2e fictif");
+  await add.getByLabel("Prix en euros (facultatif)").fill("199");
+  await add.getByLabel("Priorité").selectOption({ label: "Nécessité pour le travail" });
+  await add.getByLabel("Catégories, séparées par des virgules (facultatif)").fill("Tech e2e, Sport e2e");
+  await add.getByLabel("Lien (facultatif)").fill("https://boutique.example.test/casque");
+  await add.getByRole("button", { name: "Ajouter l'envie" }).click();
+  await expect(add.getByText("Envie ajoutée.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  const work = page.getByRole("region", { name: /^Nécessité pour le travail/ });
+  await expect(work.getByRole("link", { name: /Casque e2e fictif/ })).toHaveAttribute("href", "https://boutique.example.test/casque");
+  await expect(work).toContainText("Tech e2e");
   await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/wishlist-priorite.png`, fullPage: true });
+
+  // Modifier : la carte change de priorité ; par catégorie, l'envie apparaît sous chacune des siennes.
+  await work.getByRole("button", { name: "Modifier : Casque e2e fictif" }).click();
+  const edit = page.getByRole("dialog", { name: "Modifier l'envie" });
+  await expect(edit.getByLabel("Prix en euros (facultatif)")).toHaveValue("199");
+  await edit.getByLabel("Priorité").selectOption({ label: "Alex très heureux" });
+  await edit.getByRole("button", { name: "Enregistrer l'envie" }).click();
+  await expect(edit).toBeHidden();
+  await expect(page.getByRole("region", { name: /^Alex très heureux/ }).getByRole("link", { name: /Casque e2e fictif/ })).toBeVisible();
+  await page.getByRole("navigation", { name: "Vue de la wishlist" }).getByRole("link", { name: "Par catégorie" }).click();
+  await expect(page.getByRole("region", { name: /^Tech e2e/ }).getByRole("link", { name: /Casque e2e fictif/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Sport e2e/ }).getByRole("link", { name: /Casque e2e fictif/ })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.goto("/inventaire/wishlist");
 
   await page.locator("summary", { hasText: "Je l'ai" }).first().click();
   await page.getByRole("button", { name: "Confirmer : Casque e2e fictif" }).click();
   await page.waitForURL(/\/inventaire\/objets\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { name: "Casque e2e fictif", level: 1 })).toBeVisible();
 
-  await page.goto("/inventaire/wishlist");
+  await page.goto("/inventaire/wishlist?vue=obtenues");
   await expect(page.getByRole("heading", { name: "Obtenues" })).toBeVisible();
 });
 
