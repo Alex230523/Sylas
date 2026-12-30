@@ -6,6 +6,7 @@ import { emitEvent } from "../../lib/events/events";
 import { archiveItem, createItem, updateItem } from "../../lib/items/items";
 import { addDays, isLocalDate, isLocalTime, localDate, startOfLocalDay, TIME_ZONE, zonedTimeToInstant } from "../../lib/time";
 import { isGymSport, SPORT_IDS, workoutTitle, type Sport } from "./format";
+import { CHECKIN_MIN_GAP_SECONDS, estimateVisit, type VisitEstimate } from "./checkins";
 import type { HealthWorkout } from "./health-export";
 import { getSportSettings, listRoutines, routineSnapshot, type Routine, type RoutineSnapshot } from "./plan";
 import type { RunSnapshot } from "./run-templates";
@@ -655,7 +656,43 @@ export const arrivalSchema = z.object({
   place: z.string().trim().max(80).nullish(),
 });
 
-export type ArrivalResult = { workout: Workout; created: boolean; routine: Routine | null };
+export type ArrivalResult = {
+  workout: Workout;
+  created: boolean;
+  routine: Routine | null;
+  /** Passages reçus pour cette visite, et la durée qu'ils laissent estimer (30/12/2026). */
+  checkins: number;
+  estimate: VisitEstimate | null;
+};
+
+/** Note un passage à la salle pour cette séance ; un second dans les 2 minutes est le même. */
+async function addCheckin(db: Queryable, workoutId: string, at: Date): Promise<boolean> {
+  const added = await db.query(
+    `INSERT INTO workout_checkins (workout_id, at)
+     SELECT $1, $2 WHERE NOT EXISTS (
+       SELECT 1 FROM workout_checkins c WHERE c.workout_id = $1 AND c.at > $2::timestamptz - make_interval(secs => $3))
+     ON CONFLICT DO NOTHING`,
+    [workoutId, at, CHECKIN_MIN_GAP_SECONDS],
+  );
+  return (added.rowCount ?? 0) > 0;
+}
+
+/** Les passages de ces séances, et la durée qu'ils laissent estimer. Une séance sans passage n'y est pas. */
+export async function visitEstimates(
+  db: Queryable,
+  workoutIds: readonly string[],
+): Promise<Map<string, { checkins: number; estimate: VisitEstimate | null }>> {
+  const out = new Map<string, { checkins: number; estimate: VisitEstimate | null }>();
+  if (!workoutIds.length) return out;
+  const rows = (
+    await db.query<{ workout_id: string; times: Date[] }>(
+      `SELECT workout_id, array_agg(at ORDER BY at) AS times FROM workout_checkins WHERE workout_id = ANY($1::uuid[]) GROUP BY workout_id`,
+      [workoutIds],
+    )
+  ).rows;
+  for (const r of rows) out.set(r.workout_id, { checkins: r.times.length, estimate: estimateVisit(r.times) });
+  return out;
+}
 
 /**
  * Arrivée à la salle (Raccourci « en arrivant à la Basic-Fit », jeton de
@@ -676,18 +713,35 @@ export async function recordArrival(
   const since = new Date(now.getTime() - ARRIVAL_DEDUPE_HOURS * 3_600_000);
   return withTransaction(db, async (client) => {
     const routines = await listRoutines(client);
+    /** Note le passage, puis rend la séance avec ses passages et la durée estimée. */
+    const result = async (id: string, created: boolean, routine?: Routine | null): Promise<ArrivalResult> => {
+      const workout = (await getWorkout(client, id))!;
+      // Une séance déjà faite (la montre a parlé) n'a plus besoin de passages.
+      if (workout.status === "pending" && (await addCheckin(client, id, now)) && !created) {
+        await emitEvent(client, { type: "sport.checkin_noted", actor, itemId: id, payload: {} });
+      }
+      const visit = (await visitEstimates(client, [id])).get(id);
+      return {
+        workout,
+        created,
+        routine: routine === undefined ? (routines.find((r) => r.id === workout.routineId) ?? null) : routine,
+        checkins: visit?.checkins ?? 0,
+        estimate: visit?.estimate ?? null,
+      };
+    };
+    // La même visite : arrivée il y a moins de 3 heures, ou dernier passage il y a moins de 3 heures (une longue
+    // séance pointée régulièrement reste une seule séance, même confirmée avant de quitter la salle).
     const recent = (
       await client.query<{ item_id: string }>(
         `SELECT w.item_id FROM workouts w JOIN items i ON i.id = w.item_id
-          WHERE i.archived_at IS NULL AND w.status IN ('done', 'pending') AND w.arrived_at >= $1
+          WHERE i.archived_at IS NULL AND w.status IN ('done', 'pending')
+            AND (w.arrived_at >= $1 OR EXISTS (
+                  SELECT 1 FROM workout_checkins c WHERE c.workout_id = w.item_id AND c.at >= $1))
           ORDER BY w.arrived_at DESC LIMIT 1`,
         [since],
       )
     ).rows[0];
-    if (recent) {
-      const workout = (await getWorkout(client, recent.item_id))!;
-      return { workout, created: false, routine: routines.find((r) => r.id === workout.routineId) ?? null };
-    }
+    if (recent) return result(recent.item_id, false);
     const already = (
       await client.query<{ item_id: string; sport: Sport; indoor: boolean | null; routine_id: string | null }>(
         `SELECT w.item_id, w.sport, w.indoor, w.routine_id FROM workouts w JOIN items i ON i.id = w.item_id
@@ -706,8 +760,7 @@ export async function recordArrival(
       ]);
       await refreshItem(client, already.item_id, actor);
       await emitEvent(client, { type: "sport.arrival_noted", actor, itemId: already.item_id, payload: { routine: Boolean(routine) } });
-      const workout = (await getWorkout(client, already.item_id))!;
-      return { workout, created: false, routine: routines.find((r) => r.id === workout.routineId) ?? null };
+      return result(already.item_id, false);
     }
     // Plan unique 42 : une séance de salle prévue dans l'agenda devient cette arrivée (une seule séance, liée au rendez-vous).
     const planned = await plannedFor(client, { sport: "strength", startedAt: now, indoor: true });
@@ -722,7 +775,8 @@ export async function recordArrival(
       await refreshItem(client, planned, actor);
       const workout = (await getWorkout(client, planned))!;
       await emitEvent(client, { type: "sport.arrival_noted", actor, itemId: planned, payload: { routine: Boolean(workout.routineId) } });
-      return { workout, created: false, routine: routines.find((r) => r.id === workout.routineId) ?? null };
+      // « created » : c'est le premier passage de cette visite, pas un passage de plus.
+      return { ...(await result(planned, true)), created: false };
     }
     const routine = nextRoutine(routines, await lastDoneRoutineId(client));
     const id = await insertWorkout(
@@ -741,7 +795,7 @@ export async function recordArrival(
       actor,
     );
     await emitEvent(client, { type: "sport.arrival_noted", actor, itemId: id, payload: { routine: Boolean(routine) } });
-    return { workout: (await getWorkout(client, id))!, created: true, routine };
+    return result(id, true, routine);
   });
 }
 
