@@ -15,6 +15,7 @@ import { findDefinition } from "../../src/connectors/registry";
 import { runConnectorSync } from "../../src/connectors/runner";
 import { getConnector } from "../../src/connectors/store";
 import { expectNoA11yViolations } from "./a11y";
+import { gpxTrack } from "../support/gpx";
 import { createObject } from "../../src/domains/inventory/objects";
 import { withTransaction } from "../../src/lib/db";
 import { createItem } from "../../src/lib/items/items";
@@ -1551,6 +1552,41 @@ test("plan 44 : conseils coupés par défaut, semaine proposée et expliquée, m
     await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan44-conseils-390.png`, fullPage: true });
   await pool.query(`UPDATE sport_settings SET training_weekdays = $1`, [savedDays]);
   await page.setViewportSize({ width: 1280, height: 720 });
+});
+
+test("importer des courses : un fichier .gpx crée la sortie avec sa trace, rejoué il ne double rien, un mauvais fichier dit pourquoi", async () => {
+  const start = new Date(Date.now() - 3 * 86_400_000);
+  start.setUTCHours(5, 12, 0, 0);
+  const before = (await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM workouts WHERE source = 'file'`)).rows[0]!.n;
+
+  await page.goto("/sport/course");
+  await page.getByRole("link", { name: "Importer des courses" }).click();
+  await expect(page.getByRole("heading", { name: "Importer des courses", level: 1 })).toBeVisible();
+  const files = page.getByRole("region", { name: /^Fichier d'une sortie/ });
+  const picker = files.getByLabel("Fichiers d'activité (.gpx, .tcx, .fit)");
+  await picker.setInputFiles([
+    { name: "sortie-fictive.gpx", mimeType: "application/gpx+xml", buffer: Buffer.from(gpxTrack(start, 61)) },
+    { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("bonjour") },
+  ]);
+  const sent = files.getByRole("list", { name: "Fichiers envoyés" });
+  await expect(sent.getByRole("listitem").nth(0)).toContainText(/sortie créée · \d,\d km · trace gardée/);
+  await expect(sent.getByRole("listitem").nth(1)).toContainText("Format non reconnu : dépose un fichier .gpx, .tcx ou .fit.");
+  await expect(files.getByText("1 importé, 1 refusé.")).toBeVisible();
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/importer-des-courses.png`, fullPage: true });
+
+  // Rejoué : rien de doublé.
+  await picker.setInputFiles([{ name: "sortie-fictive.gpx", mimeType: "application/gpx+xml", buffer: Buffer.from(gpxTrack(start, 61)) }]);
+  await expect(sent.getByRole("listitem").nth(0)).toContainText("déjà importée, rien de doublé");
+  const after = (await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM workouts WHERE source = 'file'`)).rows[0]!.n;
+  expect(after).toBe(before + 1);
+
+  // La séance s'ouvre depuis la ligne, et dit d'où elle vient.
+  await sent.getByRole("link", { name: "voir la séance" }).click();
+  await expect(page.getByText("Fichier importé")).toBeVisible();
+  // Cette sortie fictive ne doit pas compter dans la semaine des parcours suivants (Aujourd'hui, aperçus).
+  await pool.query(`UPDATE items SET archived_at = now() WHERE id IN (SELECT item_id FROM workouts WHERE source = 'file')`);
 });
 
 test("objectif de course : créé depuis Course en allure par km, inscrit à l'agenda, mails proposés et reliés, temps total au choix", async () => {

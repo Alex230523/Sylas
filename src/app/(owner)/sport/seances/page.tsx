@@ -11,7 +11,13 @@ import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Séances" };
 
-const SOURCE_LABELS = { apple_health: "Apple Santé", basic_fit: "Arrivée à la salle", manual: "Saisie", strava_archive: "Strava" } as const;
+const SOURCE_LABELS = {
+  apple_health: "Apple Santé",
+  basic_fit: "Arrivée à la salle",
+  manual: "Saisie",
+  strava_archive: "Strava",
+  file: "Fichier",
+} as const;
 
 /**
  * Journal de toutes les séances (lot 5) : filtres par sport et par période,
