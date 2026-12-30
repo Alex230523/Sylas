@@ -493,7 +493,9 @@ export class PlanScene {
           if (focus !== null && l.level > focus) continue;
           if (l.level < 0 && !see) continue;
           const base = bases.get(l.level)!;
-          box(w, l.heightM, d, color, 0, base, 0, true, see ? 0.18 : 1);
+          const shell = box(w, l.heightM, d, color, 0, base, 0, true, see ? (fine ? 0.06 : 0.18) : 1);
+          // Rendu soigné, sans toits : l'enveloppe n'est plus qu'un contour, elle ne fait pas d'ombre sur les pièces.
+          if (see && fine) shell.castShadow = false;
           if (l.level === 0 && part.arches && !see) this.arches(g, w, d, Math.min(2.2, l.heightM * 0.75), part.arches, 0, mat(ARCH), trim);
           if (fine && !see && l.level >= 0) {
             // Soubassement au pied, bandeau à chaque plancher : la façade se lit étage par étage.
@@ -886,15 +888,42 @@ export class PlanScene {
       );
       floor.position.y = 0.03;
       g.add(floor);
-      const walls = this.mesh(
-        new THREE.BoxGeometry(room.w - 0.15, level.heightM * 0.9, room.d - 0.15),
-        this.material(COLORS[room.material], display, input.view !== "plan", selected, 0.55),
-        true,
-        selected,
-        display,
-      );
-      walls.position.y = (level.heightM * 0.9) / 2;
-      g.add(walls);
+      if (this.look.quality === "soigne" && display === "normal") {
+        // Rendu soigné : de vrais murs, épais et coupés à hauteur d'appui, comme une maquette ouverte. On voit
+        // le sol et les meubles de chaque pièce au lieu de les deviner à travers un volume translucide.
+        const t = 0.12;
+        const cut = Math.min(1.2, level.heightM * 0.9);
+        const ow = room.w - 0.1;
+        const od = room.d - 0.1;
+        const slabs: [number, number, number, number][] = [
+          [ow, t, 0, -(od - t) / 2],
+          [ow, t, 0, (od - t) / 2],
+          [t, od - 2 * t, -(ow - t) / 2, 0],
+          [t, od - 2 * t, (ow - t) / 2, 0],
+        ];
+        for (const [sw, sd, x, z] of slabs) {
+          if (sw <= 0 || sd <= 0) continue;
+          const wall = this.mesh(
+            new THREE.BoxGeometry(sw, cut, sd),
+            this.material(COLORS[room.material], display, input.view !== "plan", selected),
+            true,
+            selected,
+            display,
+          );
+          wall.position.set(x, cut / 2, z);
+          g.add(wall);
+        }
+      } else {
+        const walls = this.mesh(
+          new THREE.BoxGeometry(room.w - 0.15, level.heightM * 0.9, room.d - 0.15),
+          this.material(COLORS[room.material], display, input.view !== "plan", selected, 0.55),
+          true,
+          selected,
+          display,
+        );
+        walls.position.y = (level.heightM * 0.9) / 2;
+        g.add(walls);
+      }
       g.traverse((o) => (o.userData.partId = room.id));
       this.world.add(g);
       this.partGroups.set(room.id, g);
