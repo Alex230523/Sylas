@@ -18,6 +18,9 @@ import { expectNoA11yViolations } from "./a11y";
 import { gpxTrack } from "../support/gpx";
 import { createObject } from "../../src/domains/inventory/objects";
 import { withTransaction } from "../../src/lib/db";
+import { confirmGoalResult, createGoal, evaluateGoals, removeGoal } from "../../src/domains/sport/goals";
+import { removeTrophy } from "../../src/domains/halloffame/trophies";
+import { createManualWorkout } from "../../src/domains/sport/workouts";
 import { createItem } from "../../src/lib/items/items";
 import { syncCalendarList } from "../../src/domains/calendar/calendars";
 
@@ -1673,4 +1676,58 @@ test("objectif de course : créé depuis Course en allure par km, inscrit à l'a
   if (process.env.SYLAS_E2E_CAPTURES)
     await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/objectif-course-liste.png`, fullPage: true });
   await pool.query(`UPDATE sport_settings SET time_display = 'pace'`);
+});
+
+test("objectif réussi : SYLAS propose le Hall of Fame ; « Plus tard » retire la proposition, « Ajouter » crée le trophée une fois", async () => {
+  const yesterdayDay = addDays(today, -1);
+  const goalId = await createGoal(
+    pool,
+    { kind: "race", title: "5 km de Fictiville", sport: "running", raceOn: yesterdayDay, distanceKm: 5, targetMinutes: 30 },
+    "owner",
+  );
+  const workoutId = await createManualWorkout(
+    pool,
+    { sport: "running", day: yesterdayDay, time: "12:00", durationMinutes: 26, distanceKm: 5.05 },
+    "owner",
+  );
+  let trophyId: string | null = null;
+  try {
+    await evaluateGoals(pool, "owner", today);
+    await confirmGoalResult(pool, goalId, { seconds: 1560 }, "owner");
+
+    await page.goto("/sport/course");
+    const banner = page.getByRole("region", { name: "Objectif réussi" });
+    await expect(banner.getByText("en 26 min 00 s, 4 min 00 s sous ton objectif")).toBeVisible();
+    await expectNoA11yViolations(page);
+    if (process.env.SYLAS_E2E_CAPTURES) await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/objectif-reussi.png` });
+
+    // « Plus tard » : la proposition part, et ne revient pas à la page suivante ; l'option reste dans la fiche.
+    await banner.getByRole("button", { name: /^Plus tard/ }).click();
+    await expect(page.getByRole("region", { name: "Objectif réussi" })).toHaveCount(0);
+    await page.goto("/sport");
+    await expect(page.getByRole("region", { name: "Objectif réussi" })).toHaveCount(0);
+    await page.goto(`/sport/objectifs/${goalId}`);
+    await expect(page.getByLabel("Inscrire le résultat confirmé au Hall of Fame")).not.toBeChecked();
+
+    // La question reposée : « Ajouter » crée le trophée, une seule fois.
+    await pool.query(`UPDATE sport_goals SET hall_declined_at = NULL WHERE item_id = $1`, [goalId]);
+    await page.reload();
+    await page
+      .getByRole("region", { name: "Objectif réussi" })
+      .getByRole("button", { name: /^Ajouter au Hall of Fame/ })
+      .click();
+    await expect(page.getByRole("link", { name: "voir le trophée" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Objectif réussi" })).toHaveCount(0);
+    const trophies = await pool.query<{ item_id: string }>(
+      `SELECT t.item_id FROM trophies t JOIN items i ON i.id = t.item_id WHERE t.code = $1 AND i.archived_at IS NULL`,
+      [`objectif-sport-${goalId}`],
+    );
+    expect(trophies.rows).toHaveLength(1);
+    trophyId = trophies.rows[0]!.item_id;
+  } finally {
+    // Rien de cet essai ne doit rester pour les parcours suivants (semaine de sport, Hall of Fame).
+    if (trophyId) await removeTrophy(pool, trophyId, "owner");
+    await removeGoal(pool, goalId, "owner");
+    await pool.query(`UPDATE items SET archived_at = now() WHERE id = $1`, [workoutId]);
+  }
 });

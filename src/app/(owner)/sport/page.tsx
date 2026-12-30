@@ -14,7 +14,8 @@ import { addDays, localDate, startOfWeek } from "@/lib/time";
 import { stravaStatus } from "@/connectors/sport-accounts";
 import { listReceipts } from "@/domains/sport/apple-health";
 import { formatDistance, formatDuration, formatInteger } from "@/domains/sport/format";
-import { listGoals } from "@/domains/sport/goals";
+import { GoalHallProposals } from "@/components/sport/goal-hall-proposal";
+import { hallProposal, listGoals } from "@/domains/sport/goals";
 import { formatGoalValue, GOAL_METRIC_LABELS } from "@/domains/sport/progress";
 import { DEFAULT_LIGHT_SESSION, READINESS_LABELS, READINESS_REASON_LABELS, readinessSuggestsLight } from "@/domains/sport/readiness";
 import { getReadiness } from "@/domains/sport/readiness-store";
@@ -96,6 +97,13 @@ export default async function SportPage({ searchParams }: { searchParams: Promis
 
       {/* Style Givre (lot 5) : la semaine en cours d'abord, comme sur Aujourd'hui (mêmes pastilles, même calcul). */}
       <SportWeekSummary week={sportWeek(facts, today, state.trainingWeekdays)} />
+
+      <GoalHallProposals
+        proposals={goals.flatMap((g) => {
+          const p = hallProposal(g);
+          return p ? [{ goalId: g.id, ...p }] : [];
+        })}
+      />
 
       <div className="g">
         <Panel id="apercu" title="Aperçu" span={12} aside={<span className="tiny">{period} derniers jours</span>}>

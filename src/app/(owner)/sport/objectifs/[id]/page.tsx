@@ -14,7 +14,8 @@ import {
 } from "@/components/sport/goal-detail";
 import { localDate } from "@/lib/time";
 import { formatDistance, formatKm, sportLabel } from "@/domains/sport/format";
-import { getGoal } from "@/domains/sport/goals";
+import { GoalHallProposals } from "@/components/sport/goal-hall-proposal";
+import { getGoal, hallProposal } from "@/domains/sport/goals";
 import {
   formatGoalValue,
   formatRaceTarget,
@@ -115,6 +116,11 @@ export default async function GoalPage({
           {goal.countdown && goal.status === "active" && goal.state !== "today" && ` · ${goal.countdown.label}`}
         </p>
       </div>
+
+      {(() => {
+        const p = hallProposal(goal);
+        return p ? <GoalHallProposals proposals={[{ goalId: goal.id, ...p }]} /> : null;
+      })()}
 
       <div className="g">
         <Panel

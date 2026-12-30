@@ -65,6 +65,8 @@ export type SportGoal = {
   resultConfirmedAt: Date | null;
   resultSeconds: number | null;
   hallOfFame: boolean;
+  /** Alex a répondu « Plus tard » à la proposition d'inscrire cet objectif au Hall of Fame. */
+  hallDeclined: boolean;
   /** Le trophée qui inscrit ce résultat au Hall of Fame, s'il existe. */
   trophyId: string | null;
   createdOn: string;
@@ -126,6 +128,8 @@ export const goalPatchSchema = patchOf(
     targetSeconds: z.number().int().min(60).max(604_800).nullable(),
     steps: z.array(goalStepInputSchema).max(20),
     hallOfFame: z.boolean(),
+    /** « Plus tard » à la proposition du Hall of Fame (vrai), ou la reposer (faux). */
+    hallDeclined: z.boolean(),
   }),
 );
 
@@ -146,6 +150,7 @@ type GoalRow = {
   result_item_id: string | null;
   event_name: string | null;
   hall_of_fame: boolean;
+  hall_declined_at: Date | null;
   result_confirmed_at: Date | null;
   result_seconds: number | null;
   created_on: string;
@@ -154,7 +159,7 @@ type GoalRow = {
 
 const SELECT = `SELECT g.item_id, i.title, g.kind, g.sport, g.metric, g.target, g.starts_on::text, g.ends_on::text, g.race_on::text,
                        g.race_distance_m, g.race_target_seconds, g.status, g.achieved_at, g.result_item_id,
-                       g.event_name, g.hall_of_fame, g.result_confirmed_at, g.result_seconds,
+                       g.event_name, g.hall_of_fame, g.hall_declined_at, g.result_confirmed_at, g.result_seconds,
                        (i.created_at AT TIME ZONE 'Europe/Brussels')::date::text AS created_on,
                        (SELECT t.item_id FROM trophies t JOIN items ti ON ti.id = t.item_id
                          WHERE t.code = 'objectif-sport-' || g.item_id AND ti.archived_at IS NULL) AS trophy_id
@@ -206,6 +211,7 @@ function toGoal(r: GoalRow, facts: readonly WorkoutFact[], today: string, steps:
     resultConfirmedAt: r.result_confirmed_at,
     resultSeconds: r.result_seconds,
     hallOfFame: r.hall_of_fame,
+    hallDeclined: r.hall_declined_at !== null,
     trophyId: r.trophy_id,
     createdOn: r.created_on,
   };
@@ -386,6 +392,7 @@ export async function updateGoal(db: Queryable, id: string, input: z.input<typeo
     if (patch.targetMinutes !== undefined) set("race_target_seconds", patch.targetMinutes ? patch.targetMinutes * 60 : null);
     if (patch.targetSeconds !== undefined) set("race_target_seconds", patch.targetSeconds);
     if (patch.hallOfFame !== undefined) set("hall_of_fame", patch.hallOfFame);
+    if (patch.hallDeclined !== undefined) set("hall_declined_at", patch.hallDeclined ? new Date() : null);
     if (moves && goal.status === "achieved") {
       sets.push(`status = 'active'`, `achieved_at = NULL`, `result_item_id = NULL`);
     }
@@ -475,6 +482,29 @@ export async function confirmGoalResult(
     await emitEvent(client, { type: "sport.goal_confirmed", actor, itemId: id, payload: {} });
     return { changed: true };
   });
+}
+
+/**
+ * Objectif réussi : SYLAS propose de l'inscrire au Hall of Fame (30/12/2026). Seulement quand l'inscription
+ * aurait lieu si l'option était cochée, qu'elle ne l'est pas, qu'aucun trophée n'existe et qu'Alex n'a pas dit
+ * « Plus tard ». Une course courue au-dessus du temps visé n'est pas « réussie » : pas de proposition (l'option
+ * de la fiche reste là). Pur.
+ */
+export function hallProposal(goal: SportGoal): { title: string; detail: string } | null {
+  if (goal.hallOfFame || goal.hallDeclined || goal.trophyId || goal.status !== "achieved") return null;
+  if (!goalTrophyAward({ ...goal, hallOfFame: true })) return null;
+  if (goal.kind === "volume") return { title: goal.title, detail: "objectif atteint" };
+  const name = goal.eventName ?? goal.title;
+  if (!goal.resultSeconds) return { title: name, detail: "course courue" };
+  const time = formatRaceTime(goal.resultSeconds);
+  if (!goal.raceTargetSeconds) return { title: name, detail: `en ${time}` };
+  const under = goal.raceTargetSeconds - goal.resultSeconds;
+  if (under < 0) return null;
+  return {
+    title: name,
+    detail:
+      under === 0 ? `en ${time}, pile ton objectif` : `en ${time}, ${under < 60 ? `${under} s` : formatRaceTime(under)} sous ton objectif`,
+  };
 }
 
 /**
