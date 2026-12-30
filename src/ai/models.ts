@@ -109,6 +109,8 @@ export const PURPOSES = {
   genres: { label: "Genre des livres", model: MODELS.haiku, effort: "low" },
   depot: { label: "Tri d'un dépôt", model: MODELS.haiku, effort: "low" },
   documents: { label: "Lecture des documents déposés", model: MODELS.haiku, effort: "low" },
+  // 30/12/2026 : le ticket ou la facture d'un objet de l'inventaire, à la demande d'Alex.
+  ticket: { label: "Ticket d'achat d'un objet", model: MODELS.haiku, effort: "low" },
   synonymes: { label: "Synonymes (assistant de rédaction)", model: MODELS.haiku, effort: "low" },
   redaction: { label: "Assistant de rédaction", model: MODELS.sonnet, effort: "low" },
   // 30/12/2026 (ADR 0079) : le conseil sport écrit par l'IA, à la demande d'Alex seulement.
