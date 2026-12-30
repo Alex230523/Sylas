@@ -597,6 +597,11 @@ const writesGoThroughActions = {
             message: "Citation : passer par une action (ADR 0045).",
           },
           {
+            name: "@/domains/health/shopping-lists",
+            importNames: ["createShoppingList", "renameShoppingList", "removeShoppingList", "linkShoppingListEvent", "moveShoppingItem"],
+            message: "Écriture d'une liste de courses : passer par une action (ownerAction, ADR 0045).",
+          },
+          {
             name: "@/domains/health/shopping",
             importNames: ["addShoppingItem", "setShoppingDone", "removeShoppingItem", "clearDoneShopping"],
             message: "Liste des courses : passer par une action (ownerAction, ADR 0045).",

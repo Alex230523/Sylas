@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "@/components/link";
 import { AISLES, groupByAisle, guessAisle, type AisleId } from "@/domains/health/shopping-aisles";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
@@ -20,7 +22,22 @@ export type ShoppingRow = {
   aisle: AisleId;
   /** Coché pendant ces courses-ci (mode magasin : « dans le panier »). */
   inBasket: boolean;
+  /** La liste (le magasin) où l'article est rangé ; `null` : « à ranger ». */
+  listId: string | null;
 };
+
+export type ListOption = { id: string; name: string };
+
+/** Comment la liste se lit : par magasin (les listes), par rayon, ou dans l'ordre d'ajout. */
+type Sort = "magasin" | "rayon" | "ajout";
+const SORTS: { id: Sort; label: string }[] = [
+  { id: "magasin", label: "Par magasin" },
+  { id: "rayon", label: "Par rayon" },
+  { id: "ajout", label: "Ordre d'ajout" },
+];
+
+/** Le type de donnée d'un article qu'on glisse vers une liste. */
+const DRAG_TYPE = "application/x-sylas-course";
 
 /** Garde l'écran allumé tant que le mode magasin est ouvert, là où le navigateur le permet. */
 function useScreenAwake(active: boolean) {
@@ -56,7 +73,26 @@ function useScreenAwake(active: boolean) {
 const PENDING = "en-cours-";
 const isPending = (item: ShoppingRow) => item.id.startsWith(PENDING);
 
-export function ShoppingList({ items, store = false }: { items: ShoppingRow[]; store?: boolean }) {
+/**
+ * `lists` : les listes (magasins) où ranger un article. `target` : la liste où va un nouvel article
+ * (`null` : « à ranger »). `mixed` : plusieurs listes sont à l'écran, on peut les trier par magasin.
+ */
+export function ShoppingList({
+  items,
+  store = false,
+  lists = [],
+  target = null,
+  mixed = false,
+}: {
+  items: ShoppingRow[];
+  store?: boolean;
+  lists?: ListOption[];
+  target?: string | null;
+  mixed?: boolean;
+}) {
+  // Le tri choisi par Alex ; sans choix, par magasin quand plusieurs listes sont à l'écran, par rayon dans une seule.
+  const [chosen, setSort] = useState<Sort | null>(null);
+  const sort: Sort = mixed ? (chosen ?? "magasin") : "rayon";
   // `writing` : en magasin, on coche à la suite sans attendre la relecture de la page.
   const { writing: busy, busy: settling, error, notice, run } = useAction();
   useScreenAwake(store);
@@ -66,14 +102,29 @@ export function ShoppingList({ items, store = false }: { items: ShoppingRow[]; s
   const shown = [...items.filter((i) => !removed.value(i.id, false)), ...added.all()];
   const open = shown.filter((i) => !i.done);
   const done = shown.filter((i) => (store ? i.inBasket : i.done));
-  const groups = groupByAisle(open);
+  // Dans un magasin, l'ordre des rayons ; sinon, ce qu'Alex a choisi.
+  const byAisle = (rows: ShoppingRow[]) => groupByAisle(rows).flatMap((g) => g.items);
+  const groups: { id: string; label: string; items: ShoppingRow[] }[] =
+    store || sort === "rayon"
+      ? groupByAisle(open)
+      : sort === "ajout"
+        ? [{ id: "tout", label: "Tout", items: open }]
+        : [{ id: "a-ranger", label: "À ranger", items: byAisle(open.filter((i) => !lists.some((l) => l.id === i.listId))) }]
+            .concat(lists.map((l) => ({ id: l.id, label: l.name, items: byAisle(open.filter((i) => i.listId === l.id)) })))
+            .filter((g) => g.items.length > 0);
   // Case non contrôlée : elle bascule tout de suite au clic ; la clé (état compris) la recrée après le rafraîchissement.
   const row = (item: ShoppingRow) => (
     <li
-      key={`${item.id}-${item.done}`}
+      key={`${item.id}-${item.done}-${item.listId ?? ""}`}
       className="row shop-row"
       style={{ alignItems: "center" }}
       data-pending={isPending(item) || undefined}
+      // Sur ordinateur, une ligne se glisse sur une liste (les pastilles au-dessus) ; le menu « Liste » fait la même chose partout.
+      draggable={!store && lists.length > 0 && !item.done && !isPending(item)}
+      onDragStart={(e) => {
+        e.dataTransfer.setData(DRAG_TYPE, item.id);
+        e.dataTransfer.effectAllowed = "move";
+      }}
     >
       <label className="toggle">
         <input
@@ -88,6 +139,25 @@ export function ShoppingList({ items, store = false }: { items: ShoppingRow[]; s
           {item.addedBy === "automation" && <span className="tiny muted"> · ajouté par SYLAS (stock bas)</span>}
         </span>
       </label>
+      {!store && lists.length > 0 && !item.done && (
+        <select
+          className="select shop-move"
+          aria-label={`Liste de ${item.label}`}
+          defaultValue={item.listId ?? ""}
+          disabled={busy || isPending(item)}
+          onChange={(e) => {
+            const listId = e.target.value || null;
+            void run(() => api(`/api/shopping/${item.id}/liste`, { method: "PUT", body: { listId } }));
+          }}
+        >
+          <option value="">À ranger</option>
+          {lists.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.name}
+            </option>
+          ))}
+        </select>
+      )}
       {!store && (
         <button
           type="button"
@@ -135,9 +205,10 @@ export function ShoppingList({ items, store = false }: { items: ShoppingRow[]; s
               done: false,
               aisle: aisle ?? guessAisle(label),
               inBasket: false,
+              listId: target,
             });
             form.reset();
-            const ok = await run(() => api("/api/shopping", { body: { label, quantity, aisle } }));
+            const ok = await run(() => api("/api/shopping", { body: { label, quantity, aisle, listId: target } }));
             if (!ok) {
               added.undo(key);
               const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null;
@@ -177,6 +248,15 @@ export function ShoppingList({ items, store = false }: { items: ShoppingRow[]; s
         </form>
       )}
       <Feedback error={error} notice={notice} />
+      {!store && mixed && open.length > 0 && (
+        <div className="segmented" role="group" aria-label="Trier la liste">
+          {SORTS.map((option) => (
+            <button key={option.id} type="button" aria-pressed={sort === option.id} onClick={() => setSort(option.id)}>
+              {option.label}
+            </button>
+          ))}
+        </div>
+      )}
       {open.length === 0 ? (
         <p className="empty">{store && done.length > 0 ? "Tout est dans le panier." : "Rien à acheter."}</p>
       ) : (
@@ -265,6 +345,164 @@ export function CopyShopping({ text }: { text: string }) {
         {state === "copied" && "Liste copiée : colle-la où tu veux."}
         {state === "failed" && "Copie refusée par le navigateur : sélectionne la liste à la main."}
       </p>
+    </div>
+  );
+}
+
+export type ListTab = {
+  /** `undefined` : toutes les listes ; `null` : « à ranger » ; sinon l'identifiant d'une liste. */
+  listId: string | null | undefined;
+  name: string;
+  href: string;
+  count: number;
+  current: boolean;
+  /** Ce qui se lit sous le nom : la date du rendez-vous relié. */
+  note?: string;
+};
+
+/**
+ * Les listes en pastilles : « Tout », « À ranger », puis une par magasin. Un clic montre la liste ;
+ * sur ordinateur, on y glisse une ligne pour la ranger. « Nouvelle liste » en crée une.
+ */
+export function ShoppingListTabs({ tabs }: { tabs: ListTab[] }) {
+  const router = useRouter();
+  const { busy, error, run } = useAction();
+  const [over, setOver] = useState<string | null>(null);
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      <nav className="shop-tabs" aria-label="Listes de courses">
+        {tabs.map((tab) => {
+          const droppable = tab.listId !== undefined;
+          return (
+            <Link
+              key={tab.href}
+              href={tab.href}
+              className="chip"
+              aria-current={tab.current ? "true" : undefined}
+              data-drop={over === tab.href || undefined}
+              onDragOver={(e) => {
+                if (!droppable || !e.dataTransfer.types.includes(DRAG_TYPE)) return;
+                e.preventDefault();
+                setOver(tab.href);
+              }}
+              onDragLeave={() => setOver(null)}
+              onDrop={(e) => {
+                const id = e.dataTransfer.getData(DRAG_TYPE);
+                setOver(null);
+                if (!droppable || !id) return;
+                e.preventDefault();
+                void run(() => api(`/api/shopping/${id}/liste`, { method: "PUT", body: { listId: tab.listId } }));
+              }}
+            >
+              <span>
+                {tab.name} <span className="muted">{tab.count}</span>
+              </span>
+              {tab.note && <span className="tiny muted">{tab.note}</span>}
+            </Link>
+          );
+        })}
+      </nav>
+      <form
+        className="cluster"
+        style={{ alignItems: "flex-end" }}
+        aria-label="Nouvelle liste"
+        onSubmit={submitHandler(async (data, form) => {
+          const name = String(data.get("name") ?? "").trim();
+          const ok = await run(async () => {
+            const { id } = await api<{ id: string }>("/api/shopping/listes", { body: { name } });
+            router.push(`/courses?liste=${id}`);
+          });
+          if (ok) form.reset();
+        })}
+      >
+        <label className="field" style={{ flex: "0 1 240px" }}>
+          <span>Nouvelle liste (un magasin)</span>
+          <input className="input" name="name" required maxLength={60} placeholder="Colruyt, Brico, Pharmacie…" autoComplete="off" />
+        </label>
+        <button type="submit" className="btn" disabled={busy}>
+          Créer la liste
+        </button>
+      </form>
+      <Feedback error={error} />
+    </div>
+  );
+}
+
+/** Les réglages d'une liste : son nom, le rendez-vous de l'agenda relié, et sa suppression. */
+export function ShoppingListSettings({
+  id,
+  name,
+  eventId,
+  events,
+}: {
+  id: string;
+  name: string;
+  eventId: string | null;
+  events: { id: string; label: string }[];
+}) {
+  const router = useRouter();
+  const { busy, error, notice, run } = useAction();
+  return (
+    <div className="stack" style={{ gap: 12 }}>
+      <label className="field">
+        <span>Rendez-vous relié</span>
+        <select
+          className="select"
+          key={eventId ?? ""}
+          defaultValue={eventId ?? ""}
+          disabled={busy}
+          onChange={(e) => {
+            const next = e.target.value || null;
+            void run(
+              () => api(`/api/shopping/listes/${id}`, { method: "PUT", body: { eventId: next } }),
+              next ? "Liste reliée au rendez-vous." : "Lien retiré.",
+            );
+          }}
+        >
+          <option value="">Aucun</option>
+          {events.map((event) => (
+            <option key={event.id} value={event.id}>
+              {event.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <form
+        className="cluster"
+        style={{ alignItems: "flex-end" }}
+        aria-label="Renommer la liste"
+        onSubmit={submitHandler(async (data) => {
+          await run(
+            () => api(`/api/shopping/listes/${id}`, { method: "PATCH", body: { name: String(data.get("name") ?? "").trim() } }),
+            "Renommée.",
+          );
+        })}
+      >
+        <label className="field" style={{ flex: "1 1 160px" }}>
+          <span>Nom</span>
+          <input className="input" name="name" required maxLength={60} defaultValue={name} key={name} />
+        </label>
+        <button type="submit" className="btn small" disabled={busy}>
+          Renommer
+        </button>
+      </form>
+      <div>
+        <button
+          type="button"
+          className="btn small danger"
+          disabled={busy}
+          onClick={() => {
+            if (!window.confirm(`Supprimer la liste « ${name} » ? Ses articles retournent dans « À ranger ».`)) return;
+            void run(async () => {
+              await api(`/api/shopping/listes/${id}`, { method: "DELETE" });
+              router.push("/courses");
+            });
+          }}
+        >
+          Supprimer la liste
+        </button>
+      </div>
+      <Feedback error={error} notice={notice} />
     </div>
   );
 }

@@ -10,7 +10,8 @@ import { AISLE_IDS, guessAisle, shoppingKey, type AisleId } from "./shopping-ais
  * ajoute ce qu'il veut ; la règle « Rappels de prise et stock » y met un
  * complément NON discret dont le stock est bas, une seule fois tant que la
  * ligne n'est pas cochée. Une ligne n'est pas un élément : la liste se vide
- * et se remplit sans encombrer la recherche.
+ * et se remplit sans encombrer la recherche. Les listes par magasin sont dans
+ * `shopping-lists.ts` ; ce que SYLAS ajoute seul arrive sans liste, « à ranger ».
  */
 export type ShoppingItem = {
   id: string;
@@ -23,6 +24,8 @@ export type ShoppingItem = {
   createdAt: Date;
   /** Le rayon choisi par Alex, sinon celui deviné d'après le nom (un rachat de complément : hygiène et pharmacie). */
   aisle: AisleId;
+  /** La liste (le magasin) où l'article est rangé ; `null` : « à ranger ». */
+  listId: string | null;
 };
 
 type Row = {
@@ -34,10 +37,11 @@ type Row = {
   created_at: Date;
   aisle: AisleId | null;
   in_basket: boolean;
+  list_id: string | null;
 };
 
 const COLUMNS =
-  "id, label, quantity, added_by, done_at, created_at, aisle, coalesce(done_at > now() - interval '12 hours', false) AS in_basket";
+  "id, label, quantity, added_by, done_at, created_at, aisle, coalesce(done_at > now() - interval '12 hours', false) AS in_basket, list_id";
 
 const toItem = (r: Row): ShoppingItem => ({
   id: r.id,
@@ -48,6 +52,7 @@ const toItem = (r: Row): ShoppingItem => ({
   inBasket: r.in_basket,
   createdAt: r.created_at,
   aisle: r.aisle ?? (r.added_by === "automation" ? "hygiene" : guessAisle(r.label)),
+  listId: r.list_id,
 });
 
 /** Lignes à acheter, puis celles cochées ces 7 derniers jours. */
@@ -74,16 +79,21 @@ export const shoppingInputSchema = z.object({
     .transform((v) => v || null),
   /** Absent : SYLAS devine le rayon d'après le nom. */
   aisle: z.enum(AISLE_IDS).nullish(),
+  /** La liste (le magasin) ; absente : l'article est « à ranger ». */
+  listId: z.uuid().nullish(),
 });
 
 export async function addShoppingItem(db: Queryable, input: z.input<typeof shoppingInputSchema>, actor: Actor): Promise<ShoppingItem> {
   const data = shoppingInputSchema.parse(input);
   return withTransaction(db, async (client) => {
+    if (data.listId && !(await client.query(`SELECT 1 FROM shopping_lists WHERE id = $1`, [data.listId])).rowCount) {
+      throw new AppError("INVALID_INPUT", "cette liste n'existe pas (ou plus)");
+    }
     const row = (
       await client.query<Row>(
-        `INSERT INTO shopping_list_items (label, quantity, aisle, added_by) VALUES ($1, $2, $3, 'owner')
+        `INSERT INTO shopping_list_items (label, quantity, aisle, list_id, added_by) VALUES ($1, $2, $3, $4, 'owner')
          RETURNING ${COLUMNS}`,
-        [data.label, data.quantity, data.aisle ?? null],
+        [data.label, data.quantity, data.aisle ?? null, data.listId ?? null],
       )
     ).rows[0]!;
     await emitEvent(client, { type: "shopping.list_changed", actor, payload: { action: "added", automatic: false } });

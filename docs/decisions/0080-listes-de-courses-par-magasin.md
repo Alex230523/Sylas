@@ -1,0 +1,32 @@
+# 0080 — Listes de courses par magasin, « à ranger », et lien avec l'agenda
+
+- **Date** : 2026-12-30
+- **Statut** : Acceptée (demandes d'Alex du 30 décembre 2026, après une maquette : « magasin = donner un nom à une liste de courses et en avoir plusieurs », « avoir toute la liste d'un coup et pouvoir trier par magasin », « aucun magasin défini et je peux glisser-déposer », « relier la liste à un événement du calendrier et la trouver en cliquant sur l'événement »)
+- **Lot** : hors lot, suite du lot 3 (liste de courses dans SYLAS seulement) et des rayons du 24 décembre
+
+## Contexte
+
+SYLAS n'avait qu'une liste de courses, rangée par rayon. Alex fait ses courses à plusieurs endroits et veut retrouver la bonne liste au bon moment.
+
+## Décision
+
+- **Un magasin est une liste avec un nom** (`shopping_lists`) : « Colruyt », « Brico », « Pharmacie ». Alex en crée autant qu'il veut, les renomme, les supprime. Pas de fiche de magasin, pas d'adresse, pas d'ordre de rayons propre.
+- **Un article sans liste est « à ranger »** (`shopping_list_items.list_id` vide). C'est là qu'arrive ce que SYLAS ajoute seul (aujourd'hui : un complément de Santé au stock bas ; demain : un consommable suivi dans le stock), et ce qu'Alex ajoute sans avoir choisi de liste. « À ranger » n'est pas une liste en base : on ne peut ni la renommer ni la supprimer, et aucune liste ne peut porter ce nom.
+- **Tout d'un coup, trié au choix** : « Tout » montre toutes les listes, par magasin (par défaut dès qu'une liste existe), par rayon, ou dans l'ordre d'ajout. Une pastille par liste n'en montre qu'une. Sans aucune liste, la page est celle d'avant.
+- **Ranger un article** : un menu « Liste » sur la ligne, partout ; sur ordinateur, on peut aussi glisser la ligne sur la pastille d'une liste. Le menu reste le chemin de référence (clavier, téléphone, lecteur d'écran).
+- **Mode magasin par liste** : `?magasin=1&liste=…` ne montre que cette liste, par rayon.
+- **Lien avec l'agenda** : une liste se relie à un rendez-vous (`event_item_id`). La liste affiche le rendez-vous et sa prochaine date ; la page du rendez-vous affiche la liste, ce qu'il reste à acheter, et un bouton pour l'ouvrir au magasin. **Rien n'est écrit dans l'agenda** ni dans l'objet iCalendar : le lien ne vit que dans SYLAS.
+- **Supprimer une liste ne perd rien** : ses articles retournent « à ranger ». Supprimer le rendez-vous retire seulement le lien.
+- **Écritures par des actions** `health.shopping.list.create|rename|remove|link` et `health.shopping.move`, avec les mêmes règles que la liste (une IA n'y écrit pas plus qu'ailleurs en santé). **Événement** `shopping.list_changed`, avec de nouvelles actions (`moved`, `list_created`…) : jamais un nom de liste ni d'article.
+
+## Conséquences
+
+- Le stock des consommables n'existe pas encore (refonte d'Inventaire, étape 3, menée dans une autre session) : quand il existera, « moins de 2 en stock » n'aura qu'à ajouter une ligne sans liste, comme le fait déjà la règle de Santé. Seuls les articles suivis dans le stock seront concernés : rien d'autre n'est compté.
+- « Souvent achetés » et la copie de la liste ne tiennent pas compte des listes.
+- Les tables restent à Alex : aucun accord au rôle des proches.
+
+## Alternatives écartées
+
+- **Un champ « magasin » en texte libre sur chaque article** : des doublons à la moindre faute de frappe, et rien à relier à l'agenda.
+- **Écrire la liste dans la description du rendez-vous** : SYLAS modifierait un rendez-vous d'Apple Calendar pour un besoin qui ne regarde que lui.
+- **Le glisser-déposer comme seul moyen de ranger** : inutilisable au clavier et pénible au téléphone.

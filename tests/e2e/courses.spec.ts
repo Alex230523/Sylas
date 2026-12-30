@@ -71,6 +71,7 @@ test.beforeAll(async ({ browser }) => {
 
 test.afterAll(async () => {
   await pool?.query("DELETE FROM shopping_list_items WHERE label LIKE $1", [`%${TAG}`]).catch(() => {});
+  await pool?.query("DELETE FROM shopping_lists WHERE name LIKE $1", [`%${TAG}`]).catch(() => {});
   await pool?.query("DELETE FROM shopping_history WHERE label LIKE $1", [`%${TAG}`]).catch(() => {});
   await pool?.query("DELETE FROM items WHERE id = ANY($1::uuid[])", [created]).catch(() => {});
   await pool?.query("DELETE FROM calendars WHERE connector_id = $1", [CONNECTOR]).catch(() => {});
@@ -155,4 +156,85 @@ test("mode magasin : la liste en grand, on coche d'un doigt, le compte avance", 
   await page.getByRole("link", { name: "Quitter le mode magasin" }).click();
   await expect(page.getByRole("textbox", { name: "À acheter" })).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 1000 });
+});
+
+test("listes par magasin : créer une liste, y ranger des articles (menu et glisser), trier, relier à un rendez-vous", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/courses");
+  const tabs = page.getByRole("navigation", { name: "Listes de courses" });
+  await expect(tabs.getByRole("link", { name: /^Tout/ })).toHaveAttribute("aria-current", "true");
+  await expect(tabs.getByRole("link", { name: /^À ranger/ })).toBeVisible();
+
+  // Une liste = un magasin. La créer ouvre la liste.
+  const market = `Marché ${TAG}`;
+  const create = page.getByRole("form", { name: "Nouvelle liste" });
+  await create.getByLabel("Nouvelle liste (un magasin)").fill(market);
+  await create.getByRole("button", { name: "Créer la liste" }).click();
+  await expect(page).toHaveURL(/liste=[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { level: 1, name: `Courses : ${market}` })).toBeVisible();
+  const listId = new URL(page.url()).searchParams.get("liste")!;
+
+  // Un article ajouté ici va dans cette liste.
+  await page.getByRole("textbox", { name: "À acheter" }).fill(`Yaourt ${TAG}`);
+  await page.getByRole("button", { name: "Ajouter", exact: true }).click();
+  await expect(page.getByRole("checkbox", { name: `Yaourt ${TAG}` })).toBeVisible();
+  await expect(tabs.getByRole("link", { name: new RegExp(`^Marché.*1`) })).toBeVisible();
+
+  // « Tout » : d'un coup, par magasin ; le reste est « À ranger ».
+  await tabs.getByRole("link", { name: /^Tout/ }).click();
+  await expect(page.getByRole("button", { name: "Par magasin" })).toHaveAttribute("aria-pressed", "true");
+  const group = (name: string) => page.getByRole("region", { name: new RegExp(`^${name}`) });
+  await expect(group("Marché").getByRole("checkbox", { name: `Yaourt ${TAG}` })).toBeVisible();
+  await expect(group("À ranger").getByRole("checkbox", { name: `Tomates ${TAG}` })).toBeVisible();
+
+  // Ranger par le menu de la ligne.
+  await page.getByLabel(`Liste de Tomates ${TAG}`).selectOption({ label: market });
+  await expect(group("Marché").getByRole("checkbox", { name: `Tomates ${TAG}` })).toBeVisible();
+
+  // Ranger en glissant la ligne sur la pastille de la liste.
+  const coffee = page.getByRole("listitem").filter({ has: page.getByRole("checkbox", { name: `Café ${TAG}` }) });
+  // On saisit la ligne par son nom : au milieu, le pointeur tomberait sur le menu « Liste ».
+  await coffee
+    .getByText(`Café ${TAG}`)
+    .first()
+    .dragTo(tabs.getByRole("link", { name: /^Marché/ }));
+  await expect(group("Marché").getByRole("checkbox", { name: `Café ${TAG}` })).toBeVisible();
+  await expect(tabs.getByRole("link", { name: /^Marché.*3/ })).toBeVisible();
+
+  // Les autres tris.
+  await page.getByRole("button", { name: "Par rayon" }).click();
+  await expect(group("Fruits et légumes").getByRole("checkbox", { name: `Tomates ${TAG}` })).toBeVisible();
+  await page.getByRole("button", { name: "Ordre d'ajout" }).click();
+  await expect(group("Tout").getByRole("checkbox", { name: `Tomates ${TAG}` })).toBeVisible();
+  await expectNoA11yViolations(page);
+  if (folder) await page.screenshot({ path: `${folder}/courses-listes-1440.png`, fullPage: true });
+
+  // Relier la liste au rendez-vous de l'agenda.
+  await tabs.getByRole("link", { name: /^Marché/ }).click();
+  const settings = page.getByRole("region", { name: "Cette liste" });
+  await settings.getByLabel("Rendez-vous relié").selectOption(created[0]!);
+  await expect(settings.getByRole("status")).toHaveText("Liste reliée au rendez-vous.");
+  await expect(settings.getByRole("link", { name: `Courses du foyer ${TAG}` })).toBeVisible();
+  await expect(tabs.getByRole("link", { name: /^Marché/ })).toContainText("à 10:00");
+  await expectNoA11yViolations(page);
+
+  // Depuis le rendez-vous : la liste, et un bouton pour l'ouvrir au magasin.
+  await settings.getByRole("link", { name: `Courses du foyer ${TAG}` }).click();
+  const panel = page.getByRole("region", { name: `Liste de courses : ${market}` });
+  await expect(panel).toContainText(`Yaourt ${TAG}`);
+  await expect(panel).toContainText(`Café ${TAG}`);
+  await expectNoA11yViolations(page);
+  await panel.getByRole("link", { name: "Ouvrir au magasin" }).click();
+  await expect(page).toHaveURL(new RegExp(`magasin=1&liste=${listId}`));
+  // Au magasin : seulement cette liste.
+  await expect(page.getByRole("checkbox", { name: `Café ${TAG}` })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: `Bananes ${TAG}` })).toHaveCount(0);
+
+  // Supprimer la liste : ses articles retournent « À ranger ».
+  await page.goto(`/courses?liste=${listId}`);
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "Supprimer la liste" }).click();
+  await expect(page).toHaveURL(/\/courses$/);
+  await expect(page.getByRole("navigation", { name: "Listes de courses" }).getByRole("link", { name: /^Marché/ })).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: `Café ${TAG}` })).toBeVisible();
 });

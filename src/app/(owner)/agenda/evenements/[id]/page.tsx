@@ -6,6 +6,7 @@ import { formatDateTime, formatDayLong } from "@/components/format";
 import { ContextChip, Empty, Panel } from "@/components/hud";
 import { EventEditor, LinkedTaskForm } from "@/components/calendar/event-form";
 import { listLinks } from "@/lib/items/links";
+import { shoppingListsOfEvent } from "@/domains/health/shopping-lists";
 import { addDays, localDate, localTime, startOfLocalDay } from "@/lib/time";
 import { eventConflict, eventOccurrences, getCalendarEvent, type ConflictVersion } from "@/domains/calendar/events";
 import { ConflictPanel } from "@/components/calendar/conflict-panel";
@@ -83,6 +84,8 @@ export default async function EventPage({
   const related = links.filter(
     (l) => ["prepares", "follows_up", "planned_in"].includes(l.relation) && !l.outgoing && l.item.kind !== "workout",
   );
+  // Listes de courses reliées à ce rendez-vous (ADR 0080).
+  const shoppingLists = await shoppingListsOfEvent(pool, id);
   const session = await plannedSessionOfEvent(pool, id);
   const sessionDone = session ? null : links.find((l) => l.relation === "planned_in" && !l.outgoing && l.item.kind === "workout");
   const startDate = localDate(event.start);
@@ -234,6 +237,36 @@ export default async function EventPage({
             />
           </Panel>
         )}
+        {shoppingLists.map((list) => (
+          <Panel
+            key={list.id}
+            id={`courses-${list.id}`}
+            title={`Liste de courses : ${list.name}`}
+            span={5}
+            aside={<b>{list.items.length}</b>}
+          >
+            {list.items.length === 0 ? (
+              <Empty>Rien à acheter sur cette liste.</Empty>
+            ) : (
+              <ul className="list" style={{ gap: 4 }}>
+                {list.items.map((item, index) => (
+                  <li key={index}>
+                    {item.label}
+                    {item.quantity && <span className="tiny muted"> · {item.quantity}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="cluster">
+              <Link className="btn primary" href={`/courses?magasin=1&liste=${list.id}`}>
+                Ouvrir au magasin
+              </Link>
+              <Link className="btn" href={`/courses?liste=${list.id}`}>
+                Modifier la liste
+              </Link>
+            </div>
+          </Panel>
+        ))}
         <Panel id="habitude" title="Habitude" span={5}>
           <EventHabitForm
             eventId={event.id}

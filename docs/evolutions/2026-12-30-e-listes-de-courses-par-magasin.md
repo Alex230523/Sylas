@@ -1,0 +1,30 @@
+# Listes de courses par magasin
+
+- **Date** : 30 décembre 2026
+- **Branche** : `claude/courses-listes-magasins`, partie de `main`.
+- **Demande d'Alex** : une maquette de la liste de courses (canevas « SYLAS — maquette de la liste de courses »), puis : plusieurs magasins, un magasin = une liste avec un nom, toute la liste d'un coup triable par magasin, « à ranger » pour ce qui n'a pas de magasin, glisser-déposer, lien avec un rendez-vous de l'agenda.
+- **Décision** : [ADR 0080](../decisions/0080-listes-de-courses-par-magasin.md).
+
+## Ce qui change
+
+- **Courses** : des pastilles « Tout », « À ranger », puis une par liste, avec le nombre d'articles et la date du rendez-vous relié. « Nouvelle liste » en crée une.
+- **Tout** : toute la liste d'un coup, par magasin, par rayon ou dans l'ordre d'ajout.
+- **Ranger** : un menu « Liste » sur chaque ligne ; sur ordinateur, la ligne se glisse sur une pastille.
+- **Une liste** : ajouter y range l'article ; « Mode magasin » ne montre qu'elle ; à droite, « Cette liste » : rendez-vous relié, nom, suppression.
+- **Agenda** : la page d'un rendez-vous relié montre la liste et « Ouvrir au magasin ».
+- Sans aucune liste, la page Courses est inchangée.
+
+## Ce qui n'est pas fait
+
+- **Stock sous 2 → « À ranger »** : attend les consommables (refonte d'Inventaire, étape 3, autre session). Le point d'arrivée est prêt : une ligne sans liste.
+- **Écran « Courses finies »** de la maquette (remise en stock, objet proposé à l'inventaire, montant du ticket) : même attente.
+- Le premier écran de la maquette, plus dépouillé (un seul champ « lait, 2 œufs ») : la page garde son formulaire actuel.
+- Ordre des rayons propre à un magasin.
+
+## Vérifié
+
+- Voir la pull request pour les chiffres. Articles, listes et rendez-vous fictifs ; rien n'a été essayé sur la base d'Alex.
+
+## À faire par Alex
+
+- Une migration au déploiement : `202612301236_courses_listes.sql` (une table, une colonne).
