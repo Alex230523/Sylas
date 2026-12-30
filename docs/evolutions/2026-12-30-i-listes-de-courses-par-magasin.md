@@ -27,7 +27,7 @@
 
 ## À faire par Alex
 
-- Une migration au déploiement : `202612301444_courses_listes.sql` (une table, une colonne).
+- Une migration au déploiement : `202612301607_courses_listes.sql` (une table, une colonne).
 
 ## Suite du même jour : « Courses finies »
 
@@ -43,11 +43,11 @@
 
 ## Suite du même jour : ordre des rayons par magasin
 
-- Fait : un ordre de rayons par liste, réglable dans « Cette liste », suivi sur la liste et en mode magasin. Nouvelle migration `202612301445_courses_ordre_rayons.sql`, à appliquer avec celle des listes.
+- Fait : un ordre de rayons par liste, réglable dans « Cette liste », suivi sur la liste et en mode magasin. Nouvelle migration `202612301608_courses_ordre_rayons.sql`, à appliquer avec celle des listes.
 - Testé : unitaire `shopping-aisles`, intégration `courses-listes`, bout en bout `courses` (réglage, effet sur la liste et en mode magasin, retour à l'ordre habituel).
 
 ## Suite du même jour : courses et consommables
 
-- Fait : consommable sous son seuil → ligne « À ranger » ; « Courses finies » remet le stock à niveau ; racheté depuis l'inventaire → la ligne de SYLAS s'en va. Migration `202612301510_courses_consommables.sql`.
+- Fait : consommable sous son seuil → ligne « À ranger » ; « Courses finies » remet le stock à niveau ; racheté depuis l'inventaire → la ligne de SYLAS s'en va. Migration `202612301609_courses_consommables.sql`.
 - Testé : intégration `courses-consommables` (4 cas) et `consommables` inchangée ; bout en bout `courses` (stock bas, mode magasin, remise en stock).
 - Reste, côté courses : rien de connu. Le montant du ticket saisi à la main a été écarté (voir l'ADR).

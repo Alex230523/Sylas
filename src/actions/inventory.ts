@@ -1,3 +1,4 @@
+import { adoptUnplaced, lodgingAdoptSchema, lodgingSetSchema, setLodging } from "../domains/inventory/lodgings";
 import {
   consumableInputSchema,
   consumableMoveSchema,
@@ -370,6 +371,28 @@ export const removeConsumableAction = defineAction({
   agents: "validation",
   input: z.object({ id }),
   run: ({ db, actor }, input) => removeConsumable(db, input.id, actor),
+});
+
+// ── Logements (30/12/2026) ───────────────────────────────────────────────
+
+export const setLodgingAction = defineAction({
+  name: "inventory.lodging.set",
+  module: "inventaire",
+  summary: "Dire dans quel logement un objet ou un consommable est rangé",
+  effect: "update",
+  agents: "autonomous",
+  input: lodgingSetSchema,
+  run: ({ db, actor }, input) => setLodging(db, input, actor),
+});
+
+export const adoptLodgingAction = defineAction({
+  name: "inventory.lodging.adopt",
+  module: "inventaire",
+  summary: "Ranger dans un logement tout ce qui n'en a pas encore",
+  effect: "update",
+  agents: "validation",
+  input: lodgingAdoptSchema,
+  run: ({ db, actor }, input) => adoptUnplaced(db, input, actor),
 });
 
 export const openLoanAction = defineAction({

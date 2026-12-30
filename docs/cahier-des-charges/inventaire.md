@@ -50,6 +50,11 @@ Bibliothèque, objets, collections, wishlist, prêts et papiers d'identité.
 - Lien avec les courses ([ADR 0080](../decisions/0080-listes-de-courses-par-magasin.md)) : sous le seuil, l'article arrive dans la liste de courses, sans magasin ; « Courses finies » le remet en stock ; racheté d'ici, la ligne posée par SYLAS s'en va.
 - Détail : `docs/evolutions/2026-12-30-g-consommables.md`.
 
+### Un onglet par logement (30/12/2026)
+
+- Onglet « Logements » : un sous-onglet par logement utilisé (« Chez moi », Homestead, biens de Finances cochés « J'utilise ce logement »), avec les objets et consommables qui y sont rangés ; « Rangé dans » sur les fiches ; « Tout ranger ici ».
+- Détail : `docs/evolutions/2026-12-30-h-inventaire-logements.md`.
+
 ## Données et connecteurs
 
 Open Library (fiche et couverture par l'ISBN, `SYLAS_OPENLIBRARY_URL`), Documents (coffre et Paperless), Finances (transactions d'Actual), CRM (fiches des personnes). Import Notion : « Library » (ou « My Library ») et « Wishlist » (`npm run import:notion -- --bibliotheque … --wishlist …`).

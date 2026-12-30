@@ -625,6 +625,9 @@ export const EVENT_SCHEMAS = {
   "inventory.consumable_used": z.object({ count }),
   "inventory.consumable_restocked": z.object({ count }),
   "inventory.consumable_low": z.object({ empty: z.boolean() }),
+  // Logements (30/12/2026) : le genre de logement, jamais lequel.
+  "inventory.lodging_changed": z.object({ kind: z.enum(["object", "consumable"]), lodging: z.enum(["none", "site", "property"]) }),
+  "inventory.lodging_adopted": z.object({ objects: count, consumables: count, lodging: z.enum(["site", "property"]) }),
   "inventory.loan_opened": z.object({ direction: z.enum(["out", "in"]), withTask: z.boolean() }),
   "inventory.loan_closed": z.object({ direction: z.enum(["out", "in"]), late: z.boolean() }),
   "inventory.loan_overdue": z.object({ direction: z.enum(["out", "in"]) }),
@@ -944,6 +947,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "inventory.consumable_used": "Inventaire : consommable entamé",
   "inventory.consumable_restocked": "Inventaire : consommable racheté",
   "inventory.consumable_low": "Inventaire : consommable presque fini",
+  "inventory.lodging_changed": "Inventaire : rangé dans un logement",
+  "inventory.lodging_adopted": "Inventaire : tout rangé dans un logement",
   "inventory.loan_opened": "Inventaire : prêt",
   "inventory.loan_closed": "Inventaire : retour de prêt",
   "inventory.loan_overdue": "Inventaire : prêt en retard",

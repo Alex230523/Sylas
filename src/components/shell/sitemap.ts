@@ -130,15 +130,14 @@ export const SITE: readonly SiteSection[] = [
         label: "Sport",
         href: "/sport",
         pages: [
-          // Plan unique 39 : Aperçu, Salle, Course, Trek, Autres, Matériel. Séances, Plan et Progrès restent
-          // des pages (liens depuis l'aperçu et les sections) ; leurs adresses ne changent pas.
+          // Refonte du 30/12/2026 : un onglet par activité. Plan, Conseils, Progrès, Matériel et Journal sont des
+          // sous-onglets d'Aperçu (src/components/sport/sub-tabs.tsx) ; leurs adresses ne changent pas.
           { href: "/sport", label: "Aperçu" },
           { href: "/sport/salle", label: "Salle" },
           { href: "/sport/course", label: "Course" },
           { href: "/sport/calisthenie", label: "Calisthénie" },
           { href: "/sport/treks", label: "Trek" },
           { href: "/sport/autres", label: "Autres" },
-          { href: "/sport/materiel", label: "Matériel" },
         ],
       },
       {
@@ -205,6 +204,7 @@ export const SITE: readonly SiteSection[] = [
           { href: "/inventaire/bibliotheque", label: "Bibliothèque", also: ["/inventaire/livres"] },
           { href: "/inventaire/objets", label: "Objets", also: ["/inventaire/prets", "/inventaire/assurance"] },
           { href: "/inventaire/consommables", label: "Consommables" },
+          { href: "/inventaire/logements", label: "Logements" },
           { href: "/inventaire/wishlist", label: "Wishlist" },
           { href: "/inventaire/demenagement", label: "Déménagement" },
         ],

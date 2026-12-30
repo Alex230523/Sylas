@@ -941,8 +941,34 @@ test("plan 39 : Sport en sections, aperçu 7/28/90 jours, même activité Apple 
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/sport");
   const tabs = page.getByRole("navigation", { name: "Sport" });
-  for (const name of ["Aperçu", "Salle", "Course", "Trek", "Autres", "Matériel"])
+  for (const name of ["Aperçu", "Salle", "Course", "Trek", "Autres"])
     await expect(tabs.getByRole("link", { name, exact: true })).toBeVisible();
+  // Refonte du 30/12/2026 : le plan, les progrès, le matériel et le journal sont des sous-onglets d'Aperçu.
+  await expect(tabs.getByRole("link", { name: "Matériel", exact: true })).toHaveCount(0);
+  const inOverview = page.getByRole("navigation", { name: "Dans Aperçu" });
+  await expect(inOverview.getByRole("link", { name: "Vue d'ensemble" })).toHaveAttribute("aria-current", "page");
+  for (const [name, path, title] of [
+    ["Plan", "/sport/plan", "Plan d'entraînement"],
+    ["Progrès", "/sport/progres", "Progrès"],
+    ["Matériel", "/sport/materiel", "Matériel"],
+    ["Journal", "/sport/seances", "Séances"],
+  ] as const) {
+    await page.getByRole("navigation", { name: "Dans Aperçu" }).getByRole("link", { name, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Dans Aperçu" }).getByRole("link", { name, exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    // L'onglet du module reste « Aperçu » sur chacune de ces pages.
+    await expect(page.getByRole("navigation", { name: "Sport" }).getByRole("link", { name: "Aperçu", exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  }
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/sport-sous-onglets.png` });
+  await page.goto("/sport");
   const apercu = page.getByRole("region", { name: /^Aperçu/ });
   await expect(apercu.getByRole("link", { name: "28 jours" })).toHaveAttribute("aria-current", "page");
   await expect(apercu.getByText("Prévu et réalisé")).toBeVisible();

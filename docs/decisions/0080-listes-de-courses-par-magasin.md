@@ -51,7 +51,7 @@ SYLAS n'avait qu'une liste de courses, rangée par rayon. Alex fait ses courses 
 
 ## Complément du 30/12 : ordre des rayons par magasin
 
-- Chaque liste garde son ordre de rayons (`shopping_lists.aisle_order`, migration `202612301445_courses_ordre_rayons.sql`) : dans « Cette liste », « Ordre des rayons dans ce magasin », un bouton Monter et un bouton Descendre par rayon, et « Remettre l'ordre habituel ».
+- Chaque liste garde son ordre de rayons (`shopping_lists.aisle_order`, migration `202612301608_courses_ordre_rayons.sql`) : dans « Cette liste », « Ordre des rayons dans ce magasin », un bouton Monter et un bouton Descendre par rayon, et « Remettre l'ordre habituel ».
 - L'ordre sert quand une seule liste est à l'écran, et en mode magasin de cette liste. Dans « Tout » et « À ranger », l'ordre habituel.
 - Tableau vide = ordre habituel ; un rayon absent du tableau vient après les autres (`aisleOrder`). Un rayon ajouté plus tard à SYLAS n'oblige donc à rien.
 - Action `health.shopping.list.aisles`, route `PUT /api/shopping/listes/:id/rayons`. L'événement dit seulement `list_ordered`.
@@ -66,4 +66,4 @@ Les consommables de l'inventaire (#338) sont arrivés sur `main` ; le lien deman
 - **Courses finies.** Pour un consommable coché, l'écran propose « Remis en stock » avec un nombre (celui écrit sur la ligne, sinon 1). « Ranger » ajoute ce nombre au stock et vide le panier dans **une seule transaction** (`finishShopping`, `src/domains/inventory/consumable-shopping.ts`, par l'action `health.shopping.clear { list?, restock }`). Seule une ligne posée par le stock bas, cochée et dans la liste qu'on range, peut remettre du stock.
 - **Consommable supprimé** : sa ligne reste sur la liste comme un article ordinaire.
 - Les médicaments suivis dans Santé gardent leur règle propre (inchangée).
-- Migration `202612301510_courses_consommables.sql`. Les événements ne portent ni nom ni quantité restante.
+- Migration `202612301609_courses_consommables.sql`. Les événements ne portent ni nom ni quantité restante.

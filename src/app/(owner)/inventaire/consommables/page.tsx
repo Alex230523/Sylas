@@ -2,6 +2,8 @@ import Link from "@/components/link";
 import { Empty, Panel } from "@/components/hud";
 import { ConsumableAddButton, ConsumableEditButton, ConsumableMoves } from "@/components/inventory/consumables";
 import { RemoveButton } from "@/components/inventory/forms";
+import { LodgingSelect } from "@/components/inventory/lodging-controls";
+import { listLodgings } from "@/domains/inventory/lodgings";
 import { consumableCount, listConsumables, type Consumable } from "@/domains/inventory/consumables";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -15,7 +17,8 @@ export const dynamic = "force-dynamic";
  */
 export default async function ConsumablesPage() {
   await requireOwnerPage();
-  const consumables = await listConsumables(getPool());
+  const pool = getPool();
+  const [consumables, lodgings] = await Promise.all([listConsumables(pool), listLodgings(pool)]);
   const low = consumables.filter((c) => c.low);
   const fine = consumables.filter((c) => !c.low);
 
@@ -35,6 +38,7 @@ export default async function ConsumablesPage() {
         <ConsumableEditButton
           consumable={{ id: c.id, name: c.name, quantity: c.quantity, alertAt: c.alertAt, unit: c.unit, place: c.place, notes: c.notes }}
         />
+        <LodgingSelect itemId={c.id} name={c.name} value={c.lodging} lodgings={lodgings} />
         <RemoveButton
           path={`/api/inventaire/consommables/${c.id}`}
           label="Ne plus suivre"

@@ -85,3 +85,25 @@ test("consommables : ajouter par « + », entamer jusqu'au seuil, l'alerte, rach
   await page.getByRole("button", { name: `Racheté : +1 : ${NAME}` }).click();
   await expect(stock.getByRole("listitem").filter({ hasText: NAME })).toContainText("7 têtes");
 });
+
+test("logements : un onglet par logement, ranger un consommable, le retrouver sous son logement", async () => {
+  await page.goto("/inventaire/consommables");
+  const card = page.getByRole("listitem").filter({ hasText: NAME });
+  await card.getByLabel(`Rangé dans : ${NAME}`).selectOption({ label: "Chez moi" });
+  await expect(card.getByText("Logement enregistré.")).toBeVisible();
+
+  await page.getByRole("navigation", { name: "Inventaire" }).getByRole("link", { name: "Logements" }).click();
+  await expect(page.getByRole("heading", { name: "Logements", level: 1 })).toBeVisible();
+  const tabs = page.getByRole("navigation", { name: "Logement", exact: true });
+  await expect(tabs.getByRole("link", { name: /^Chez moi/ })).toHaveAttribute("aria-current", "page");
+  await expect(tabs.getByRole("link", { name: /^Homestead/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Consommables : Chez moi/ })).toContainText(NAME);
+  await expectNoA11yViolations(page);
+  if (folder) await page.screenshot({ path: `${folder}/logements.png`, fullPage: true });
+
+  // Déplacé au Homestead depuis l'onglet : il quitte « Chez moi ».
+  await page.getByLabel(`Rangé dans : ${NAME}`).selectOption({ label: "Homestead" });
+  await expect(page.getByRole("region", { name: /^Consommables : Chez moi/ })).not.toContainText(NAME);
+  await tabs.getByRole("link", { name: /^Homestead/ }).click();
+  await expect(page.getByRole("region", { name: /^Consommables : Homestead/ })).toContainText(NAME);
+});

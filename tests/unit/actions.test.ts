@@ -192,6 +192,7 @@ describe("règle commune d'autorisation (ADR 0045)", () => {
       "inventory.wish.create",
       "inventory.consumable.create",
       "inventory.consumable.move",
+      "inventory.lodging.set",
     ] as const) {
       expect(authorize(agent, getAction(name)).allowed).toBe(true);
     }
@@ -201,6 +202,7 @@ describe("règle commune d'autorisation (ADR 0045)", () => {
       "inventory.shelving.apply",
       "inventory.object.remove",
       "inventory.consumable.remove",
+      "inventory.lodging.adopt",
     ] as const) {
       expect(getAction(name).agents).toBe("validation");
     }
