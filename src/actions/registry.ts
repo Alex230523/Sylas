@@ -497,6 +497,8 @@ const ACTIONS = {
   "sport.goal.confirm": sport.confirmGoalAction,
   "sport.goal.step": sport.goalStepAction,
   "sport.goal.remove": sport.removeGoalAction,
+  "sport.goal.agenda": sport.goalAgendaAction,
+  "sport.goal.mail": sport.goalMailAction,
   "sport.settings.update": sport.updateSettingsAction,
   "sport.workout.create": sport.createWorkoutAction,
   "sport.workout.update": sport.updateWorkoutAction,
