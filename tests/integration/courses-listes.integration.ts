@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runAction } from "@/actions/run";
-import { addShoppingItem, listShopping, setShoppingDone } from "@/domains/health/shopping";
+import { addShoppingItem, clearDoneShopping, listShopping, setShoppingDone } from "@/domains/health/shopping";
 import {
   createShoppingList,
   linkShoppingListEvent,
@@ -157,5 +157,30 @@ describe("listes de courses par magasin", () => {
     for (const action of ["list_created", "list_renamed", "list_removed", "list_linked", "list_unlinked", "moved"])
       expect(events).toContain(action);
     for (const secret of ["fictif", "Marché", "Brico", "Vis"]) expect(events).not.toContain(secret);
+  });
+
+  it("fin des courses : vider ne retire que les articles cochés de la liste choisie", async () => {
+    const shop = { id: await createShoppingList(db.pool, { name: "Épicerie fictive" }, "owner") };
+    const add = async (label: string, listId: string | null, done: boolean) => {
+      const item = await addShoppingItem(db.pool, { label, listId }, "owner");
+      if (done) await setShoppingDone(db.pool, item.id, true, "owner");
+      return item.id;
+    };
+    const taken = await add("Riz fictif", shop.id, true);
+    const missing = await add("Sel fictif", shop.id, false);
+    const loose = await add("Ampoule fictive", null, true);
+    const ids = async () => (await listShopping(db.pool)).map((i) => i.id);
+
+    expect(await clearDoneShopping(db.pool, "owner", { list: shop.id })).toBe(1);
+    expect(await ids()).not.toContain(taken);
+    // Ce qui n'a pas été trouvé reste, comme ce qui est coché ailleurs.
+    expect(await ids()).toEqual(expect.arrayContaining([missing, loose]));
+
+    expect(await runAction(db.pool, { kind: "owner" }, "health.shopping.clear", { list: "a-ranger" })).toEqual({ removed: 1 });
+    expect(await ids()).not.toContain(loose);
+    await expect(runAction(db.pool, { kind: "owner" }, "health.shopping.clear", { list: "ailleurs" })).rejects.toThrow();
+    // Sans liste : tout ce qui est coché, comme avant.
+    await setShoppingDone(db.pool, missing, true, "owner");
+    expect(await clearDoneShopping(db.pool, "owner")).toBe(1);
   });
 });

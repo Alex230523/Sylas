@@ -173,10 +173,19 @@ export async function removeShoppingItem(db: Queryable, id: string, actor: Actor
   });
 }
 
-/** Retire les lignes cochées. */
-export async function clearDoneShopping(db: Queryable, actor: Actor): Promise<number> {
+/** Ce que « vider » concerne : tout, les articles « à ranger », ou une liste. */
+export const clearScopeSchema = z.object({ list: z.union([z.literal("a-ranger"), z.uuid()]).optional() });
+
+/** Retire les lignes cochées : toutes, ou seulement celles d'une liste (fin des courses dans un magasin). */
+export async function clearDoneShopping(db: Queryable, actor: Actor, scope: z.input<typeof clearScopeSchema> = {}): Promise<number> {
+  const { list } = clearScopeSchema.parse(scope);
   return withTransaction(db, async (client) => {
-    const deleted = await client.query(`DELETE FROM shopping_list_items WHERE done_at IS NOT NULL`);
+    const deleted =
+      list === undefined
+        ? await client.query(`DELETE FROM shopping_list_items WHERE done_at IS NOT NULL`)
+        : list === "a-ranger"
+          ? await client.query(`DELETE FROM shopping_list_items WHERE done_at IS NOT NULL AND list_id IS NULL`)
+          : await client.query(`DELETE FROM shopping_list_items WHERE done_at IS NOT NULL AND list_id = $1`, [list]);
     if (deleted.rowCount)
       await emitEvent(client, { type: "shopping.list_changed", actor, payload: { action: "cleared", automatic: false } });
     return deleted.rowCount ?? 0;

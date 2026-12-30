@@ -74,6 +74,7 @@ test.afterAll(async () => {
   await pool?.query("DELETE FROM shopping_lists WHERE name LIKE $1", [`%${TAG}`]).catch(() => {});
   await pool?.query("DELETE FROM shopping_history WHERE label LIKE $1", [`%${TAG}`]).catch(() => {});
   await pool?.query("DELETE FROM items WHERE id = ANY($1::uuid[])", [created]).catch(() => {});
+  await pool?.query("DELETE FROM items WHERE kind = 'object' AND title LIKE $1", [`%${TAG}`]).catch(() => {});
   await pool?.query("DELETE FROM calendars WHERE connector_id = $1", [CONNECTOR]).catch(() => {});
   await pool?.query("DELETE FROM connectors WHERE id = $1", [CONNECTOR]).catch(() => {});
   await pool?.end();
@@ -251,4 +252,37 @@ test("listes par magasin : créer une liste, y ranger des articles (menu et glis
   await expect(page).toHaveURL(/\/courses$/);
   await expect(page.getByRole("navigation", { name: "Listes de courses" }).getByRole("link", { name: /^Marché/ })).toHaveCount(0);
   await expect(page.getByRole("checkbox", { name: `Café ${TAG}` })).toBeVisible();
+});
+
+test("courses finies : le panier se range, ce qui n'a pas été trouvé reste, un objet part à l'inventaire", async () => {
+  for (const label of ["Lampe", "Semoule", "Poivre"]) await addShoppingItem(pool, { label: `${label} ${TAG}` }, "owner");
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto("/courses?magasin=1");
+  await page.getByRole("checkbox", { name: `Lampe ${TAG}` }).check();
+  await page.getByRole("checkbox", { name: `Semoule ${TAG}` }).check();
+  await page.getByRole("link", { name: "Courses finies" }).click();
+  await expect(page).toHaveURL(/fini=1/);
+
+  const panel = page.getByRole("region", { name: "Dans le panier" });
+  await expect(panel).toContainText(`Semoule ${TAG}`);
+  await expect(panel).toContainText(`Poivre ${TAG}`);
+  await expect(panel).toContainText("sur la liste pour la prochaine fois");
+  await panel.getByRole("checkbox", { name: new RegExp(`objet à garder : Lampe`) }).check();
+  await expect(panel).toContainText("1 article sera ajouté aux objets de l'inventaire");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  await expectNoA11yViolations(page);
+  if (folder) await page.screenshot({ path: `${folder}/courses-finies-390.png`, fullPage: true });
+
+  await panel.getByRole("button", { name: "Ranger" }).click();
+  await expect(page).toHaveURL(/\/courses$/);
+  await expect(page.getByRole("checkbox", { name: `Poivre ${TAG}` })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: `Semoule ${TAG}` })).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: `Lampe ${TAG}` })).toHaveCount(0);
+  const objects = await pool.query<{ purchased_on: string | null }>(
+    `SELECT o.purchased_on::text FROM items i JOIN inventory_objects o ON o.item_id = i.id WHERE i.title = $1`,
+    [`Lampe ${TAG}`],
+  );
+  expect(objects.rows).toHaveLength(1);
+  expect(objects.rows[0]!.purchased_on).not.toBeNull();
+  await page.setViewportSize({ width: 1440, height: 1000 });
 });

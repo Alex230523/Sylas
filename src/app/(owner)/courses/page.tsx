@@ -2,6 +2,7 @@ import Link from "@/components/link";
 import { formatDay } from "@/components/format";
 import {
   CopyShopping,
+  FinishShopping,
   FrequentShopping,
   ShoppingList,
   ShoppingListSettings,
@@ -32,10 +33,15 @@ const when = (event: ShoppingListEvent) =>
  * `?magasin=1` : la liste choisie en grand, à cocher d'un doigt. Une liste se relie à un rendez-vous
  * de l'agenda. À côté : ce que le potager donne ce mois-ci, et la liste à copier.
  */
-export default async function ShoppingPage({ searchParams }: { searchParams: Promise<{ magasin?: string; liste?: string }> }) {
+export default async function ShoppingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ magasin?: string; liste?: string; fini?: string }>;
+}) {
   await requireOwnerPage();
   const params = await searchParams;
-  const store = params.magasin === "1";
+  const finishing = params.fini === "1";
+  const store = params.magasin === "1" || finishing;
   const pool = getPool();
   const today = localDate();
   const now = new Date();
@@ -83,6 +89,9 @@ export default async function ShoppingPage({ searchParams }: { searchParams: Pro
   ];
   const shownName = pickedList ? pickedList.name : picked === null ? UNFILED_LABEL : null;
   const open = items.filter((i) => !i.done);
+  // Le panier : ce qui a été coché pendant ces courses (moins de douze heures).
+  const basket = items.filter((i) => i.inBasket);
+  const backHref = query ? `/courses?${query}` : "/courses";
   const harvest = gardenWork(plants, Number(today.slice(5, 7))).harvest.map((p) => p.name);
   const fromGarden = alreadyInGarden(
     harvest,
@@ -129,7 +138,11 @@ export default async function ShoppingPage({ searchParams }: { searchParams: Pro
     <div className="stack">
       <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
         <div>
-          <h1 className="page-title">{shownName ? `Courses : ${shownName}` : "Liste de courses"}</h1>
+          <h1 className="page-title">
+            {finishing ? "Courses finies" : ""}
+            {finishing && shownName ? ` : ${shownName}` : ""}
+            {finishing ? "" : shownName ? `Courses : ${shownName}` : "Liste de courses"}
+          </h1>
           <p className="page-intro" style={{ marginBottom: 0 }}>
             {open.length === 0
               ? "Rien à acheter"
@@ -137,10 +150,17 @@ export default async function ShoppingPage({ searchParams }: { searchParams: Pro
             . À transmettre à la maison comme tu veux : SYLAS n&apos;envoie rien.
           </p>
         </div>
-        {store ? (
-          <Link className="btn" href={query ? `/courses?${query}` : "/courses"}>
-            Quitter le mode magasin
-          </Link>
+        {finishing ? null : store ? (
+          <div className="cluster">
+            {basket.length > 0 && (
+              <Link className="btn primary" href={`/courses?fini=1${query ? `&${query}` : ""}`}>
+                Courses finies
+              </Link>
+            )}
+            <Link className="btn" href={backHref}>
+              Quitter le mode magasin
+            </Link>
+          </div>
         ) : (
           open.length > 0 && (
             <Link className="btn primary" href={`/courses?magasin=1${query ? `&${query}` : ""}`}>
@@ -149,7 +169,21 @@ export default async function ShoppingPage({ searchParams }: { searchParams: Pro
           )
         )}
       </div>
-      {store ? (
+      {finishing ? (
+        <section className="panel" aria-labelledby="fini">
+          <h2 id="fini" className="lbl">
+            <span>Dans le panier</span>
+            <span>{basket.length}</span>
+          </h2>
+          <FinishShopping
+            basket={basket.map((i) => ({ id: i.id, label: i.label, quantity: i.quantity }))}
+            left={open.map((i) => ({ id: i.id, label: i.label }))}
+            scope={picked === undefined ? undefined : (picked ?? UNFILED)}
+            back={backHref}
+            today={today}
+          />
+        </section>
+      ) : store ? (
         list
       ) : (
         <div className="tasks-layout">

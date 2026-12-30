@@ -535,3 +535,92 @@ export function ShoppingListSettings({
     </div>
   );
 }
+
+/**
+ * Fin des courses (ADR 0080) : ce qui est dans le panier, ce qui n'a pas été trouvé, et un bouton
+ * « Ranger ». Ranger retire du panier ce qui est pris ; ce qui n'a pas été trouvé reste sur la liste.
+ * Un article coché « objet » est aussi ajouté aux objets de l'inventaire, à la date du jour.
+ */
+export function FinishShopping({
+  basket,
+  left,
+  scope,
+  back,
+  today,
+}: {
+  basket: { id: string; label: string; quantity: string | null }[];
+  left: { id: string; label: string }[];
+  /** La liste concernée (`a-ranger` ou son identifiant) ; absente : toutes. */
+  scope?: string;
+  /** Où revenir une fois rangé. */
+  back: string;
+  today: string;
+}) {
+  const router = useRouter();
+  const { busy, error, run } = useAction();
+  const [objects, setObjects] = useState<string[]>([]);
+  return (
+    <div className="stack">
+      {basket.length === 0 ? (
+        <p className="empty">Rien dans le panier : coche d&apos;abord ce que tu as pris.</p>
+      ) : (
+        <ul className="list" style={{ gap: 4 }}>
+          {basket.map((item) => (
+            <li key={item.id} className="row shop-row" style={{ alignItems: "center", flexWrap: "wrap" }}>
+              <span>
+                {item.label}
+                {item.quantity && <span className="tiny muted"> · {item.quantity}</span>}
+              </span>
+              <label className="toggle" style={{ minHeight: 44 }}>
+                <input
+                  type="checkbox"
+                  checked={objects.includes(item.id)}
+                  disabled={busy}
+                  onChange={(e) => setObjects((ids) => (e.target.checked ? [...ids, item.id] : ids.filter((id) => id !== item.id)))}
+                />{" "}
+                <span className="tiny">
+                  C&apos;est un objet à garder<span className="sr"> : {item.label}</span>
+                </span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}
+      {left.length > 0 && (
+        <p className="tiny muted" style={{ margin: 0 }}>
+          Pas trouvé ({left.length}) : {left.map((item) => item.label).join(", ")}. {left.length > 1 ? "Ils restent" : "Il reste"} sur la
+          liste pour la prochaine fois.
+        </p>
+      )}
+      <Feedback error={error} />
+      <div className="cluster">
+        <button
+          type="button"
+          className="btn primary"
+          disabled={busy || basket.length === 0}
+          onClick={() =>
+            void run(async () => {
+              // Les objets d'abord : si l'un échoue, le panier n'est pas vidé et rien n'est perdu.
+              for (const item of basket.filter((b) => objects.includes(b.id))) {
+                await api("/api/inventaire/objets", { body: { name: item.label, purchasedOn: today } });
+              }
+              await api("/api/shopping/clear", { body: scope ? { list: scope } : {} });
+              router.push(back);
+            })
+          }
+        >
+          Ranger
+        </button>
+        <Link className="btn" href={back}>
+          Pas maintenant
+        </Link>
+      </div>
+      {objects.length > 0 && (
+        <p className="tiny muted" style={{ margin: 0 }}>
+          {objects.length} article{objects.length > 1 ? "s seront ajoutés" : " sera ajouté"} aux objets de l&apos;inventaire, acheté
+          {objects.length > 1 ? "s" : ""} aujourd&apos;hui. Tu complèteras la fiche là-bas (prix, garantie, photo).
+        </p>
+      )}
+    </div>
+  );
+}

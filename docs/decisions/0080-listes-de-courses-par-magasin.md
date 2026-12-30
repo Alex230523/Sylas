@@ -31,3 +31,12 @@ SYLAS n'avait qu'une liste de courses, rangée par rayon. Alex fait ses courses 
 - **Un champ « magasin » en texte libre sur chaque article** : des doublons à la moindre faute de frappe, et rien à relier à l'agenda.
 - **Écrire la liste dans la description du rendez-vous** : SYLAS modifierait un rendez-vous d'Apple Calendar pour un besoin qui ne regarde que lui.
 - **Le glisser-déposer comme seul moyen de ranger** : inutilisable au clavier et pénible au téléphone.
+
+## Complément du 30/12 : « Courses finies »
+
+- En mode magasin, dès qu'un article est coché, un bouton **Courses finies** ouvre un écran de fin (`/courses?fini=1`, avec `&liste=` pour une seule liste).
+- L'écran montre le panier (ce qui a été coché depuis moins de douze heures) et ce qui n'a pas été trouvé. **Ranger** retire les articles cochés ; les autres restent sur la liste.
+- « Vider les cochés » (`health.shopping.clear`) accepte maintenant une liste (`{ list }` : `a-ranger` ou un identifiant) : finir les courses d'un magasin ne touche pas aux autres listes. Sans liste, le comportement d'avant.
+- Une case **« C'est un objet à garder »** par article : au rangement, l'article est créé dans les objets de l'inventaire (action existante `inventory.object.create`), avec la date d'achat du jour. Rien n'est créé sans cette case : SYLAS ne devine pas ce qui est un objet.
+- Les objets sont créés avant de vider le panier : si une création échoue, le panier reste entier.
+- **Pas fait, volontairement** : remettre en stock ce qui a été acheté, et proposer d'office ce qui passe sous le seuil. Les consommables suivis (refonte de l'Inventaire, étape 3) n'existent pas encore.

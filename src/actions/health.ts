@@ -17,7 +17,14 @@ import { deviceSchema, eraseOriginObservations, eraseOriginSchema, removeDevice,
 import { saveSleepEnvironment, sleepEnvironmentSchema } from "../domains/health/sleep-environment";
 import { saveTodayTiles, todayTilesSchema } from "../domains/health/today-tiles";
 import { fileImportSchema, runFileImport } from "../domains/health/file-import";
-import { addShoppingItem, clearDoneShopping, removeShoppingItem, setShoppingDone, shoppingInputSchema } from "../domains/health/shopping";
+import {
+  addShoppingItem,
+  clearDoneShopping,
+  clearScopeSchema,
+  removeShoppingItem,
+  setShoppingDone,
+  shoppingInputSchema,
+} from "../domains/health/shopping";
 import {
   createShoppingList,
   linkShoppingListEvent,
@@ -433,8 +440,8 @@ export const clearShoppingAction = defineAction({
   name: "health.shopping.clear",
   summary: "Vider les articles cochés de la liste des courses",
   effect: "delete",
-  input: z.object({}),
-  run: async ({ db, actor }) => ({ removed: await clearDoneShopping(db, actor) }),
+  input: clearScopeSchema,
+  run: async ({ db, actor }, input) => ({ removed: await clearDoneShopping(db, actor, input) }),
 });
 
 export const removeObservationAction = defineAction({

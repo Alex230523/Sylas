@@ -28,3 +28,9 @@
 ## À faire par Alex
 
 - Une migration au déploiement : `202612301236_courses_listes.sql` (une table, une colonne).
+
+## Suite du même jour : « Courses finies »
+
+- Fait : écran de fin de courses depuis le mode magasin (panier, articles pas trouvés, bouton « Ranger »), vidage limité à la liste ouverte, case « C'est un objet à garder » qui crée l'objet dans l'inventaire avec la date d'achat du jour.
+- Testé : intégration `courses-listes` (vidage par liste), bout en bout `courses` (parcours complet à 390 px, axe).
+- Reste : le lien avec le stock (remise en stock à l'achat, article proposé sous le seuil), qui attend les consommables de la refonte de l'Inventaire.
