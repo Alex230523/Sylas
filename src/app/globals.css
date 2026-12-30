@@ -4326,6 +4326,18 @@ details > summary::-webkit-details-marker {
   position: relative;
   display: block;
   min-height: 24px;
+  /* La largeur du bloc décide si la case tient à côté du lien (voir plus bas). */
+  container-type: inline-size;
+}
+/*
+ * Bloc étroit (une tâche à côté d'un rendez-vous à la même heure) : la case de 24 px couvrirait presque tout le
+ * lien, qui n'aurait plus 24 px de cible (WCAG 2.5.8). On retire la case : la tâche s'ouvre et se coche dans sa
+ * fiche, ou dans la vue « Jour » où le bloc est large.
+ */
+@container (max-width: 55px) {
+  .event-check {
+    display: none;
+  }
 }
 .event-check {
   position: absolute;
