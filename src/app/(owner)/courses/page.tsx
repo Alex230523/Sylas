@@ -1,3 +1,5 @@
+import { formatCents, monthLabel } from "@/domains/finances/format";
+import { groceryBudget } from "@/domains/finances/groceries";
 import Link from "@/components/link";
 import { formatDay } from "@/components/format";
 import {
@@ -45,7 +47,9 @@ export default async function ShoppingPage({
   const pool = getPool();
   const today = localDate();
   const now = new Date();
-  const [allItems, lists, frequent, plants, nextTrip] = await Promise.all([
+  const [budget, allItems, lists, frequent, plants, nextTrip] = await Promise.all([
+    // En mode magasin, pas de chiffre de budget à l'écran : rien à lire.
+    store ? null : groceryBudget(pool, today),
     listShopping(pool),
     listShoppingLists(pool, now),
     store ? [] : listFrequentShopping(pool),
@@ -192,6 +196,27 @@ export default async function ShoppingPage({
             {list}
           </div>
           <aside className="tasks-side" aria-label="Autour des courses">
+            {budget && (
+              <section className="panel" aria-labelledby="budget-courses">
+                <h2 id="budget-courses" className="lbl">
+                  <span>Budget courses · {monthLabel(budget.month)}</span>
+                </h2>
+                <p style={{ marginTop: 0 }}>
+                  {formatCents(budget.spentCents)} dépensés
+                  {budget.budgetedCents > 0 ? ` sur ${formatCents(budget.budgetedCents)} prévus` : ""}.
+                </p>
+                <p className="tiny muted" style={{ marginTop: 0 }}>
+                  {budget.balanceCents < 0
+                    ? `Dépassé de ${formatCents(-budget.balanceCents)}.`
+                    : `Reste ${formatCents(budget.balanceCents)}, report compris.`}{" "}
+                  Lu dans ton budget ({budget.categories.join(", ")}), d&apos;après la banque : un achat d&apos;aujourd&apos;hui n&apos;y
+                  est pas encore.
+                </p>
+                <Link className="tiny" href="/finances">
+                  Ouvrir Finances
+                </Link>
+              </section>
+            )}
             {pickedList && (
               <section className="panel" aria-labelledby="cette-liste">
                 <h2 id="cette-liste" className="lbl">

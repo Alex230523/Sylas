@@ -40,3 +40,11 @@ SYLAS n'avait qu'une liste de courses, rangée par rayon. Alex fait ses courses 
 - Une case **« C'est un objet à garder »** par article : au rangement, l'article est créé dans les objets de l'inventaire (action existante `inventory.object.create`), avec la date d'achat du jour. Rien n'est créé sans cette case : SYLAS ne devine pas ce qui est un objet.
 - Les objets sont créés avant de vider le panier : si une création échoue, le panier reste entier.
 - **Pas fait, volontairement** : remettre en stock ce qui a été acheté, et proposer d'office ce qui passe sous le seuil. Les consommables suivis (refonte de l'Inventaire, étape 3) n'existent pas encore.
+
+## Complément du 30/12 : budget des courses sur la page
+
+- La page Courses montre, à côté de la liste, le **budget courses du mois** : dépensé, prévu, reste. Lecture seule (`groceryBudget`, `src/domains/finances/groceries.ts`).
+- Le chiffre vient du budget personnel lu dans Actual : les catégories de dépense dont le nom contient « courses », « alimentation », « alimentaire », « supermarché », « épicerie » ou « nourriture ». Leurs noms sont affichés sous le chiffre.
+- Sans catégorie de ce nom, ou sans budget relié : pas de panneau. Rien n'est deviné.
+- **Pas de montant de ticket saisi à la main** : les dépenses de SYLAS viennent de la banque, et un ticket saisi ferait un second compte des mêmes achats. La page dit que l'achat du jour n'y est pas encore.
+- Pas affiché en mode magasin ni sur « Courses finies ».

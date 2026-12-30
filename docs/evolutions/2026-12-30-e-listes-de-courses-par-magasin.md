@@ -34,3 +34,9 @@
 - Fait : écran de fin de courses depuis le mode magasin (panier, articles pas trouvés, bouton « Ranger »), vidage limité à la liste ouverte, case « C'est un objet à garder » qui crée l'objet dans l'inventaire avec la date d'achat du jour.
 - Testé : intégration `courses-listes` (vidage par liste), bout en bout `courses` (parcours complet à 390 px, axe).
 - Reste : le lien avec le stock (remise en stock à l'achat, article proposé sous le seuil), qui attend les consommables de la refonte de l'Inventaire.
+
+## Suite du même jour : budget des courses
+
+- Fait : panneau « Budget courses » à côté de la liste (dépensé, prévu, reste du mois), lu dans les catégories de courses du budget personnel.
+- Testé : unitaire `courses-budget` (noms reconnus), intégration `courses-budget` (somme, mois, absence de catégorie). Pas de test de bout en bout : la base de ces tests n'a pas de budget relié, le panneau n'y apparaît pas.
+- Jamais vu avec le vrai budget d'Alex : le nom de ses catégories n'est pas connu ici.
