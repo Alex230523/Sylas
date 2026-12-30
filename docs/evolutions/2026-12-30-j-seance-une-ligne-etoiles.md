@@ -15,9 +15,17 @@ Ce lot est le premier de la maquette. Il ne change aucune donnée existante.
 - Intégration `salle-modeles` : étoile posée, retirée, ordre, événement sans contenu, refus pour un agent.
 - Bout en bout `lot-5` : ligne repliée puis dépliée sur Sport, étoile dans la bibliothèque (accessibilité comprise).
 
+## Suite du même jour : conseil de charge et série en un geste
+
+- **Conseil de charge** (`src/domains/sport/progression.ts`, fonction pure) : la règle validée par Alex. Premier passage, la charge de base du modèle ; tout réussi une fois, encore une fois ; tout réussi deux séances de suite à la même charge, un cran de plus ; presque réussi, même charge ; deux séances ratées de suite, un cran de moins. Forme du jour moyenne, pas de hausse ; basse, pas de hausse et une série de moins. « Réussi » : autant de séries que prévu, à la charge de travail, avec au moins les répétitions visées (le haut de la fourchette quand il y en a une).
+- **Palier par exercice** : colonne `sport_exercises.load_step` (migration `202612301744_sport_exercices_palier.sql`), champ « Palier de progression » dans la bibliothèque. Vide : 2,5 kg ou 5 lb.
+- **Dans la fiche d'une séance** : chaque exercice du modèle affiche « Conseil du jour : 4 × 10 à 42,5 kg » et sa raison. Un bouton « Série n faite : 10 × 42,5 kg » note la série telle que conseillée, en un geste ; les cases restent dessous, pré-remplies avec le conseil, pour noter autre chose.
+- **Forme du jour** : lue seulement pour une séance d'aujourd'hui et si elle est activée dans les réglages du sport. Seul son niveau sert, dans SYLAS ; rien n'est envoyé à une IA.
+
+Testé : unitaire `progression` (six cas), intégration `salle-performances` (conseil, forme basse, exercice hors modèle) et `salle-modeles` (palier), bout en bout `lot-5` (conseil affiché, série notée en un geste).
+
 ## Reste, de la maquette
 
-- Écran de séance : séries pré-remplies avec le conseil, une case par série.
-- Conseil de poids pour la fois suivante (règle validée par Alex : deux réussites de suite, un cran de plus ; presque réussi, même poids ; deux échecs, un cran de moins ; forme moyenne ou basse, pas de hausse), palier de progression par exercice, et écran de suivi par exercice.
-- Superset entre deux exercices ; création et modification depuis un écran unique ; version ordinateur à deux colonnes.
-- La même ligne repliée dans l'agenda.
+- Écran de suivi par exercice (graphique des charges, dernières séances).
+- Superset entre deux exercices ; écran ordinateur à deux colonnes avec toutes les séries sur une ligne.
+- La même ligne repliée dans l'agenda ; l'étoile dans la fiche d'une séance.

@@ -6,6 +6,7 @@ import {
   MUSCLES,
   MUSCLE_IDS,
   exerciseLabel,
+  parseDecimal,
   type ExerciseEquipment,
   type Muscle,
 } from "@/domains/sport/exercises";
@@ -28,6 +29,7 @@ export type ExerciseRow = {
   secondaryMuscles: Muscle[];
   instructions: string | null;
   starred: boolean;
+  loadStep: number | null;
   usedBy: number;
 };
 
@@ -70,6 +72,17 @@ function ExerciseFields({ exercise }: { exercise?: ExerciseRow }) {
           </select>
         </label>
       </div>
+      <label className="field">
+        <span>Palier de progression (facultatif)</span>
+        <input
+          className="input"
+          name="loadStep"
+          inputMode="decimal"
+          defaultValue={exercise?.loadStep == null ? "" : String(exercise.loadStep).replace(".", ",")}
+          placeholder="2,5"
+        />
+        <span className="tiny soft">De combien monter la charge après deux séances réussies. Vide : 2,5 kg (ou 5 lb).</span>
+      </label>
       <MuscleChoice legend="Muscles principaux" name="primaryMuscles" selected={exercise?.primaryMuscles ?? []} />
       <MuscleChoice legend="Muscles secondaires (facultatif)" name="secondaryMuscles" selected={exercise?.secondaryMuscles ?? []} />
       <label className="field">
@@ -87,6 +100,7 @@ const exerciseBody = (data: FormData) => ({
   primaryMuscles: data.getAll("primaryMuscles").map(String),
   secondaryMuscles: data.getAll("secondaryMuscles").map(String),
   instructions: String(data.get("instructions") ?? "") || null,
+  loadStep: parseDecimal(String(data.get("loadStep") ?? "")),
 });
 
 function muscleList(muscles: readonly Muscle[]): string {

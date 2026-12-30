@@ -96,6 +96,20 @@ describe("bibliothèque d'exercices", () => {
     });
     expect((await listExercises(db.pool)).find((e) => e.id === pullups)!.starred).toBe(false);
   });
+
+  it("palier de progression : vide par défaut, gardé à la modification, refusé s'il est nul ou négatif", async () => {
+    const before = (await listExercises(db.pool)).find((e) => e.id === pullups)!;
+    expect(before.loadStep).toBeNull();
+    const same = { name: before.name, primaryMuscles: before.primaryMuscles, secondaryMuscles: before.secondaryMuscles };
+    await updateExercise(db.pool, pullups, { ...same, loadStep: 1.25 }, "owner");
+    expect((await listExercises(db.pool)).find((e) => e.id === pullups)!.loadStep).toBe(1.25);
+    await expect(updateExercise(db.pool, pullups, { ...same, loadStep: 0 }, "owner")).rejects.toThrow();
+    await updateExercise(db.pool, pullups, { ...same, instructions: before.instructions }, "owner");
+    expect((await listExercises(db.pool)).find((e) => e.id === pullups)!).toMatchObject({
+      loadStep: null,
+      instructions: before.instructions,
+    });
+  });
 });
 
 describe("séances types détaillées", () => {

@@ -1194,6 +1194,9 @@ test("plan 41 : séries réelles, dernière fois et records, correction, exercic
   await expect(bench.getByText("Prévu : 4 × 8–10 · 62,5 kg · repos 2 min")).toBeVisible();
   // Données insuffisantes : aucune série valide encore.
   await expect(bench.getByText(/Pas encore de série valide/)).toBeVisible();
+  // Conseil de charge (30/12) : premier passage, la charge de base du modèle, sur le haut de la fourchette.
+  await expect(bench.getByRole("note")).toContainText("Conseil du jour : 4 × 10 à 62,5 kg. Premier passage : ta charge de base.");
+  await expect(bench.getByRole("button", { name: /^Série 1 faite : 10 × 62,5 kg/ })).toBeVisible();
 
   // Trois séries ; la charge est proposée d'après le modèle (62,5 kg).
   await expect(bench.getByLabel("Charge Développé couché", { exact: true })).toHaveValue("62,5");
@@ -1221,6 +1224,11 @@ test("plan 41 : séries réelles, dernière fois et records, correction, exercic
   await bench.getByRole("button", { name: "Enregistrer la correction" }).click();
   await expect(bench.getByText("Série 1 : 9 × 62,5 kg")).toBeVisible();
   await expect(bench.getByText(/Répétitions à charge égale : 62,5 kg → 9/)).toBeVisible();
+
+  // Un geste par série : le bouton note la série telle que conseillée (deux séries valides sur quatre jusqu'ici).
+  await bench.getByRole("button", { name: /^Série 4 faite : 10 × 62,5 kg/ }).click();
+  await expect(bench.getByText("Série 4 : 10 × 62,5 kg")).toBeVisible();
+  await expect(bench.getByRole("button", { name: /^Série 5 faite/ })).toBeVisible();
 
   // Un exercice hors programme, sans charge.
   await series.getByLabel("Autre exercice").selectOption({ label: "Tractions" });
