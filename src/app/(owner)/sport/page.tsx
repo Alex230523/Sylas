@@ -1,3 +1,4 @@
+import { exerciseLabel, formatPrescription } from "@/domains/sport/exercises";
 import { RunGymChart } from "@/components/sport/run-gym-chart";
 import { SportOverviewTabs } from "@/components/sport/sub-tabs";
 import { recentRecords, weeklyRunGym } from "@/domains/sport/progress";
@@ -189,16 +190,6 @@ export default async function SportPage({ searchParams }: { searchParams: Promis
                 annoncera la suivante.
               </Empty>
             )}
-            {plan.kind === "planned" && (
-              <p>
-                Séance prévue : <strong>{plan.routine.name}</strong>
-              </p>
-            )}
-            {plan.kind === "next" && (
-              <p>
-                Prochaine séance : <strong>{plan.routine.name}</strong>
-              </p>
-            )}
             {plan.kind === "rest" && (
               <p>
                 Repos aujourd&apos;hui. Prochaine séance : <strong>{plan.routine.name}</strong>, {formatDay(plan.nextDay)}.
@@ -219,31 +210,62 @@ export default async function SportPage({ searchParams }: { searchParams: Promis
               </p>
             )}
             {(plan.kind === "planned" || plan.kind === "next") && (
-              <>
-                {suggestion && (
-                  <div className="stack" style={{ gap: 6 }}>
-                    <p className="tiny soft" style={{ margin: 0 }}>
-                      {suggestion.why}
-                    </p>
-                    {suggestion.overlap && (
-                      <p className="tiny" role="note" style={{ margin: 0 }}>
-                        {suggestion.overlap}
+              // Une ligne et une flèche (30/12/2026) : le détail ne prend de la place que si Alex le demande.
+              <details className="session-fold">
+                <summary>
+                  <span>
+                    {plan.kind === "planned" ? "Séance prévue" : "Prochaine séance"} : <strong>{plan.routine.name}</strong>
+                    {plan.routine.exercises.length > 0 && (
+                      <span className="tiny muted">
+                        {" "}
+                        · {plan.routine.exercises.length} exercice{plan.routine.exercises.length > 1 ? "s" : ""}
+                      </span>
+                    )}
+                    {light && <span className="tiny warn"> · version allégée proposée</span>}
+                    <span className="sr"> : afficher ou masquer le détail</span>
+                  </span>
+                </summary>
+                <div className="stack" style={{ gap: 10 }}>
+                  {suggestion && (
+                    <div className="stack" style={{ gap: 6 }}>
+                      <p className="tiny soft" style={{ margin: 0 }}>
+                        {suggestion.why}
                       </p>
-                    )}
-                    {suggestion.primary.length > 0 && (
-                      <MuscleMap id="muscles-suggestion" primary={suggestion.primary} secondary={suggestion.secondary} />
-                    )}
+                      {suggestion.overlap && (
+                        <p className="tiny" role="note" style={{ margin: 0 }}>
+                          {suggestion.overlap}
+                        </p>
+                      )}
+                      {suggestion.primary.length > 0 && (
+                        <MuscleMap id="muscles-suggestion" primary={suggestion.primary} secondary={suggestion.secondary} />
+                      )}
+                    </div>
+                  )}
+                  {plan.routine.exercises.length > 0 && (
+                    <ul className="list" style={{ gap: 4 }}>
+                      {plan.routine.exercises.map((e, i) => (
+                        <li key={`${e.exerciseId}-${i}`} className="row" style={{ alignItems: "baseline", flexWrap: "wrap" }}>
+                          <span>{exerciseLabel(e)}</span>
+                          <span className="tiny muted">{formatPrescription(e)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {plan.routine.content && <p className="prose tiny soft">{plan.routine.content}</p>}
+                  {light && (
+                    <div className="alert" data-tone="warning">
+                      <p>
+                        <strong>Version allégée proposée.</strong> {plan.routine.lightContent ?? DEFAULT_LIGHT_SESSION}
+                      </p>
+                    </div>
+                  )}
+                  <div className="cluster">
+                    <Link className="btn small" href="/sport/plan">
+                      Modifier la séance
+                    </Link>
                   </div>
-                )}
-                {plan.routine.content && <p className="prose tiny soft">{plan.routine.content}</p>}
-                {light && (
-                  <div className="alert" data-tone="warning">
-                    <p>
-                      <strong>Version allégée proposée.</strong> {plan.routine.lightContent ?? DEFAULT_LIGHT_SESSION}
-                    </p>
-                  </div>
-                )}
-              </>
+                </div>
+              </details>
             )}
             {!readiness && state.readinessEnabled && (
               <p className="tiny soft">Forme du jour : pas encore de mesure reçue (sommeil, récupération) aujourd&apos;hui.</p>

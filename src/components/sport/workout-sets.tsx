@@ -129,16 +129,26 @@ function ExerciseSets({ workoutId, board }: { workoutId: string; board: Exercise
   const bodyweight = isBodyweight(board.equipment);
   const unit = board.sets.at(-1)?.targetUnit ?? board.planned?.targetUnit ?? "reps";
   // La charge proposée : la dernière de cette séance, sinon celle de la dernière fois, sinon celle du modèle.
-  const reference = board.sets.at(-1) ?? board.summary.last?.sets.at(-1) ?? null;
-  const load = reference ? text(reference.load) : text(board.planned?.load ?? null);
-  const loadUnit = reference?.loadUnit ?? board.planned?.loadUnit ?? "kg";
-  const amount = text(board.sets.at(-1)?.amount ?? board.planned?.targetMin ?? null);
+  // Une fois une série notée, on repart d'elle ; avant, du conseil du jour (30/12/2026).
+  const advice = board.advice;
+  const reference = board.sets.at(-1) ?? (advice ? null : (board.summary.last?.sets.at(-1) ?? null));
+  const load = reference ? text(reference.load) : text(advice ? advice.load : (board.planned?.load ?? null));
+  const loadUnit = reference?.loadUnit ?? advice?.loadUnit ?? board.planned?.loadUnit ?? "kg";
+  const amount = text(board.sets.at(-1)?.amount ?? advice?.amount ?? board.planned?.targetMin ?? null);
+  const valid = board.sets.filter((x) => !x.invalid).length;
+  // Un geste par série : tant que le conseil n'est pas rempli, un bouton note la série telle que conseillée.
+  const quick = advice && advice.amount !== null && unit === "reps" && valid < advice.sets ? advice : null;
   return (
     <section className="set-exercise stack" aria-label={label}>
       <h3 style={{ margin: 0, fontSize: 15 }}>{label}</h3>
       {board.planned && (
         <p className="tiny soft" style={{ margin: 0 }}>
           Prévu : {formatPrescription(board.planned)}
+        </p>
+      )}
+      {advice && (
+        <p className="tiny" role="note" style={{ margin: 0 }}>
+          <b>Conseil du jour</b> : {advice.text}. <span className="soft">{advice.why}</span>
         </p>
       )}
       <Summary board={board} />
@@ -205,6 +215,38 @@ function ExerciseSets({ workoutId, board }: { workoutId: string; board: Exercise
             </li>
           ))}
         </ol>
+      )}
+      {quick && (
+        <div>
+          <button
+            type="button"
+            className="btn primary"
+            disabled={busy}
+            onClick={() =>
+              void run(
+                () =>
+                  api(`/api/sport/seances/${workoutId}/series`, {
+                    body: {
+                      exerciseId: board.exerciseId,
+                      targetUnit: "reps",
+                      amount: quick.amount,
+                      load: quick.load,
+                      loadUnit: quick.loadUnit,
+                    },
+                  }),
+                "Série notée.",
+              )
+            }
+          >
+            Série {board.sets.length + 1} faite : {quick.amount}
+            {quick.load === null ? " rép." : ` × ${String(quick.load).replace(".", ",")} ${quick.loadUnit}`}
+            <span className="sr"> ({label}, comme conseillé)</span>
+          </button>
+          <span className="tiny muted">
+            {" "}
+            {valid} sur {quick.sets} · autre chose que prévu : les cases dessous
+          </span>
+        </div>
       )}
       <form
         className="stack"

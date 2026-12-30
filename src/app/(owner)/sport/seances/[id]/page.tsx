@@ -1,3 +1,5 @@
+import { rotationState } from "@/domains/sport/workouts";
+import { getReadiness } from "@/domains/sport/readiness-store";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
@@ -89,7 +91,13 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
         }
       : null);
   const gym = Boolean(planned) || workout.source === "basic_fit" || ["strength", "calisthenics", "hiit"].includes(workout.sport);
-  const performance = gym && workout.status !== "planned" ? await workoutPerformance(pool, id, planned) : null;
+  // La forme du jour n'ajuste le conseil de charge que pour une séance d'aujourd'hui, et si Alex l'a activée.
+  const today = localDate();
+  const readiness =
+    gym && localDate(workout.startedAt) === today && (await rotationState(pool, today)).readinessEnabled
+      ? ((await getReadiness(pool, today))?.level ?? null)
+      : null;
+  const performance = gym && workout.status !== "planned" ? await workoutPerformance(pool, id, planned, { readiness }) : null;
   const pace = formatPace(workout.sport, workout.durationSeconds, workout.distanceM);
   const facts: [string, string][] = [
     ["Sport", `${sportLabel(workout.sport)}${workout.activityName !== sportLabel(workout.sport) ? ` (${workout.activityName})` : ""}`],
@@ -190,7 +198,8 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
             <WorkoutSets
               workoutId={workout.id}
               boards={performance.exercises}
-              library={library.map((e) => ({ id: e.id, label: exerciseLabel(e) }))}
+              // Ceux à étoile viennent en premier (ordre de la bibliothèque) ; l'étoile se lit aussi dans la liste.
+              library={library.map((e) => ({ id: e.id, label: `${e.starred ? "★ " : ""}${exerciseLabel(e)}` }))}
             />
           </Panel>
         )}

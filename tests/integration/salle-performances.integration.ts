@@ -132,6 +132,15 @@ describe("séries réelles", () => {
       [65, 5],
       [60, 8],
     ]);
+    // Conseil de charge (30/12) : la dernière fois, 8, 8, 7 à 60 kg pour 3 × 8 visés : presque réussi, même charge.
+    const advice = perf.exercises.find((e) => e.exerciseId === bench)!.advice!;
+    expect(advice).toMatchObject({ sets: 3, amount: 8, load: 60, loadUnit: "kg", reason: "retry", text: "3 × 8 à 60 kg" });
+    expect(advice.why).toMatch(/Presque réussi/);
+    // Forme basse aujourd'hui : une série de moins. Palier de l'exercice : sans effet tant que rien ne monte.
+    const low = await workoutPerformance(db.pool, second, (await getWorkout(db.pool, second))!.routineSnapshot, { readiness: "low" });
+    expect(low.exercises.find((e) => e.exerciseId === bench)!.advice).toMatchObject({ sets: 2, load: 60, held: "one_set_less" });
+    // Un exercice ajouté pendant la séance n'a pas de cible : pas de conseil.
+    expect(perf.exercises.find((e) => e.exerciseId === closeGrip)!.advice).toBeNull();
     const close = perf.exercises.find((e) => e.exerciseId === closeGrip)!;
     expect(close).toMatchObject({ variant: "prise serrée", planned: null });
     expect(close.summary).toMatchObject({ sessions: 1, last: null, maxLoad: { load: 40 } });

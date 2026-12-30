@@ -13,7 +13,17 @@ import {
   type PrescribedExercise,
   type TargetUnit,
 } from "./exercises";
-import { exerciseSummary, explainSuggestion, recentMuscles, type ExerciseSummary, type LoggedSet, type MuscleWork } from "./performance";
+import {
+  exerciseSummary,
+  explainSuggestion,
+  recentMuscles,
+  sessionsOf,
+  type ExerciseSummary,
+  type LoggedSet,
+  type MuscleWork,
+} from "./performance";
+import { adviseLoad, explainAdvice, formatAdvice, type LoadAdvice } from "./progression";
+import type { ReadinessLevel } from "./readiness";
 import { rotationState } from "./workouts";
 import type { RoutineSnapshot } from "./plan";
 
@@ -303,6 +313,8 @@ export type ExerciseBoard = {
   planned: PrescribedExercise | null;
   sets: WorkoutSet[];
   summary: ExerciseSummary;
+  /** Le conseil de charge du jour (règle de `progression.ts`) ; null pour un exercice hors modèle. */
+  advice: (LoadAdvice & { text: string; why: string }) | null;
 };
 
 export type WorkoutPerformance = {
@@ -311,12 +323,44 @@ export type WorkoutPerformance = {
   muscles: { primary: Muscle[]; secondary: Muscle[]; source: "sets" | "planned" | null };
 };
 
+/** Le conseil de charge d'un exercice du modèle, d'après ses séances passées (sans celle en cours). */
+function adviceFor(
+  plan: PrescribedExercise,
+  history: readonly LoggedSet[],
+  workoutId: string,
+  step: number | null,
+  readiness: ReadinessLevel | null | undefined,
+): ExerciseBoard["advice"] {
+  const advice = adviseLoad({
+    target: { sets: plan.sets, amount: plan.targetMax ?? plan.targetMin, load: plan.load, loadUnit: plan.loadUnit },
+    history: sessionsOf(history)
+      .filter((s) => s.workoutId !== workoutId)
+      .map((s) => ({ day: s.day, sets: s.sets.map((x) => ({ amount: x.amount, load: x.load, loadUnit: x.loadUnit })) })),
+    step,
+    readiness,
+  });
+  return { ...advice, text: formatAdvice(advice), why: explainAdvice(advice) };
+}
+
 /** Le tableau des séries d'une séance : prévu, fait, la dernière fois et les records, exercice par exercice. */
-export async function workoutPerformance(db: Queryable, workoutId: string, snapshot: RoutineSnapshot | null): Promise<WorkoutPerformance> {
+export async function workoutPerformance(
+  db: Queryable,
+  workoutId: string,
+  snapshot: RoutineSnapshot | null,
+  options: { readiness?: ReadinessLevel | null } = {},
+): Promise<WorkoutPerformance> {
   const sets = await listWorkoutSets(db, workoutId);
   const planned = snapshot?.exercises ?? [];
   const ids = [...new Set([...planned.map((p) => p.exerciseId), ...sets.map((s) => s.exerciseId)])];
   const history = await exerciseHistory(db, ids);
+  const steps = new Map(
+    (
+      await db.query<{ id: string; load_step: string | null }>(
+        `SELECT id, load_step::text FROM sport_exercises WHERE id = ANY($1::uuid[])`,
+        [ids],
+      )
+    ).rows.map((r) => [r.id, r.load_step === null ? null : Number(r.load_step)]),
+  );
   const exercises = ids.map((exerciseId) => {
     const plan = planned.find((p) => p.exerciseId === exerciseId) ?? null;
     const own = sets.filter((s) => s.exerciseId === exerciseId);
@@ -330,6 +374,7 @@ export async function workoutPerformance(db: Queryable, workoutId: string, snaps
       planned: plan,
       sets: own,
       summary: exerciseSummary(history.get(exerciseId) ?? [], { beforeWorkout: workoutId }),
+      advice: plan ? adviceFor(plan, history.get(exerciseId) ?? [], workoutId, steps.get(exerciseId) ?? null, options.readiness) : null,
     };
   });
   const valid = sets.filter((s) => !s.invalid);

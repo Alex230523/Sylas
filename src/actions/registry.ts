@@ -474,6 +474,7 @@ const ACTIONS = {
   "sport.routine.exercises": sport.setRoutineExercisesAction,
   "sport.exercise.create": sport.createExerciseAction,
   "sport.exercise.update": sport.updateExerciseAction,
+  "sport.exercise.star": sport.starExerciseAction,
   "sport.exercise.archive": sport.archiveExerciseAction,
   "sport.set.add": sport.addSetAction,
   "sport.set.update": sport.updateSetAction,
