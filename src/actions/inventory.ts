@@ -1,3 +1,4 @@
+import { createShareLink, resetPublicClaims, revokeShareLink, shareLinkInputSchema } from "../domains/inventory/public-wishlist";
 import { adoptUnplaced, lodgingAdoptSchema, lodgingSetSchema, setLodging } from "../domains/inventory/lodgings";
 import {
   consumableInputSchema,
@@ -371,6 +372,38 @@ export const removeConsumableAction = defineAction({
   agents: "validation",
   input: z.object({ id }),
   run: ({ db, actor }, input) => removeConsumable(db, input.id, actor),
+});
+
+// ── Lien public de la wishlist (30/12/2026) : jamais pour un agent ───────
+
+export const createWishlistLinkAction = defineAction({
+  name: "inventory.wishlist.link.create",
+  module: "inventaire",
+  summary: "Créer un lien de partage de la wishlist (sans compte)",
+  effect: "create",
+  agents: "forbidden",
+  input: shareLinkInputSchema,
+  run: ({ db, actor }, input) => createShareLink(db, input, actor),
+});
+
+export const revokeWishlistLinkAction = defineAction({
+  name: "inventory.wishlist.link.revoke",
+  module: "inventaire",
+  summary: "Retirer un lien de partage de la wishlist",
+  effect: "delete",
+  agents: "forbidden",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => revokeShareLink(db, input.id, actor),
+});
+
+export const resetWishlistClaimsAction = defineAction({
+  name: "inventory.wishlist.claims.reset",
+  module: "inventaire",
+  summary: "Remettre à zéro ce que les visiteurs du lien ont coché (sans le voir)",
+  effect: "delete",
+  agents: "forbidden",
+  input: z.object({}),
+  run: ({ db, actor }) => resetPublicClaims(db, actor),
 });
 
 // ── Logements (30/12/2026) ───────────────────────────────────────────────

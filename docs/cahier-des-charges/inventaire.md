@@ -59,6 +59,10 @@ Bibliothèque, objets, collections, wishlist, prêts et papiers d'identité.
 
 - Sur la fiche d'un objet, « Remplir la fiche » fait lire par Claude le ticket ou la facture en PDF relié à l'objet, et remplit les champs vides (date d'achat, prix, marque, modèle, numéro de série, fin de garantie). Une photo n'est pas lue. Détail : ADR 0052 (mise à jour du 30/12) et `docs/evolutions/2026-12-30-i-ticket-d-achat.md`.
 
+### Wishlist par un lien, sans compte (30/12/2026)
+
+- « Partager par un lien » : un lien secret, montré une fois ; le visiteur voit les envies et clique « Je le prends » ; les autres le voient, Alex jamais ; « Retirer », « Tout remettre à zéro ». Rien n'est ouvert sur Internet sans le geste d'Alex (runbook). ADR 0081, `docs/evolutions/2026-12-30-k-wishlist-par-un-lien.md`.
+
 ## Données et connecteurs
 
 Open Library (fiche et couverture par l'ISBN, `SYLAS_OPENLIBRARY_URL`), Documents (coffre et Paperless), Finances (transactions d'Actual), CRM (fiches des personnes). Import Notion : « Library » (ou « My Library ») et « Wishlist » (`npm run import:notion -- --bibliotheque … --wishlist …`).
