@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
+import { archSurround, crownBlobs, seeded } from "@/components/homestead/plan/details";
 import { skyKind } from "@/components/homestead/plan/look";
 import { boxUvInMeters, roofUvInMeters } from "@/components/homestead/plan/surfaces";
 
@@ -46,5 +47,31 @@ describe("rendu soigné du plan", () => {
     expect(Math.max(...us)).toBeCloseTo(6, 5);
     expect(Math.max(...vs)).toBeCloseTo(2 * Math.SQRT2, 5);
     expect(Math.min(...vs)).toBeCloseTo(0, 5);
+  });
+  it("un arbre garde sa silhouette d'un affichage à l'autre, et deux arbres n'ont pas la même", () => {
+    const first = crownBlobs(seeded("verger:1"));
+    expect(crownBlobs(seeded("verger:1"))).toEqual(first);
+    expect(crownBlobs(seeded("verger:2"))).not.toEqual(first);
+    // Le houppier tient dans sa place : aucune masse ne déborde de plus de 10 % de la largeur ou de la hauteur prévues.
+    for (const blob of first) {
+      expect(Math.hypot(blob.x, blob.z) + blob.r).toBeLessThanOrEqual(0.6);
+      expect(Math.abs(blob.y) + blob.r).toBeLessThanOrEqual(0.6);
+      expect(Math.abs(blob.shade)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("l'encadrement d'une arcade entoure l'ouverture sans la boucher", () => {
+    const frame = archSurround(1.2, 2, 0.14, 0.07);
+    frame.computeBoundingBox();
+    const box = frame.boundingBox!;
+    expect(box.max.x - box.min.x).toBeCloseTo(1.2 + 2 * 0.14, 5);
+    expect(box.max.y).toBeCloseTo(2 + 0.14, 5);
+    expect(box.max.z - box.min.z).toBeCloseTo(0.07, 5);
+    // Aucun sommet à l'intérieur de l'ouverture (hors de son bord).
+    const p = frame.attributes.position!;
+    for (let i = 0; i < p.count; i++) {
+      const inside = Math.abs(p.getX(i)) < 0.59 && p.getY(i) > 0.01 && p.getY(i) < 1.39;
+      expect(inside).toBe(false);
+    }
   });
 });

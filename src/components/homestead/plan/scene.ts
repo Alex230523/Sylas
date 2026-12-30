@@ -6,6 +6,7 @@ import type { PlanFlow, PlanLine } from "@/domains/homestead/plan-networks";
 import type { PlanPart, TerrainSettings } from "@/domains/homestead/plan";
 import { fallbackSpineColor } from "@/domains/inventory/library-format";
 import type { FurnitureFronts, FrontSpine } from "@/domains/inventory/library";
+import { archSurround, crownBlobs, seeded } from "./details";
 import { Look, type Quality } from "./look";
 import { boxUvInMeters, roofUvInMeters, surface, type SurfaceKind } from "./surfaces";
 
@@ -69,6 +70,10 @@ const ROOF_GREEN = "#9DBB8C";
 const ROOF_FLAT = "#C9C2B6";
 const ACCENT = "#1D4ED8";
 const ARCH = "#6E675D";
+/** Rendu soigné : pierre de taille des encadrements, soubassement, zinc des gouttières. */
+const TRIM = "#DDD6C8";
+const PLINTH = "#B5AEA2";
+const ZINC = "#8B9199";
 
 /** Rendu soigné : la matière de chaque couleur du plan (tuiles, bardage, pierre…). Les autres restent unies. */
 const SURFACE_OF: Record<string, SurfaceKind> = {
@@ -473,6 +478,9 @@ export class PlanScene {
       return m;
     };
     const color = COLORS[part.material];
+    // Les habillages (encadrements, gouttières, feuillages) : seulement en rendu soigné, sur une partie pleine.
+    const fine = this.look.quality === "soigne" && display === "normal";
+    const trim = fine ? mat(TRIM) : null;
 
     switch (part.kind) {
       case "building": {
@@ -486,10 +494,16 @@ export class PlanScene {
           if (l.level < 0 && !see) continue;
           const base = bases.get(l.level)!;
           box(w, l.heightM, d, color, 0, base, 0, true, see ? 0.18 : 1);
-          if (l.level === 0 && part.arches && !see) this.arches(g, w, d, Math.min(2.2, l.heightM * 0.75), part.arches, 0, mat(ARCH));
+          if (l.level === 0 && part.arches && !see) this.arches(g, w, d, Math.min(2.2, l.heightM * 0.75), part.arches, 0, mat(ARCH), trim);
+          if (fine && !see && l.level >= 0) {
+            // Soubassement au pied, bandeau à chaque plancher : la façade se lit étage par étage.
+            if (l.level === 0) box(w + 0.1, Math.min(0.4, l.heightM / 4), d + 0.1, PLINTH, 0, base, 0, false);
+            else box(w + 0.08, 0.12, d + 0.08, TRIM, 0, base - 0.06, 0, false);
+          }
           top = Math.max(top, base + l.heightM);
         }
         if (!see) this.roof(g, part, top, mat, color);
+        if (fine && !see) this.gutters(g, part, top, mat(ZINC));
         break;
       }
       case "outdoor_room": {
@@ -514,6 +528,7 @@ export class PlanScene {
             Math.max(1, Math.round((part.arches || 4) * (Math.max(bw, bd) / Math.max(w, d)))),
             0,
             mat(ARCH),
+            trim,
           );
           g.add(sub);
         }
@@ -576,6 +591,10 @@ export class PlanScene {
           trunk.position.set(x, th * 0.2, z);
           g.add(trunk);
           const cypress = th / tw >= 2.5;
+          if (fine) {
+            this.foliage(g, `${part.id}:${x}:${z}`, x, z, tw, th, cypress, mat);
+            continue;
+          }
           const foliage = this.mesh(new THREE.SphereGeometry(0.5, 14, 10), mat(cypress ? "#4F7A55" : "#9DB48A"), false, selected, display);
           foliage.scale.set(tw * (cypress ? 0.45 : 1), th * (cypress ? 0.9 : 0.55), tw * (cypress ? 0.45 : 1));
           foliage.position.set(x, cypress ? th * 0.55 : th * 0.62, z);
@@ -655,7 +674,23 @@ export class PlanScene {
   }
 
   /** Arcades dessinées sur les faces sud (+Z) et est (+X) d'un volume. */
-  private arches(g: THREE.Object3D, w: number, d: number, height: number, n: number, base: number, material: THREE.Material): void {
+  private arches(
+    g: THREE.Object3D,
+    w: number,
+    d: number,
+    height: number,
+    n: number,
+    base: number,
+    material: THREE.Material,
+    trim: THREE.Material | null = null,
+  ): void {
+    // Rendu soigné : un encadrement de pierre en relief autour de chaque ouverture, qui accroche l'ombre.
+    const surround = (aw: number) => {
+      const m = new THREE.Mesh(archSurround(aw, height, 0.14, 0.07), trim!);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      return m;
+    };
     const archWidth = (span: number) => Math.min(1.6, (span / n) * 0.6);
     const shape = (aw: number) => {
       const s = new THREE.Shape();
@@ -670,10 +705,94 @@ export class PlanScene {
       const front = new THREE.Mesh(shape(archWidth(w)), material);
       front.position.set(-w / 2 + ((i + 0.5) * w) / n, base, d / 2 + 0.02);
       g.add(front);
+      if (trim) {
+        const frame = surround(archWidth(w));
+        frame.position.copy(front.position);
+        g.add(frame);
+      }
       const side = new THREE.Mesh(shape(archWidth(d)), material);
       side.rotation.y = Math.PI / 2;
       side.position.set(w / 2 + 0.02, base, d / 2 - ((i + 0.5) * d) / n);
       g.add(side);
+      if (trim) {
+        const frame = surround(archWidth(d));
+        frame.rotation.y = Math.PI / 2;
+        frame.position.copy(side.position);
+        g.add(frame);
+      }
+    }
+  }
+
+  /**
+   * Rendu soigné : gouttières au bas des pans (deux pans : les deux longs côtés ; quatre pans : tout le tour) et
+   * une descente d'eau à un angle. Les cotes reprennent celles de `roofShape` (débord de 40 cm).
+   */
+  private gutters(g: THREE.Group, part: Pick<PlanPart, "w" | "d" | "roof">, top: number, zinc: THREE.Material): void {
+    if (part.roof !== "gable" && part.roof !== "hip") return;
+    const o = 0.4;
+    const alongX = part.w >= part.d;
+    const length = alongX ? part.w : part.d;
+    const span = alongX ? part.d : part.w;
+    const L = length + 2 * o;
+    const S = span + 2 * o;
+    const y = top - (Math.min(2.6, S * 0.3) * o) / (S / 2) - 0.05;
+    const holder = new THREE.Group();
+    if (!alongX) holder.rotation.y = Math.PI / 2;
+    const add = (geometry: THREE.BufferGeometry, x: number, py: number, z: number) => {
+      const m = new THREE.Mesh(geometry, zinc);
+      m.position.set(x, py, z);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      holder.add(m);
+    };
+    for (const side of [-1, 1]) {
+      add(new THREE.BoxGeometry(L + 0.1, 0.1, 0.12), 0, y, side * (S / 2 + 0.04));
+      if (part.roof === "hip") add(new THREE.BoxGeometry(0.12, 0.1, S + 0.1), side * (L / 2 + 0.04), y, 0);
+    }
+    // La descente longe le mur, à un angle de la façade sud.
+    add(new THREE.CylinderGeometry(0.05, 0.05, y, 8), length / 2 - 0.25, y / 2, span / 2 + 0.07);
+    add(new THREE.BoxGeometry(0.08, 0.08, o), length / 2 - 0.25, y, span / 2 + o / 2 + 0.04);
+    g.add(holder);
+  }
+
+  /** Rendu soigné : un feuillage en plusieurs masses (arbre rond) ou en fuseau (cyprès), propre à chaque arbre. */
+  private foliage(
+    g: THREE.Group,
+    seed: string,
+    x: number,
+    z: number,
+    tw: number,
+    th: number,
+    cypress: boolean,
+    mat: (color: string) => THREE.MeshStandardMaterial,
+  ): void {
+    const random = seeded(seed);
+    const leaf = (geometry: THREE.BufferGeometry, color: string, shade: number) => {
+      const material = mat(color);
+      material.color.offsetHSL(0, 0, shade * 0.045);
+      material.roughness = 0.95;
+      const m = new THREE.Mesh(geometry, material);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      g.add(m);
+      return m;
+    };
+    if (cypress) {
+      const body = leaf(new THREE.CylinderGeometry(0.08, 0.5, 1, 12), "#4F7A55", 0);
+      body.scale.set(tw * 0.45, th * 0.62, tw * 0.45);
+      body.position.set(x, th * 0.38 + th * 0.31, z);
+      const foot = leaf(new THREE.SphereGeometry(0.5, 12, 8), "#4F7A55", -0.4);
+      foot.scale.set(tw * 0.45, th * 0.3, tw * 0.45);
+      foot.position.set(x, th * 0.36, z);
+      return;
+    }
+    const height = th * 0.62;
+    const lean = (random() - 0.5) * 0.5;
+    for (const blob of crownBlobs(random)) {
+      const m = leaf(new THREE.IcosahedronGeometry(blob.r, 2), "#9DB48A", blob.shade);
+      m.scale.set(tw, height, tw);
+      m.position.set(x + blob.x * tw, th * 0.66 + blob.y * height, z + blob.z * tw);
+      m.rotation.y = lean;
     }
   }
 

@@ -82,4 +82,4 @@ Détail technique : [src/domains/homestead/README.md](../../src/domains/homestea
 
 ## Rendu soigné du plan 3D (30 décembre 2026)
 
-**Livré** : ciel en dégradé qui éclaire la scène et suit le soleil, ombres de contact, ombres portées cadrées sur le bâti, matières dessinées (tuiles, bardage, pierre, crépi, herbe). Bouton « Rendu soigné » dans la barre du plan, activé par défaut, retenu sur l'appareil. Détail : `docs/evolutions/2026-12-30-e-plan-3d-rendu-soigne.md`.
+**Livré** : ciel en dégradé qui éclaire la scène et suit le soleil, ombres de contact, ombres portées cadrées sur le bâti, matières dessinées (tuiles, bardage, pierre, crépi, herbe), détails d'architecture (encadrements d'arcades, soubassement, bandeaux, gouttières) et arbres au feuillage en plusieurs masses. Bouton « Rendu soigné » dans la barre du plan, activé par défaut, retenu sur l'appareil. Détail : `docs/evolutions/2026-12-30-e-plan-3d-rendu-soigne.md`.
