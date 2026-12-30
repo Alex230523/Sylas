@@ -11305,6 +11305,46 @@ strong.pw-amount {
   margin: 0;
   color: var(--warn);
 }
+/* Documents (29/12/2026) : l'arborescence projet › sous-dossier, et les personnes citées par un document lu. */
+.doc-tree {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px 20px;
+  align-items: start;
+}
+.doc-tree summary {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  min-height: 32px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.doc-tree ul {
+  display: grid;
+  gap: 2px;
+  margin: 2px 0 6px;
+  padding: 0 0 0 16px;
+  list-style: none;
+}
+.doc-tree a[aria-current="page"] {
+  font-weight: 700;
+}
+.doc-people {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.doc-people li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
 /* Plan unique 37 : fiche de couverture d'un contrat. */
 .coverage-fields {
   display: grid;

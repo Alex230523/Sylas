@@ -123,6 +123,7 @@ const ACTIONS = {
   "budget.fixed_cost.create": finances.createFixedCostAction,
   "budget.fixed_cost.update": finances.updateFixedCostAction,
   "budget.fixed_cost.delete": finances.deleteFixedCostAction,
+  "documents.person.add": documents.addDocumentPersonAction,
   "documents.coverage.analyze": documents.analyzeCoverageAction,
   "documents.coverage.manual": documents.startManualCoverageAction,
   "documents.coverage.field.set": documents.setCoverageFieldAction,

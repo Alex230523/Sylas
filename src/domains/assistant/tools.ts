@@ -149,6 +149,7 @@ async function readTool(name: string, input: Record<string, unknown>, ctx: ToolC
         .map((d) =>
           [
             `${d.title} (${CATEGORIES[d.category]}) — fichier : /api/documents/${d.documentId}/fichier — fiche : /documents/${d.documentId}`,
+            ...(d.project || d.folder ? [`Rangé dans : ${[d.project, d.folder].filter(Boolean).join(" › ")}`] : []),
             d.summary,
             ...d.facts.map((f) => `- ${f.label} : ${f.value}`),
           ].join("\n"),

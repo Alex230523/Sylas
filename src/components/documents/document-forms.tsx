@@ -190,10 +190,20 @@ export type DocumentFormData = {
   expiresOn: string | null;
   remindDays: number;
   contextId: string | null;
+  folder: string | null;
 };
 
 /** Fiche d'un document : ce qui appartient à SYLAS (le reste d'un document Paperless se change dans Paperless). */
-export function DocumentEditForm({ document, contexts }: { document: DocumentFormData; contexts: ContextOption[] }) {
+export function DocumentEditForm({
+  document,
+  contexts,
+  folders = [],
+}: {
+  document: DocumentFormData;
+  contexts: ContextOption[];
+  /** Les sous-dossiers déjà utilisés, proposés à la saisie. */
+  folders?: string[];
+}) {
   const { busy, error, notice, run } = useAction();
   const vault = document.storage === "vault";
   return (
@@ -211,6 +221,7 @@ export function DocumentEditForm({ document, contexts }: { document: DocumentFor
                 expiresOn: String(data.get("expiration") ?? "") || null,
                 remindDays: Number(data.get("rappel") ?? 30),
                 contextId: String(data.get("contexte") ?? "") || null,
+                folder: String(data.get("dossier") ?? "").trim() || null,
               },
             }),
           "Enregistré.",
@@ -234,6 +245,22 @@ export function DocumentEditForm({ document, contexts }: { document: DocumentFor
         <label className="field">
           <span>Contexte</span>
           <ContextSelect contexts={contexts} value={document.contextId} />
+        </label>
+        <label className="field">
+          <span>Sous-dossier</span>
+          <input
+            className="input"
+            name="dossier"
+            maxLength={60}
+            list="sous-dossiers"
+            defaultValue={document.folder ?? ""}
+            placeholder="Assurances, Salaires 2027…"
+          />
+          <datalist id="sous-dossiers">
+            {folders.map((f) => (
+              <option key={f} value={f} />
+            ))}
+          </datalist>
         </label>
         {vault && (
           <label className="field">
