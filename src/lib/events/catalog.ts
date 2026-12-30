@@ -384,7 +384,24 @@ export const EVENT_SCHEMAS = {
     part: z.enum(["profile", "genome", "marker", "emergency_contacts", "observation", "sleep_environment", "device", "today_tiles"]),
     action: z.enum(["created", "updated", "deleted"]),
   }),
-  "shopping.list_changed": z.object({ action: z.enum(["added", "checked", "unchecked", "removed", "cleared"]), automatic: z.boolean() }),
+  "shopping.list_changed": z.object({
+    action: z.enum([
+      "added",
+      "checked",
+      "unchecked",
+      "removed",
+      "cleared",
+      // Listes par magasin (ADR 0080) : ce qui s'est passé, jamais un nom de liste.
+      "moved",
+      "list_created",
+      "list_renamed",
+      "list_removed",
+      "list_linked",
+      "list_ordered",
+      "list_unlinked",
+    ]),
+    automatic: z.boolean(),
+  }),
   // Lot 3 · Documents (ADR 0025)
   "document.import_queued": z.object({ source: z.enum(["mail_attachment", "capture"]), destination: z.enum(["vault", "paperless"]) }),
   "document.import_completed": z.object({ destination: z.enum(["vault", "paperless"]) }),

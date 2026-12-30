@@ -268,8 +268,19 @@ export function guessAisle(label: string): AisleId {
 }
 
 /** Range des articles par rayon, dans l'ordre du magasin ; un rayon vide n'apparaît pas. */
-export function groupByAisle<T extends { aisle: AisleId }>(items: T[]): { id: AisleId; label: string; items: T[] }[] {
-  return AISLES.map((a) => ({ id: a.id, label: a.label, items: items.filter((i) => i.aisle === a.id) })).filter((g) => g.items.length > 0);
+/** L'ordre complet des rayons : ceux de `order` d'abord (inconnus et doublons ignorés), puis les autres dans l'ordre habituel. */
+export function aisleOrder(order: readonly string[] = []): AisleId[] {
+  const known = order.filter((id, i): id is AisleId => (AISLE_IDS as string[]).includes(id) && order.indexOf(id) === i);
+  return [...known, ...AISLE_IDS.filter((id) => !known.includes(id))];
+}
+
+export function groupByAisle<T extends { aisle: AisleId }>(
+  items: T[],
+  order: readonly string[] = [],
+): { id: AisleId; label: string; items: T[] }[] {
+  return aisleOrder(order)
+    .map((id) => ({ id, label: AISLES.find((a) => a.id === id)!.label, items: items.filter((i) => i.aisle === id) }))
+    .filter((g) => g.items.length > 0);
 }
 
 /**
@@ -289,4 +300,35 @@ export function shoppingText(items: { label: string; quantity: string | null; ai
   return groupByAisle(items)
     .map((g) => `${g.label}\n${g.items.map((i) => `- ${i.label}${i.quantity ? ` (${i.quantity})` : ""}`).join("\n")}`)
     .join("\n\n");
+}
+
+export type ShoppingEntry = { label: string; quantity: string | null };
+
+/** Au plus autant d'articles d'un coup : au-delà, c'est une liste collée par erreur. */
+export const ENTRY_MAX = 30;
+
+const UNITS = "kg|g|l|cl|ml|boîtes?|boites?|paquets?|bouteilles?|pots?|sachets?|tranches?|canettes?|packs?|x";
+const QUANTITY = new RegExp(`^(\\d+(?:[.,]\\d+)?)\\s*(?:(${UNITS})\\b\\.?)?\\s*(?:de\\s+|d['’]\\s*)?(.+)$`, "iu");
+
+/**
+ * Ce qu'Alex tape dans le champ unique (ADR 0080) : « lait, 2 œufs, 1 kg de farine » donne trois
+ * articles. Une virgule, un point-virgule ou un retour à la ligne sépare ; un nombre en tête (et son
+ * unité) devient la quantité ; le nom prend une majuscule. Un nombre seul reste un nom (« 7up »).
+ */
+export function parseShoppingEntry(text: string): ShoppingEntry[] {
+  const entries: ShoppingEntry[] = [];
+  // Une virgule entre deux chiffres est une décimale (« 1,5 l »), pas une séparation.
+  for (const raw of text.split(/(?<!\d),|,(?!\d)|[;\n]/)) {
+    const part = raw.trim().replace(/\s+/g, " ");
+    if (!part) continue;
+    const match = QUANTITY.exec(part);
+    // « 7up » : le nombre est collé au nom, sans unité ni espace : ce n'est pas une quantité.
+    const glued = match && !match[2] && !/^\d+(?:[.,]\d+)?\s/.test(part);
+    const name = match && !glued ? match[3]!.trim() : part;
+    const quantity = match && !glued ? `${match[1]}${match[2] ? ` ${match[2].toLowerCase()}` : ""}` : null;
+    if (!name) continue;
+    entries.push({ label: (name.charAt(0).toUpperCase() + name.slice(1)).slice(0, 200), quantity });
+    if (entries.length === ENTRY_MAX) break;
+  }
+  return entries;
 }

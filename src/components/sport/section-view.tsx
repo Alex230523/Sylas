@@ -28,6 +28,9 @@ export function SportSectionView({
   workouts,
   showPlan,
   actions,
+  tabs,
+  showOverview = true,
+  showWorkouts = true,
   children,
 }: {
   title: string;
@@ -38,6 +41,11 @@ export function SportSectionView({
   showPlan: boolean;
   /** Liens propres à la section, à gauche de « Toutes les séances » (Course : « Importer des courses »). */
   actions?: ReactNode;
+  /** Sous-onglets de la section (Course), sous le titre. */
+  tabs?: ReactNode;
+  /** Une vue de la section peut se passer de l'aperçu ou de la liste des séances (sous-onglets de Course). */
+  showOverview?: boolean;
+  showWorkouts?: boolean;
   children?: ReactNode;
 }) {
   return (
@@ -54,35 +62,41 @@ export function SportSectionView({
           </Link>
         </div>
       </div>
+      {tabs}
       <div className="g">
-        <Panel id="apercu" title="Aperçu" span={12} aside={<span className="tiny">{overview.period} derniers jours</span>}>
-          <OverviewPanel overview={overview} base={base} showPlan={showPlan} showSections={false} />
-        </Panel>
+        {showOverview && (
+          <Panel id="apercu" title="Aperçu" span={12} aside={<span className="tiny">{overview.period} derniers jours</span>}>
+            <OverviewPanel overview={overview} base={base} showPlan={showPlan} showSections={false} />
+          </Panel>
+        )}
         {children}
-        <Panel id="seances" title="Séances" span={12} aside={<b>{workouts.length}</b>}>
-          {workouts.length === 0 ? (
-            <Empty>Aucune séance sur cette période.</Empty>
-          ) : (
-            <ul className="list" aria-label={`Séances — ${title}`}>
-              {workouts.map((w) => (
-                <li key={w.id} className="row" style={{ flexWrap: "wrap", gap: 8 }}>
-                  {/* Le lien est suivi de texte dans la même ligne : souligné, comme dans une phrase (axe, link-in-text-block). */}
-                  <span className="inline-links">
-                    <Link href={`/sport/seances/${w.id}`}>{w.title}</Link>{" "}
-                    <span className="tiny muted">
-                      {sportLabel(w.sport)} · {formatDayYear(w.day)}
+        {showWorkouts && (
+          <Panel id="seances" title="Séances" span={12} aside={<b>{workouts.length}</b>}>
+            {workouts.length === 0 ? (
+              <Empty>Aucune séance sur cette période.</Empty>
+            ) : (
+              <ul className="list" aria-label={`Séances — ${title}`}>
+                {workouts.map((w) => (
+                  <li key={w.id} className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+                    {/* Le lien est suivi de texte dans la même ligne : souligné, comme dans une phrase (axe, link-in-text-block). */}
+                    <span className="inline-links">
+                      {/* La fiche s'ouvre en fenêtre par-dessus la liste (refonte du 30/12/2026) ; corriger se fait depuis la fiche. */}
+                      <Link href={`/sport/seances/${w.id}/fiche`}>{w.title}</Link>{" "}
+                      <span className="tiny muted">
+                        {sportLabel(w.sport)} · {formatDayYear(w.day)}
+                      </span>
                     </span>
-                  </span>
-                  <span className="mono tiny">
-                    {formatDuration(w.durationSeconds)}
-                    {w.distanceM ? ` · ${formatDistance(w.distanceM)}` : ""}
-                    {w.elevationGainM ? ` · ${w.elevationGainM} m D+` : ""}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
+                    <span className="mono tiny">
+                      {formatDuration(w.durationSeconds)}
+                      {w.distanceM ? ` · ${formatDistance(w.distanceM)}` : ""}
+                      {w.elevationGainM ? ` · ${w.elevationGainM} m D+` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        )}
       </div>
     </div>
   );
