@@ -7,6 +7,7 @@ import { saveDailyMetrics } from "../health/metrics";
 import { saveObservations } from "../health/observations";
 import { HEALTH_CONTEXT, open, seal } from "../health/secure";
 import { MAX_IGNORED_DETAILS, parseHealthExport, type IgnoredDetail } from "./health-export";
+import { saveDetail } from "./workout-detail";
 import { saveTrack } from "./treks";
 import { upsertHealthWorkouts } from "./workouts";
 
@@ -41,7 +42,7 @@ export async function ingestHealthExport(
     const workouts = await upsertHealthWorkouts(client, parsed.workouts, actor);
     // Section Trek : température et route d'une séance de plein air. Une trace déjà là (archive Strava) n'est pas remplacée.
     for (const w of parsed.workouts) {
-      if (w.temperatureC === null && !w.route) continue;
+      if (w.temperatureC === null && !w.route && !w.heartSamples.length) continue;
       const id = (
         await client.query<{ item_id: string }>(`SELECT item_id FROM workouts WHERE health_workout_id = $1 OR $1 = ANY(health_alias_ids)`, [
           w.healthId,
@@ -51,6 +52,8 @@ export async function ingestHealthExport(
       if (w.temperatureC !== null) await client.query(`UPDATE workouts SET temperature_c = $2 WHERE item_id = $1`, [id, w.temperatureC]);
       const hasTrack = (await client.query(`SELECT 1 FROM workout_tracks WHERE workout_item_id = $1`, [id])).rowCount;
       if (w.route && !hasTrack) await saveTrack(client, keyring, id, w.route, "apple_health");
+      // Allure au kilomètre et cardio : calculés ici, tant que les heures des points sont là (31/12/2026).
+      if (w.route || w.heartSamples.length) await saveDetail(client, keyring, id, w.route ?? [], w.heartSamples, "apple_health");
     }
     const metrics = await saveDailyMetrics(client, keyring, parsed.metrics);
     // Après les mesures du jour : le poids du jour suit alors les pesées gardées (une pesée retirée ne revient pas).

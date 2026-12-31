@@ -1,15 +1,17 @@
 import type { Keyring } from "../../lib/crypto/field-encryption";
 import type { Queryable } from "../../lib/db";
 import { haversine, type TrackPoint } from "./tracks";
+import type { WorkoutDetail } from "./splits";
 import { readTrack } from "./treks";
+import { observedMaxHr, readDetail } from "./workout-detail";
 import { getWorkout, type Workout } from "./workouts";
 
 /**
  * Fiche d'une séance en fenêtre (refonte du 30/12/2026) : tout ce que SYLAS sait d'une sortie sur un seul
  * écran — tracé, chiffres, profil, notes — et la comparaison avec la sortie précédente du même genre.
  *
- * Une trace gardée n'a que des positions et des altitudes, pas d'heures : il n'y a donc ni allure au
- * kilomètre, ni zones cardiaques. La fiche ne montre que ce qui est mesuré.
+ * Une trace gardée n'a que des positions et des altitudes, pas d'heures : l'allure au kilomètre et les zones
+ * cardiaques viennent du détail calculé à l'import (`workout-detail.ts`), quand la séance en a un.
  */
 
 export type ProfilePoint = { km: number; ele: number };
@@ -96,13 +98,19 @@ export type WorkoutSheetData = {
   coordinates: [number, number][] | null;
   profile: ProfilePoint[] | null;
   comparison: Comparison | null;
+  /** Allure au kilomètre et cardio gardés à l'import (31/12/2026) ; null pour une séance importée avant, ou sans heures. */
+  detail: WorkoutDetail | null;
+  /** Fréquence maximale observée sur douze mois : la référence des zones. */
+  maxHr: number | null;
 };
 
 export async function loadWorkoutSheet(db: Queryable, keyring: Keyring, id: string): Promise<WorkoutSheetData | null> {
   const workout = await getWorkout(db, id);
   if (!workout) return null;
-  const [track, previous] = await Promise.all([
+  const [track, detail, maxHr, previous] = await Promise.all([
     readTrack(db, keyring, id).catch(() => null),
+    readDetail(db, keyring, id),
+    observedMaxHr(db),
     workout.status === "done" ? previousComparable(db, workout) : Promise.resolve(null),
   ]);
   return {
@@ -110,5 +118,7 @@ export async function loadWorkoutSheet(db: Queryable, keyring: Keyring, id: stri
     coordinates: track && track.length > 1 ? track.map((p) => [p.lon, p.lat]) : null,
     profile: track ? elevationProfile(track) : null,
     comparison: previous ? compareWorkouts(workout, previous) : null,
+    detail,
+    maxHr,
   };
 }

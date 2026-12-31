@@ -31,6 +31,8 @@ l'application d'origine (le lien de chaque échange y mène).
 - Indicateur de la relève du Mac dans SYLAS (Messages et Réglages › Messages) : à jour, en retard (plus de
   6 minutes), arrêtée (plus d'une heure) ; état par compte avec l'agent 2.0 ; alerte si plusieurs jetons Messages
   sont actifs. Remplace l'extension Chrome. — **Livré** (19/12), à vérifier sur le Mac après `agent.py update`.
+- Rattrapage à la demande (31/12/2026) : Réglages › Messages, « Demander un rattrapage » sur 24 heures ou 3 jours ; la relève 2.4
+  reçoit la demande à son passage suivant et relit, sans rien doubler. SYLAS ne va jamais chercher sur le Mac.
 
 - **Conversations durables** (Communication V7, étape 02, 21/12/2026) : chaque conversation native d'un compte devient
   un fil stable (une personne sur trois plateformes = trois fils ; un renommage ne crée pas de fil) avec ses messages

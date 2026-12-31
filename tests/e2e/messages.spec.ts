@@ -84,6 +84,23 @@ test("Messages et Réglages › Messages montrent l'état de la relève", async 
   await expect(relay.getByRole("alert")).toHaveCount(0);
   await expectNoA11yViolations(page);
 
+  // Rattrapage (31/12/2026) : la relève 2.0 est trop ancienne, l'écran le dit ; en 2.4, la demande se dépose,
+  // et la relève la reçoit une seule fois, à sa vérification suivante.
+  await expect(relay.getByText(/il faut la relève 2\.4/)).toBeVisible();
+  await expect(relay.getByRole("button", { name: /^Demander un rattrapage/ })).toHaveCount(0);
+  const recent = { version: "2.4", accounts: [{ platform: "Messenger", state: "ok", checked: new Date().toISOString(), added: 0 }] };
+  expect((await post({ status: recent })).ok()).toBe(true);
+  await page.reload();
+  await relay.getByRole("button", { name: "Demander un rattrapage : les dernières 24 heures" }).click();
+  await expect(relay.getByText(/Demande déposée/)).toBeVisible();
+  await expect(relay.getByText(/en attente du prochain passage de la relève/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  expect(await (await post({ check: true })).json()).toEqual({ ok: true, rewindHours: 24 });
+  expect(await (await post({ check: true })).json()).toEqual({ ok: true });
+  await page.reload();
+  await expect(relay.getByText(/reçue par la relève/)).toBeVisible();
+  await pool.query(`DELETE FROM message_relay_catchup`);
+
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
   await expect(relay.getByText("Relève du Mac à jour")).toBeVisible();

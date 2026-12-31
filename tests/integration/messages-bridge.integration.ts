@@ -4,7 +4,16 @@ import { setModuleEnabled } from "@/lib/modules/settings";
 import { bridgeInput, receiveMessages } from "@/domains/messages/bridge";
 import { countMessagesToHandle } from "@/domains/messages/counts";
 import { listShared } from "@/domains/messages/shared";
-import { relayOverview, relayReportInput, reportRelay } from "@/domains/messages/relay";
+import {
+  catchupInput,
+  readCatchup,
+  relayOverview,
+  relayReportInput,
+  relaySupportsCatchup,
+  reportRelay,
+  requestCatchup,
+  takeCatchup,
+} from "@/domains/messages/relay";
 import { authenticateCaptureToken, createCaptureToken, revokeCaptureToken } from "@/domains/tasks/capture";
 import { runAction } from "@/actions/run";
 import { listEvents } from "@/lib/events/events";
@@ -86,6 +95,25 @@ describe("Relève des messages", () => {
     expect(overview.report).toMatchObject({ version: "2.0", accounts: [{ platform: "Messenger", state: "disconnected" }] });
     // Un événement par changement d'état, pas un par passage.
     expect((await listEvents(db.pool, { type: "messages.relay_changed" })).length).toBe(2);
+
+    // Rattrapage (31/12/2026) : refusé tant que la relève est trop ancienne pour le comprendre.
+    expect(relaySupportsCatchup("2.3")).toBe(false);
+    expect(relaySupportsCatchup("2.4")).toBe(true);
+    expect(relaySupportsCatchup("3.0")).toBe(true);
+    await expect(requestCatchup(db.pool, { hours: 24 }, "owner")).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(await readCatchup(db.pool)).toBeNull();
+    await runAction(db.pool, principal, "messages.relay.report", { status: { version: "2.4", accounts: [] } }, {});
+    // Un agent ne demande pas de rattrapage ; Alex, oui. La demande est remise une seule fois à la relève.
+    await expect(
+      runAction(db.pool, { kind: "agent", agentId: "assistant" }, "messages.relay.catchup", { hours: 24 }, {}),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await runAction(db.pool, { kind: "owner" }, "messages.relay.catchup", { hours: 72 }, {});
+    expect(await readCatchup(db.pool)).toMatchObject({ hours: 72, deliveredAt: null });
+    expect(await takeCatchup(db.pool)).toBe(72);
+    expect(await takeCatchup(db.pool)).toBeNull();
+    expect((await readCatchup(db.pool))!.deliveredAt).toBeInstanceOf(Date);
+    expect(catchupInput.safeParse({ hours: 500 }).success).toBe(false);
+    await runAction(db.pool, principal, "messages.relay.report", report("disconnected"), {});
 
     // Un texte libre ou un champ en plus n'entre pas : seul l'état fermé passe.
     expect(relayReportInput.safeParse(report("Compte de Jean Dupont")).success).toBe(false);

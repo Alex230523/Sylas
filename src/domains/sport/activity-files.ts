@@ -7,6 +7,7 @@ import { emitEvent } from "../../lib/events/events";
 import { SPORT_IDS, sportLabel, type Sport } from "./format";
 import { parseTrackFile, trackStats } from "./tracks";
 import { saveTrack } from "./treks";
+import { saveDetail } from "./workout-detail";
 import { insertWorkout } from "./workouts";
 
 /**
@@ -118,6 +119,8 @@ export async function importActivityFile(
     }
     const hasTrack = (await client.query(`SELECT 1 FROM workout_tracks WHERE workout_item_id = $1`, [workoutId])).rowCount;
     const track = !hasTrack && (await saveTrack(client, keyring, workoutId, points, "file")) > 0;
+    // Allure au kilomètre et cardio (31/12/2026) : aussi pour une séance déjà là, dont le fichier est redéposé.
+    await saveDetail(client, keyring, workoutId, points, [], "file");
     await emitEvent(client, {
       type: "sport.activity_file_imported",
       actor,

@@ -1738,17 +1738,41 @@ test("conseil sport par IA : éteint par défaut, demandé une fois « Sport et 
       await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/conseil-ia-apercu.png`, fullPage: true });
     expect((await ai.state()).count).toBe(1);
 
-    // « Ta semaine, proposée » : la séance du catalogue, à une heure libre ; inscrite seulement quand Alex le demande.
+    // Un seul conseiller (31/12/2026) : la séance proposée par l'IA se décide dans Sport › Plan, avec les règles.
     if (freeDay) {
-      const proposed = advice.getByRole("list", { name: "Séances proposées pour la semaine" });
-      await expect(proposed.getByRole("listitem")).toHaveCount(1);
-      await expect(proposed.getByRole("checkbox")).toBeChecked();
-      await advice.getByRole("button", { name: "Inscrire cette séance" }).click();
-      await expect(proposed.getByText(/inscrite dans l'agenda/)).toBeVisible();
-      const added = (await listPlannedSessions(pool, { from: freeDay, to: freeDay })).filter((p) => p.state === "upcoming");
-      expect(added).toHaveLength(1);
+      await advice.getByRole("link", { name: "les voir dans le conseil de la semaine" }).click();
+      await expect(page).toHaveURL(/\/sport\/plan#conseils-semaine$/);
+      const week = page.getByRole("region", { name: /^Conseil de la semaine/ });
+      await expect(week.getByText("Tu es dans le rythme")).toBeVisible();
+      const proposals = week.getByRole("list", { name: "Propositions du conseiller" });
+      const added = proposals.getByRole("listitem").filter({ hasText: "Reprendre la rotation" });
+      await expect(added).toContainText("Ajouter");
+      await expect(added).toContainText("IA");
+      await expectNoA11yViolations(page);
+      if (process.env.SYLAS_E2E_CAPTURES)
+        await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/conseiller-unique-plan.png`, fullPage: true });
+      await added.getByRole("button", { name: /^Accepter/ }).click();
+      await expect(week.getByText("Séance inscrite à l'agenda.")).toBeVisible();
+      await expect(proposals.getByRole("listitem").filter({ hasText: "Reprendre la rotation" })).toHaveCount(0);
+      const planned = (await listPlannedSessions(pool, { from: freeDay, to: freeDay })).filter((p) => p.state === "upcoming");
+      expect(planned).toHaveLength(1);
       // La séance d'essai ne doit pas peser sur les parcours suivants.
-      await cancelPlannedSession(pool, added[0]!.workoutId, { scope: "one" }, "owner");
+      await cancelPlannedSession(pool, planned[0]!.workoutId, { scope: "one" }, "owner");
+
+      // L'historique : l'avis de l'IA (lu) et la proposition acceptée ; un conseil s'efface.
+      await week.getByRole("link", { name: "Historique des conseils" }).click();
+      await expect(page.getByRole("heading", { name: "Historique des conseils", level: 1 })).toBeVisible();
+      const history = page.getByRole("list", { name: "Historique des conseils" });
+      await expect(history.getByRole("listitem").filter({ hasText: "Reprendre la rotation" })).toContainText("Accepté");
+      await expect(history.getByRole("listitem").filter({ hasText: "Tu es dans le rythme" })).toContainText("Lu");
+      await expectNoA11yViolations(page);
+      if (process.env.SYLAS_E2E_CAPTURES)
+        await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/conseiller-unique-historique.png`, fullPage: true });
+      await page.getByRole("navigation", { name: "Sujet des conseils" }).getByRole("link", { name: "Course" }).click();
+      await expect(history.getByRole("listitem")).toHaveCount(1);
+      await history.getByRole("button", { name: /^Effacer : / }).click();
+      await expect(page.getByText(/Aucun conseil pour l'instant/)).toBeVisible();
+      await pool.query(`DELETE FROM sport_advice_log`);
     }
 
     await page.goto("/sport/course");
@@ -1785,7 +1809,7 @@ test("importer des courses : un fichier .gpx crée la sortie avec sa trace, rejo
   const files = page.getByRole("region", { name: /^Fichier d'une sortie/ });
   const picker = files.getByLabel("Fichiers d'activité (.gpx, .tcx, .fit)");
   await picker.setInputFiles([
-    { name: "sortie-fictive.gpx", mimeType: "application/gpx+xml", buffer: Buffer.from(gpxTrack(start, 61)) },
+    { name: "sortie-fictive.gpx", mimeType: "application/gpx+xml", buffer: Buffer.from(gpxTrack(start, 61, { hr: 150 })) },
     { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("bonjour") },
   ]);
   const sent = files.getByRole("list", { name: "Fichiers envoyés" });
@@ -1805,6 +1829,23 @@ test("importer des courses : un fichier .gpx crée la sortie avec sa trace, rejo
   // La séance s'ouvre depuis la ligne, et dit d'où elle vient.
   await sent.getByRole("link", { name: "voir la séance" }).click();
   await expect(page.getByText("Fichier importé")).toBeVisible();
+  // Sa fiche : l'allure de chaque kilomètre et les zones cardiaques, gardées à l'import (31/12/2026).
+  const fileId = (
+    await pool.query<{ item_id: string }>(`SELECT item_id FROM workouts WHERE source = 'file' ORDER BY started_at DESC LIMIT 1`)
+  ).rows[0]!.item_id;
+  await pool.query(`UPDATE workouts SET max_hr = 188 WHERE item_id = $1`, [fileId]);
+  await page.goto(`/sport/seances/${fileId}/fiche`);
+  const splits = page.getByRole("region", { name: "Allure au kilomètre" });
+  await expect(splits.getByRole("row")).toHaveCount(7);
+  await expect(splits.getByRole("row").nth(1)).toContainText(/[45]:\d\d \/km/);
+  await expect(splits.getByRole("row").nth(1)).toContainText("150 bpm");
+  const zones = page.getByRole("list", { name: "Temps passé dans chaque zone cardiaque" });
+  // 150 battements pour un maximum de 188 : entre 70 % (132) et 80 % (150)… la tranche 150 à 154 tombe en zone 4.
+  await expect(zones.getByRole("listitem").nth(3)).toContainText("100 %");
+  await expect(page.getByText("maximum observé : 188 bpm")).toBeVisible();
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/sport-allure-zones.png`, fullPage: true });
   // Cette sortie fictive ne doit pas compter dans la semaine des parcours suivants (Aujourd'hui, aperçus).
   await pool.query(`UPDATE items SET archived_at = now() WHERE id IN (SELECT item_id FROM workouts WHERE source = 'file')`);
 });
@@ -2066,7 +2107,7 @@ test("plan : la semaine jour par jour, deux couleurs le même jour, la fenêtre 
     await expect(first.locator(".week-plan-stripe")).toHaveAttribute("data-a", "course");
     await expect(first.locator(".week-plan-stripe")).toHaveAttribute("data-b", "salle");
     await expect(first.locator(`a[href="/sport/plan/seance/${run}"]`)).toContainText("prévue");
-    await expect(page.getByRole("region", { name: /^Conseils, d'après ce que tu as fait/ })).toContainText("Règles calculées dans SYLAS");
+    await expect(page.getByRole("region", { name: /^Conseil de la semaine/ })).toContainText("les règles calculées dans SYLAS");
     await expectNoA11yViolations(page);
     if (process.env.SYLAS_E2E_CAPTURES)
       await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/sport-plan-semaine.png`, fullPage: true });

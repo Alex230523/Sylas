@@ -198,6 +198,7 @@ export const EVENT_SCHEMAS = {
   "messages.shared_changed": z.object({ action: z.enum(["created", "deleted", "links"]) }),
   // Intégration du 19/12/2026 : la relève du Mac a changé d'état (des comptes, jamais un réseau ni un nom).
   "messages.relay_changed": z.object({ accounts: count, ok: count }),
+  "messages.catchup_requested": z.object({ hours: count }),
   // Communication V7 (MSG2, MSG3) : un lot de conversations rangé ; réglage d'un fil. Des nombres, jamais un nom ni un texte.
   "messages.threads_ingested": z.object({ source: z.enum(["beeper", "slack"]), created: count, updated: count, attached: count }),
   // Logo d'une plateforme déposé ou retiré (29/12/2026) : le nom de la plateforme, jamais l'image.
@@ -470,6 +471,11 @@ export const EVENT_SCHEMAS = {
   // Importer des courses (29/12/2026) : ce qu'un fichier déposé a donné, jamais son nom ni un lieu.
   "sport.activity_file_imported": z.object({ outcome: z.enum(["created", "merged", "updated"]), sport: z.string(), track: z.boolean() }),
   "sport.trek_changed": z.object({ days: count }),
+  "sport.advice_decided": z.object({
+    source: z.enum(["rule", "ai"]),
+    kind: z.enum(["text", "add", "move", "cancel", "load"]),
+    decision: z.enum(["accepted", "refused"]),
+  }),
   "sport.plan_changed": z.object({
     what: z.enum(["routine", "exercise", "run_template", "session"]),
     verb: z.enum(["created", "updated", "duplicated", "archived", "cancelled", "starred", "unstarred", "moved"]),
@@ -773,6 +779,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "crm.linkedin_imported": "CRM : liens LinkedIn relus",
   "messages.shared_changed": "Messages : extrait partagé modifié",
   "messages.relay_changed": "Messages : état de la relève du Mac",
+  "messages.catchup_requested": "Messages : rattrapage demandé à la relève du Mac",
   "messages.threads_ingested": "Messages : conversations relevées",
   "messages.thread_settings_changed": "Messages : réglage d'une conversation",
   "messages.logo_changed": "Messages : logo d'une plateforme",
@@ -872,6 +879,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "sport.strava_archive_imported": "Sport : archive Strava importée",
   "sport.activity_file_imported": "Sport : fichier d'activité importé",
   "sport.trek_changed": "Sport : trek regroupé",
+  "sport.advice_decided": "Sport : conseil accepté ou refusé",
   "sport.plan_changed": "Sport : plan d'entraînement modifié",
   "sport.maintenance_done": "Sport : entretien fait",
   "health.metrics_received": "Santé : mesures reçues",

@@ -10,18 +10,31 @@ import { gunzipSync } from "node:zlib";
  * expressions ; FIT est un format binaire documenté (Garmin FIT SDK), dont on
  * ne lit que les messages « record » (latitude, longitude, altitude, heure).
  */
-export type TrackPoint = { lat: number; lon: number; ele: number | null; time: Date | null };
+export type TrackPoint = {
+  lat: number;
+  lon: number;
+  ele: number | null;
+  time: Date | null;
+  /** Fréquence cardiaque à ce point, quand le fichier la donne (FIT, TCX, extension GPX) : sert à l'allure et aux zones. */
+  hr?: number | null;
+};
+
+/** Une fréquence cardiaque plausible, en battements par minute ; sinon null. */
+export const validBpm = (value: number | null | undefined): number | null =>
+  value !== null && value !== undefined && Number.isFinite(value) && value >= 30 && value <= 230 ? Math.round(value) : null;
 
 const validCoordinate = (lat: number, lon: number) =>
   Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && !(lat === 0 && lon === 0);
 
-function point(lat: number, lon: number, ele: number | null, time: Date | null): TrackPoint | null {
+function point(lat: number, lon: number, ele: number | null, time: Date | null, hr: number | null = null): TrackPoint | null {
   if (!validCoordinate(lat, lon)) return null;
+  const bpm = validBpm(hr);
   return {
     lat,
     lon,
     ele: ele !== null && Number.isFinite(ele) && ele > -500 && ele < 9000 ? ele : null,
     time: time && !Number.isNaN(time.getTime()) ? time : null,
+    ...(bpm === null ? {} : { hr: bpm }),
   };
 }
 
@@ -46,7 +59,9 @@ export function parseGpx(xml: string): TrackPoint[] {
       const body = m[2] ?? "";
       const ele = tagValue(body, "ele");
       const time = tagValue(body, "time");
-      const p = point(lat, lon, ele === null ? null : Number(ele), time ? new Date(time) : null);
+      // Extension Garmin (`gpxtpx:hr`) ou équivalente : la fréquence cardiaque au point.
+      const hr = tagValue(body, "hr");
+      const p = point(lat, lon, ele === null ? null : Number(ele), time ? new Date(time) : null, hr === null ? null : Number(hr));
       if (p) points.push(p);
     }
     if (points.length) break;
@@ -64,7 +79,15 @@ export function parseTcx(xml: string): TrackPoint[] {
     if (lat === null || lon === null) continue;
     const ele = tagValue(body, "AltitudeMeters");
     const time = tagValue(body, "Time");
-    const p = point(Number(lat), Number(lon), ele === null ? null : Number(ele), time ? new Date(time) : null);
+    const hr = /<(?:\w+:)?HeartRateBpm\b[^>]*>([\s\S]*?)<\/(?:\w+:)?HeartRateBpm>/.exec(body);
+    const bpm = hr ? tagValue(hr[1]!, "Value") : null;
+    const p = point(
+      Number(lat),
+      Number(lon),
+      ele === null ? null : Number(ele),
+      time ? new Date(time) : null,
+      bpm === null ? null : Number(bpm),
+    );
     if (p) points.push(p);
   }
   return points;
@@ -94,6 +117,12 @@ function readField(view: DataView, offset: number, f: FieldDef, little: boolean)
       if (f.size !== 2) return null;
       const v = view.getUint16(offset, little);
       return v === 0xffff ? null : v;
+    }
+    case 0x02: {
+      // uint8 : la fréquence cardiaque d'un message « record ».
+      if (f.size !== 1) return null;
+      const v = view.getUint8(offset);
+      return v === 0xff ? null : v;
     }
     default:
       return null;
@@ -175,6 +204,7 @@ function readData(
   let altitude: number | null = null;
   let enhancedAltitude: number | null = null;
   let timestamp: number | null = null;
+  let heartRate: number | null = null;
   for (const f of def.fields) {
     if (def.global === 20 || f.num === 253) {
       const v = readField(view, offset, f, def.little);
@@ -183,6 +213,7 @@ function readData(
       else if (f.num === 1) lon = v === null ? null : (v | 0) * SEMICIRCLE;
       else if (f.num === 2) altitude = v === null ? null : v / 5 - 500;
       else if (f.num === 78) enhancedAltitude = v === null ? null : v / 5 - 500;
+      else if (f.num === 3) heartRate = v;
     }
     offset += f.size;
   }
@@ -190,7 +221,7 @@ function readData(
   if (timestamp !== null) setTimestamp(timestamp);
   const t = timestamp ?? compressedTimestamp;
   if (def.global === 20 && lat !== null && lon !== null) {
-    const p = point(lat, lon, enhancedAltitude ?? altitude, t === null ? null : new Date(FIT_EPOCH + t * 1000));
+    const p = point(lat, lon, enhancedAltitude ?? altitude, t === null ? null : new Date(FIT_EPOCH + t * 1000), heartRate);
     if (p) points.push(p);
   }
   return offset;
