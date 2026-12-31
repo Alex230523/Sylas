@@ -1,9 +1,10 @@
+import { listPlannedSessions } from "@/domains/sport/planning";
 import { rotationState } from "@/domains/sport/workouts";
 import { getReadiness } from "@/domains/sport/readiness-store";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { formatDayLong, formatTime } from "@/components/format";
+import { formatDay, formatDayLong, formatTime } from "@/components/format";
 import { Panel } from "@/components/hud";
 import { LinkManager } from "@/components/items/link-manager";
 import { MuscleMap } from "@/components/sport/muscle-map";
@@ -12,9 +13,9 @@ import { WorkoutSets } from "@/components/sport/workout-sets";
 import { PendingWorkoutActions, WorkoutEditor } from "@/components/sport/workout-forms";
 import { listLinks } from "@/lib/items/links";
 import { RELATIONS, RELATION_IDS } from "@/lib/items/relations";
-import { localDate } from "@/lib/time";
+import { addDays, localDate, startOfWeek } from "@/lib/time";
 import { listEquipment } from "@/domains/sport/equipment";
-import { exerciseLabel, formatPrescription } from "@/domains/sport/exercises";
+import { exerciseLabel, formatPrescription, supersetPartner } from "@/domains/sport/exercises";
 import type { Routine, RoutineSnapshot } from "@/domains/sport/plan";
 import {
   feelingLabel,
@@ -32,7 +33,7 @@ import { eventOfSession, plannedIsDue, sectionOfPlanned } from "@/domains/sport/
 import { getRunTemplate } from "@/domains/sport/run-templates";
 import { formatBlocks } from "@/domains/sport/running";
 import { RECORD_LABELS, type RecordKind } from "@/domains/sport/progress";
-import { getWorkout, visitEstimates } from "@/domains/sport/workouts";
+import { getWorkout, listWorkouts, visitEstimates } from "@/domains/sport/workouts";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -91,6 +92,24 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
         }
       : null);
   const gym = Boolean(planned) || workout.source === "basic_fit" || ["strength", "calisthenics", "hiit"].includes(workout.sport);
+  // Les séances de la même semaine (lundi à dimanche) : faites, à confirmer et prévues, dans l'ordre des jours.
+  const monday = startOfWeek(localDate(workout.startedAt));
+  const sunday = addDays(monday, 6);
+  const [logged, plannedWeek] = await Promise.all([
+    listWorkouts(pool, { from: monday, to: sunday }),
+    listPlannedSessions(pool, { from: monday, to: sunday }),
+  ]);
+  const week = [
+    ...logged.map((w) => ({ id: w.id, name: w.title, at: w.startedAt, state: w.status === "done" ? "Faite" : "À confirmer" })),
+    ...plannedWeek.map((p) => ({
+      id: p.workoutId,
+      name: p.name,
+      at: p.start,
+      state: p.state === "missed" ? "Prévue, pas faite" : "Prévue",
+    })),
+  ].sort((a, b) => a.at.getTime() - b.at.getTime());
+  if (!week.some((w) => w.id === id)) week.push({ id, name: workout.title, at: workout.startedAt, state: "" });
+
   // La forme du jour n'ajuste le conseil de charge que pour une séance d'aujourd'hui, et si Alex l'a activée.
   const today = localDate();
   const readiness =
@@ -193,6 +212,21 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
           )}
         </Panel>
 
+        <Panel id="semaine" title="Cette semaine-là" span={6}>
+          {/* Maquette du 30/12/2026 : les séances de la semaine, une ligne chacune, pour passer de l'une à l'autre. */}
+          <ul className="list" style={{ gap: 4 }}>
+            {week.map((w) => (
+              <li key={w.id} className="row" style={{ alignItems: "baseline", flexWrap: "wrap" }}>
+                <span>
+                  <span className="tiny muted">{formatDay(localDate(w.at))} · </span>
+                  {w.id === id ? <b aria-current="page">{w.name}</b> : <Link href={`/sport/seances/${w.id}`}>{w.name}</Link>}
+                </span>
+                <span className={w.state === "Faite" ? "tiny success" : "tiny muted"}>{w.state}</span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+
         {performance && (
           <Panel id="series" title="Séries" span={8}>
             <WorkoutSets
@@ -276,6 +310,12 @@ function PlannedSession({ snapshot, current }: { snapshot: RoutineSnapshot; curr
         <ol className="list" aria-label="Exercices prévus" style={{ gap: 4 }}>
           {snapshot.exercises.map((e, i) => (
             <li key={i}>
+              {supersetPartner(snapshot.exercises, i) && (
+                <span className="tiny" title="En superset avec l'exercice précédent">
+                  <span aria-hidden="true">↔ </span>
+                  <span className="sr">En superset avec l&apos;exercice précédent : </span>
+                </span>
+              )}
               <b>{exerciseLabel(e)}</b> <span className="soft tiny">{formatPrescription(e)}</span>
               {e.instructions && <span className="tiny muted"> · {e.instructions}</span>}
             </li>

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "@/components/link";
-import { exerciseLabel, formatPrescription, type PrescribedExercise } from "@/domains/sport/exercises";
+import { exerciseLabel, formatPrescription, supersetPartner, type PrescribedExercise } from "@/domains/sport/exercises";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
@@ -94,6 +94,12 @@ export function RoutineEditor({ routines, library }: { routines: RoutineRow[]; l
                 <ol className="list tiny" aria-label={`Modèle de ${r.name}`} style={{ gap: 2 }}>
                   {r.exercises.map((e, j) => (
                     <li key={j}>
+                      {supersetPartner(r.exercises, j) && (
+                        <span className="tiny" title="En superset avec l'exercice précédent">
+                          <span aria-hidden="true">↔ </span>
+                          <span className="sr">En superset avec l&apos;exercice précédent : </span>
+                        </span>
+                      )}
                       <b>{exerciseLabel(e)}</b> <span className="soft">{formatPrescription(e)}</span>
                     </li>
                   ))}

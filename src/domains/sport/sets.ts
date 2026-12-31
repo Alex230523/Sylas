@@ -5,7 +5,9 @@ import type { Actor } from "../../lib/audit/audit";
 import { emitEvent } from "../../lib/events/events";
 import { addDays, startOfLocalDay, TIME_ZONE } from "../../lib/time";
 import {
+  exerciseLabel,
   LOAD_UNITS,
+  supersetPartner,
   TARGET_UNIT_IDS,
   type ExerciseEquipment,
   type LoadUnit,
@@ -313,6 +315,8 @@ export type ExerciseBoard = {
   planned: PrescribedExercise | null;
   sets: WorkoutSet[];
   summary: ExerciseSummary;
+  /** L'exercice du modèle avec lequel celui-ci s'enchaîne en superset (le précédent ou le suivant) ; null sinon. */
+  supersetWith: string | null;
   /** L'étoile d'Alex sur cet exercice (faux pour un exercice retiré de la bibliothèque). */
   starred: boolean;
   /** Le conseil de charge du jour (règle de `progression.ts`) ; null pour un exercice hors modèle. */
@@ -324,6 +328,14 @@ export type WorkoutPerformance = {
   /** Muscles de la séance : ceux des séries valides, sinon ceux prévus ; `source` dit lesquels. */
   muscles: { primary: Muscle[]; secondary: Muscle[]; source: "sets" | "planned" | null };
 };
+
+/** Le nom de l'exercice lié en superset dans le modèle : le précédent si la ligne est marquée, sinon le suivant s'il l'est. */
+function supersetName(planned: readonly PrescribedExercise[], exerciseId: string): string | null {
+  const i = planned.findIndex((p) => p.exerciseId === exerciseId);
+  if (i < 0) return null;
+  const partner = supersetPartner(planned, i) ?? (supersetPartner(planned, i + 1) ? planned[i + 1]! : null);
+  return partner ? exerciseLabel(partner) : null;
+}
 
 /** Le conseil de charge d'un exercice du modèle, d'après ses séances passées (sans celle en cours). */
 function adviceFor(
@@ -374,6 +386,7 @@ export async function workoutPerformance(
       variant: info.variant,
       equipment: info.equipment,
       planned: plan,
+      supersetWith: supersetName(planned, exerciseId),
       sets: own,
       summary: exerciseSummary(history.get(exerciseId) ?? [], { beforeWorkout: workoutId }),
       starred: steps.get(exerciseId)?.starred ?? false,

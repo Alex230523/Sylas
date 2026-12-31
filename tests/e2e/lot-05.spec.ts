@@ -1124,6 +1124,16 @@ test("plan 40 : bibliothèque d'exercices, séances types détaillées, copie, i
   const copy = rotation.getByRole("list", { name: "Modèle de A — Poussée (copie)" });
   await expect(copy.getByText("4 × 8–10 · 62,5 kg · repos 2 min")).toBeVisible();
   await expect(rotation.getByText("3. A — Poussée (copie)")).toBeVisible();
+  // Superset (31/12) : sur la copie, un second exercice enchaîné avec le premier ; la première ligne n'a pas la case.
+  const editorCopy = await openDetails("Exercices de A — Poussée (copie)");
+  await expect(editorCopy.getByRole("checkbox", { name: /En superset avec l'exercice précédent/ })).toHaveCount(0);
+  await editorCopy.getByRole("button", { name: "Ajouter un exercice à A — Poussée (copie)" }).click();
+  await editorCopy.getByLabel("Exercice 2").selectOption({ label: "Tractions — Poids du corps" });
+  await editorCopy.getByRole("checkbox", { name: /En superset avec l'exercice précédent/ }).check();
+  await editorCopy.getByRole("button", { name: "Enregistrer les exercices de A — Poussée (copie)" }).click();
+  await expect(copy.getByRole("listitem").nth(1)).toContainText("En superset avec l'exercice précédent : Tractions");
+  await expect(copy.getByRole("listitem").first()).not.toContainText("superset");
+  await expectNoA11yViolations(page);
   const editCopy = await openDetails("Modifier A — Poussée (copie)");
   page.once("dialog", (d) => void d.accept());
   await editCopy.getByRole("button", { name: "Retirer de la rotation" }).click();
@@ -1196,20 +1206,28 @@ test("plan 41 : séries réelles, dernière fois et records, correction, exercic
   await expect(bench.getByText(/Pas encore de série valide/)).toBeVisible();
   // Conseil de charge (30/12) : premier passage, la charge de base du modèle, sur le haut de la fourchette.
   await expect(bench.getByRole("note")).toContainText("Conseil du jour : 4 × 10 à 62,5 kg. Premier passage : ta charge de base.");
-  await expect(bench.getByRole("button", { name: /^Série 1 faite : 10 × 62,5 kg/ })).toBeVisible();
-
-  // Trois séries ; la charge est proposée d'après le modèle (62,5 kg).
+  // Une case par série prévue, remplie avec le conseil (31/12) : quatre cases, 10 × 62,5 kg chacune.
+  const todo = bench.getByRole("list", { name: "Séries à faire de Développé couché" });
+  await expect(todo.getByRole("listitem")).toHaveCount(4);
+  await expect(bench.getByLabel("Série 1 de Développé couché : nombre fait")).toHaveValue("10");
+  await expect(bench.getByLabel("Série 1 de Développé couché : poids en kg")).toHaveValue("62,5");
+  // La saisie libre reste disponible, repliée, avec la charge du modèle.
+  await bench.locator("summary", { hasText: "Noter autrement" }).click();
   await expect(bench.getByLabel("Charge Développé couché", { exact: true })).toHaveValue("62,5");
-  for (const [reps, load] of [
-    ["8", "62,5"],
-    ["8", "62,5"],
-    ["3", "70"],
+  await bench.locator("summary", { hasText: "Noter autrement" }).click();
+
+  // Trois séries notées depuis leurs cases : deux à 8 répétitions, une à 70 kg.
+  const done = bench.getByRole("list", { name: "Séries de Développé couché" });
+  for (const [n, reps, load] of [
+    [1, "8", "62,5"],
+    [2, "8", "62,5"],
+    [3, "3", "70"],
   ] as const) {
-    await bench.getByLabel("Répétitions Développé couché", { exact: true }).fill(reps);
-    await bench.getByLabel("Charge Développé couché", { exact: true }).fill(load);
-    const before = await bench.getByRole("listitem").count();
-    await bench.getByRole("button", { name: /^Noter la série \d de Développé couché/ }).click();
-    await expect(bench.getByRole("listitem")).toHaveCount(before + 1);
+    await bench.getByLabel(`Série ${n} de Développé couché : nombre fait`).fill(reps);
+    await bench.getByLabel(`Série ${n} de Développé couché : poids en kg`).fill(load);
+    await bench.getByRole("button", { name: new RegExp(`^Série ${n} faite`) }).click();
+    await expect(done.locator("> li")).toHaveCount(n);
+    await expect(todo.getByRole("listitem")).toHaveCount(4 - n);
   }
   await expect(bench.getByText("Série 3 : 3 × 70 kg")).toBeVisible();
   await expect(bench.getByText(/Charge maximale : 70 kg/)).toBeVisible();
@@ -1225,10 +1243,30 @@ test("plan 41 : séries réelles, dernière fois et records, correction, exercic
   await expect(bench.getByText("Série 1 : 9 × 62,5 kg")).toBeVisible();
   await expect(bench.getByText(/Répétitions à charge égale : 62,5 kg → 9/)).toBeVisible();
 
-  // Un geste par série : le bouton note la série telle que conseillée (deux séries valides sur quatre jusqu'ici).
-  await bench.getByRole("button", { name: /^Série 4 faite : 10 × 62,5 kg/ }).click();
+  // Un geste par série : la case note la série telle que conseillée (deux séries valides sur quatre jusqu'ici).
+  await bench.getByRole("button", { name: /^Série 4 faite/ }).click();
   await expect(bench.getByText("Série 4 : 10 × 62,5 kg")).toBeVisible();
   await expect(bench.getByRole("button", { name: /^Série 5 faite/ })).toBeVisible();
+
+  // Les séances de la même semaine, une ligne chacune : celle-ci marquée, les autres en lien.
+  const weekPanel = page.getByRole("region", { name: /^Cette semaine-là/ });
+  await expect(weekPanel.locator("[aria-current='page']")).toHaveText("Séance A — Poussée");
+  await expect(weekPanel.getByRole("listitem").filter({ hasText: "Séance A — Poussée" }).first()).toContainText("Faite");
+
+  // Sur un écran large, les séries d'un exercice se rangent côte à côte ; sur téléphone, l'une sous l'autre.
+  const rows = bench.getByRole("list", { name: "Séries de Développé couché" }).locator("> li");
+  const tops = async () => Promise.all([0, 1].map(async (i) => Math.round((await rows.nth(i).boundingBox())!.y)));
+  const before = page.viewportSize()!;
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const wide = await tops();
+  expect(wide[0]).toBe(wide[1]);
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/seance-series-1440.png`, fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const narrow = await tops();
+  expect(narrow[1]!).toBeGreaterThan(narrow[0]!);
+  await page.setViewportSize(before);
 
   // L'étoile se pose aussi depuis la fiche de la séance, et « Suivi » ouvre la page de l'exercice.
   await bench.getByRole("button", { name: "Mettre une étoile à Développé couché" }).click();

@@ -35,6 +35,7 @@ type Line = {
   loadUnit: "kg" | "lb";
   rest: string;
   instructions: string;
+  superset: boolean;
 };
 
 const text = (n: number | null) => (n === null ? "" : String(n).replace(".", ","));
@@ -53,6 +54,7 @@ function toLines(exercises: readonly PrescribedExercise[]): Line[] {
     loadUnit: e.loadUnit,
     rest: e.restSeconds === null ? "" : String(e.restSeconds),
     instructions: e.instructions ?? "",
+    superset: e.supersetWithPrevious ?? false,
   }));
 }
 
@@ -63,7 +65,7 @@ const integer = (value: string) => {
 
 function toBody(lines: readonly Line[]) {
   return {
-    exercises: lines.map((l) => ({
+    exercises: lines.map((l, i) => ({
       exerciseId: l.exerciseId,
       sets: integer(l.sets) ?? 0,
       targetUnit: l.targetUnit,
@@ -73,6 +75,8 @@ function toBody(lines: readonly Line[]) {
       loadUnit: l.loadUnit,
       restSeconds: integer(l.rest),
       instructions: l.instructions.trim() || null,
+      // La première ligne n'a pas de précédent.
+      supersetWithPrevious: i > 0 && l.superset,
     })),
   };
 }
@@ -274,6 +278,14 @@ export function RoutineExercisesEditor({
                         onChange={(e) => update(l.key, { instructions: e.target.value })}
                       />
                     </label>
+                    {i > 0 && (
+                      <label className="toggle" style={{ minHeight: 44 }}>
+                        <input type="checkbox" checked={l.superset} onChange={(e) => update(l.key, { superset: e.target.checked })} />{" "}
+                        <span>
+                          En superset avec l&apos;exercice précédent<span className="sr"> ({label})</span>
+                        </span>
+                      </label>
+                    )}
                     <div className="cluster">
                       <button type="button" className="btn small" disabled={i === 0} onClick={() => move(i, -1)}>
                         Monter<span className="sr"> {label}</span>
@@ -307,6 +319,7 @@ export function RoutineExercisesEditor({
                       loadUnit: lines.at(-1)?.loadUnit ?? "kg",
                       rest: "",
                       instructions: "",
+                      superset: false,
                     },
                   ])
                 }
