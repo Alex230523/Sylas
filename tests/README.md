@@ -22,6 +22,8 @@ SYLAS_E2E_CAPTURES=/tmp/captures npm run test:e2e   # + captures d'écran des lo
 npm run test:e2e -- --project lot-2             # le parcours du lot 2 (le socle passe d'abord, il ouvre la session)
 ```
 
+Lancé dans les 55 minutes avant minuit (heure de Bruxelles), `npm run test:e2e` attend d'abord minuit passé : plusieurs parcours fixent « aujourd'hui » à leur départ et échoueraient en le traversant. `SYLAS_E2E_SANS_ATTENTE=1` lance tout de suite.
+
 ### Le serveur CalDAV de test (Radicale)
 
 `tests/integration/caldav.integration.ts` lance un vrai serveur CalDAV libre pour vérifier l'adaptateur iCloud (découverte, ETag, réponses 412). Installation : `python3 -m pip install --user radicale==3.5.10`. Sans Radicale, ce fichier est sauté en local ; en CI, `SYLAS_TEST_CALDAV=1` le rend obligatoire.
