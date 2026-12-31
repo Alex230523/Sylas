@@ -121,7 +121,6 @@ export async function relayOverview(db: Queryable, now = new Date()): Promise<Re
  * heures. SYLAS ne peut pas aller chercher sur le Mac : la demande attend le passage suivant de la relève,
  * qui la reçoit en réponse à sa vérification et recule son curseur. Il faut la relève 2.4 au moins.
  */
-export const CATCHUP_HOURS = [24, 72] as const;
 export const CATCHUP_MIN_VERSION = "2.4";
 
 export const catchupInput = z.strictObject({ hours: z.union([z.literal(24), z.literal(72)]) });

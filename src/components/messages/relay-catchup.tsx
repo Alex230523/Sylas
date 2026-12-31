@@ -1,10 +1,13 @@
 "use client";
 
 import { formatAgo } from "@/components/format";
-import { CATCHUP_HOURS, type RelayCatchup } from "@/domains/messages/relay";
+import type { RelayCatchup } from "@/domains/messages/relay";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
 
+// Les durées proposées (celles que `catchupInput` accepte) : écrites ici, car ce composant du navigateur ne peut
+// pas lire une valeur du fichier du serveur sans embarquer son accès à la base.
+const CATCHUP_HOURS = [24, 72] as const;
 const LABEL: Record<number, string> = { 24: "les dernières 24 heures", 72: "les 3 derniers jours" };
 
 /**
