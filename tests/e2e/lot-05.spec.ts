@@ -1248,6 +1248,11 @@ test("plan 41 : séries réelles, dernière fois et records, correction, exercic
   await expect(bench.getByText("Série 4 : 10 × 62,5 kg")).toBeVisible();
   await expect(bench.getByRole("button", { name: /^Série 5 faite/ })).toBeVisible();
 
+  // Les séances de la même semaine, une ligne chacune : celle-ci marquée, les autres en lien.
+  const weekPanel = page.getByRole("region", { name: /^Cette semaine-là/ });
+  await expect(weekPanel.locator("[aria-current='page']")).toHaveText("Séance A — Poussée");
+  await expect(weekPanel.getByRole("listitem").filter({ hasText: "Séance A — Poussée" }).first()).toContainText("Faite");
+
   // Sur un écran large, les séries d'un exercice se rangent côte à côte ; sur téléphone, l'une sous l'autre.
   const rows = bench.getByRole("list", { name: "Séries de Développé couché" }).locator("> li");
   const tops = async () => Promise.all([0, 1].map(async (i) => Math.round((await rows.nth(i).boundingBox())!.y)));

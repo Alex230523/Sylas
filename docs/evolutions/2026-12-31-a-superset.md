@@ -26,7 +26,11 @@ Suite de la maquette des séances de salle validée par Alex le 30/12 (https://c
 - La saisie libre (série en plus, secondes ou mètres) reste là, repliée sous « Noter autrement ». Un exercice sans conseil (hors modèle, ou en secondes) garde la saisie libre telle qu'avant.
 - Testé : bout en bout `lot-5` (quatre cases pré-remplies, trois séries notées depuis leurs cases, une série annulée qui rend une case, accessibilité).
 
+## Suite du même jour : les séances de la semaine dans la fiche
+
+- La fiche d'une séance a un panneau « Cette semaine-là » : les séances du lundi au dimanche de cette semaine (faites, à confirmer, prévues), une ligne chacune, dans l'ordre des jours. Celle qu'on regarde est marquée ; les autres sont des liens. Lecture seule, avec les lectures existantes (`listWorkouts`, `listPlannedSessions`).
+- Testé : bout en bout `lot-5`.
+
 ## Reste, de la maquette
 
-- De l'écran 5 : la liste des séances de la semaine à gauche de la fiche. La fiche garde sa mise en page (séries à gauche, silhouette à droite).
-- L'agenda montre déjà la séance sur une ligne (« Séance prévue : … ») : rien à y changer.
+- Rien de connu. La fiche garde sa mise en page (séries à gauche, silhouette à droite) plutôt que les deux colonnes exactes de l'écran 5.
