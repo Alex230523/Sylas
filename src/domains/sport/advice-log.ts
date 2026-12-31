@@ -1,32 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { decryptField, encryptField, type Keyring } from "../../lib/crypto/field-encryption";
 import type { Queryable } from "../../lib/db";
+import type { AdviceDecision, AdviceKind, AdviceScope, AdviceSource } from "./advice-labels";
 
 /**
  * Historique du conseiller sport (31/12/2026) : ce que le conseiller a dit — une règle de SYLAS ou un texte de
  * l'IA — et ce qu'Alex en a fait. Un conseil ne s'écrit qu'une fois (`dedupeKey`) : c'est aussi ce qui empêche
  * une proposition refusée de revenir. Le texte nomme des séances et parle de la forme : il est chiffré.
  */
-export const ADVICE_SOURCES = ["rule", "ai"] as const;
-export const ADVICE_SCOPES = ["week", "gym", "run"] as const;
-export const ADVICE_KINDS = ["text", "add", "move", "cancel", "load"] as const;
-export const ADVICE_DECISIONS = ["read", "accepted", "refused"] as const;
-export type AdviceSource = (typeof ADVICE_SOURCES)[number];
-export type AdviceScope = (typeof ADVICE_SCOPES)[number];
-export type AdviceKind = (typeof ADVICE_KINDS)[number];
-export type AdviceDecision = (typeof ADVICE_DECISIONS)[number];
-
-export const ADVICE_SCOPE_LABELS: Record<AdviceScope, string> = { week: "Semaine", gym: "Salle", run: "Course" };
-export const ADVICE_SOURCE_LABELS: Record<AdviceSource, string> = { rule: "Règle", ai: "IA" };
-export const ADVICE_KIND_LABELS: Record<AdviceKind, string> = {
-  text: "Avis",
-  add: "Ajouter",
-  move: "Déplacer",
-  cancel: "Annuler",
-  load: "Charge",
-};
-export const ADVICE_DECISION_LABELS: Record<AdviceDecision, string> = { read: "Lu", accepted: "Accepté", refused: "Refusé" };
-
 export type AdviceBody = { title: string; why: string };
 export type AdviceRecord = {
   source: AdviceSource;

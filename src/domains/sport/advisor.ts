@@ -5,7 +5,8 @@ import { withTransaction, type Queryable } from "../../lib/db";
 import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
 import { localDate, startOfWeek } from "../../lib/time";
-import { decidedKeys, forgetAdvice, recordAdvice, type AdviceKind, type AdviceSource } from "./advice-log";
+import type { AdviceKind, AdviceSource } from "./advice-labels";
+import { decidedKeys, forgetAdvice, recordAdvice } from "./advice-log";
 import { applyAdvicePlan, readAdvice } from "./ai-advice";
 import { dayLabel } from "./coach";
 import { shiftPlannedSession } from "./planning";
@@ -65,10 +66,10 @@ async function resolve(
       });
     } else notes.push({ title: text.title, why: text.reason });
   }
-  // Une séance déjà déplacée par une règle ne reçoit pas en plus une séance de l'IA le jour où elle arrive.
-  const taken = new Set(lines.flatMap((l) => (l.op === "shift" ? [l.date] : [])));
+  // Une règle et l'IA peuvent viser le même jour : les deux se montrent, Alex choisit. Accepter les deux est
+  // refusé au moment d'inscrire (« tu as déjà une séance prévue ce jour-là »), et rien n'est alors écrit.
   for (const l of stored?.plan ?? []) {
-    if (l.appliedAt || !l.time || l.date <= today || taken.has(l.date)) continue;
+    if (l.appliedAt || !l.time || l.date <= today) continue;
     lines.push({
       key: `ai:add:${stored!.generatedAt.toISOString()}:${l.key}`,
       source: "ai",

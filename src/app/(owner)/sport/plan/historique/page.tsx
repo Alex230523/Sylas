@@ -8,9 +8,9 @@ import {
   ADVICE_SCOPE_LABELS,
   ADVICE_SCOPES,
   ADVICE_SOURCE_LABELS,
-  listAdviceLog,
   type AdviceScope,
-} from "@/domains/sport/advice-log";
+} from "@/domains/sport/advice-labels";
+import { listAdviceLog } from "@/domains/sport/advice-log";
 import { getKeyring, getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 

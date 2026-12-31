@@ -3,7 +3,7 @@
 import Link from "@/components/link";
 import { Empty } from "@/components/hud";
 import { formatDayTime } from "@/components/format";
-import { ADVICE_KIND_LABELS, ADVICE_SOURCE_LABELS } from "@/domains/sport/advice-log";
+import { ADVICE_KIND_LABELS, ADVICE_SOURCE_LABELS } from "@/domains/sport/advice-labels";
 import type { WeekAdvisor } from "@/domains/sport/advisor";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
