@@ -86,5 +86,6 @@ Une fiche par choix structurant, pour savoir dans dix ans **pourquoi** SYLAS est
 | 0080 | [Listes de courses par magasin, « à ranger », et lien avec l'agenda](0080-listes-de-courses-par-magasin.md)                                   | Acceptée                           |
 | 0081 | [La wishlist partagée par un lien, sans compte : une seule adresse ouverte](0081-wishlist-par-un-lien-public.md)                              | Acceptée                           |
 | 0082 | [Conseil sport par IA : le cardio et les notes de séance partent aussi, bilan du mois](0082-conseil-sport-cardio-notes-bilan-du-mois.md)      | Acceptée (amende 0079)             |
+| 0083 | [Conseil sport par IA : réécrit seul après chaque séance](0083-conseil-sport-reecrit-apres-chaque-seance.md)                                  | Acceptée (amende 0079)             |
 
 Nouvelle fiche : copier [0000-modele.md](0000-modele.md), prendre le numéro suivant, l'ajouter à ce tableau dans la même pull request que le code concerné.

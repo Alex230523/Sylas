@@ -337,6 +337,17 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = [
     defaultEnabled: true,
   },
   {
+    id: "conseil-apres-seance",
+    name: "Conseil réécrit après chaque séance",
+    description:
+      "Quand une séance récente arrive (montre, salle confirmée, saisie, fichier), le conseil sport par IA se réécrit seul, pour qu'il connaisse toujours ta dernière séance. Seulement si « Sport et forme » est coché pour un fournisseur dans Réglages › IA ; plusieurs séances reçues d'un coup ne font qu'une réécriture.",
+    lot: 5,
+    modules: ["sport"],
+    events: ["sport.workout_recorded"],
+    defaultEnabled: true,
+    ai: "conseil-sport",
+  },
+  {
     id: "seance-adaptee",
     name: "Séance adaptée à la forme",
     description:
