@@ -44,33 +44,33 @@ Tout ce qui parle à Claude : la passerelle unique, le client de l'API, les mod�
 
 Chaque appel déclare un usage (`PURPOSES`, `models.ts`), qui fixe le modèle, l'effort et la réflexion, et regroupe la dépense dans Réglages › IA :
 
-| Usage           | Modèle     | Pour                                                                                      |
-| --------------- | ---------- | ----------------------------------------------------------------------------------------- |
-| `tri`           | Haiku 5.5  | Tri des mails                                                                             |
-| `captures`      | Haiku 5.5  | Tri des captures (Siri, partage)                                                          |
-| `digest`        | Haiku 5.5  | Digest des newsletters                                                                    |
-| `evaluation`    | Haiku 5.5  | Jeu de test du tri                                                                        |
-| `brouillon`     | Sonnet 5.5 | Brouillons de réponse, relances                                                           |
-| `briefing`      | Sonnet 5.5 | Briefing du matin                                                                         |
-| `revue`         | Sonnet 5.5 | Revue du dimanche                                                                         |
-| `point-hebdo`   | Sonnet 5.5 | Point hebdo du méga hub                                                                   |
-| `assistant`     | Sonnet 5.5 | Chat et « Dis Siri, SYLAS »                                                               |
-| `message`       | Sonnet 5.5 | Messages proposés (CRM, lot 3)                                                            |
-| `transactions`  | Haiku 5.5  | Classement des transactions (lot 4)                                                       |
-| `reservations`  | Haiku 5.5  | Lecture des mails de réservation (lot 6)                                                  |
-| `idee-du-mois`  | Haiku 5.5  | Idée du mois (lot 6)                                                                      |
-| `compte-rendu`  | Sonnet 5.5 | Compte rendu d'un mémo de réunion (lot 7)                                                 |
-| `conseil-sport` | Sonnet 5.5 | Conseil sport, à la demande ; catégorie « Sport et forme », éteinte par défaut (ADR 0079) |
-| `terrains`      | Haiku 5.5  | Lecture des alertes immobilières (lot 7)                                                  |
-| `trouvailles`   | Haiku 5.5  | Rangement des trouvailles (lot 11)                                                        |
-| `genres`        | Haiku 5.5  | Genre des livres (lot 12)                                                                 |
-| `depot`         | Haiku 5.5  | Tri d'un dépôt (zone « Déposer »)                                                         |
-| `documents`     | Haiku 5.5  | Lecture des documents déposés                                                             |
-| `ticket`        | Haiku 5.5  | Ticket d'achat d'un objet de l'inventaire                                                 |
-| `carnet`        | Sonnet 5.5 | Carnet de voyage (lot 6)                                                                  |
-| `recap`         | Sonnet 5.5 | Texte du cadre de l'année (lot 6)                                                         |
-| `synonymes`     | Haiku 5.5  | Synonymes (assistant de rédaction)                                                        |
-| `redaction`     | Sonnet 5.5 | Assistant de rédaction (V7, M10)                                                          |
+| Usage           | Modèle     | Pour                                                                                                                                                                                                                        |
+| --------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tri`           | Haiku 5.5  | Tri des mails                                                                                                                                                                                                               |
+| `captures`      | Haiku 5.5  | Tri des captures (Siri, partage)                                                                                                                                                                                            |
+| `digest`        | Haiku 5.5  | Digest des newsletters                                                                                                                                                                                                      |
+| `evaluation`    | Haiku 5.5  | Jeu de test du tri                                                                                                                                                                                                          |
+| `brouillon`     | Sonnet 5.5 | Brouillons de réponse, relances                                                                                                                                                                                             |
+| `briefing`      | Sonnet 5.5 | Briefing du matin                                                                                                                                                                                                           |
+| `revue`         | Sonnet 5.5 | Revue du dimanche                                                                                                                                                                                                           |
+| `point-hebdo`   | Sonnet 5.5 | Point hebdo du méga hub                                                                                                                                                                                                     |
+| `assistant`     | Sonnet 5.5 | Chat et « Dis Siri, SYLAS »                                                                                                                                                                                                 |
+| `message`       | Sonnet 5.5 | Messages proposés (CRM, lot 3)                                                                                                                                                                                              |
+| `transactions`  | Haiku 5.5  | Classement des transactions (lot 4)                                                                                                                                                                                         |
+| `reservations`  | Haiku 5.5  | Lecture des mails de réservation (lot 6)                                                                                                                                                                                    |
+| `idee-du-mois`  | Haiku 5.5  | Idée du mois (lot 6)                                                                                                                                                                                                        |
+| `compte-rendu`  | Sonnet 5.5 | Compte rendu d'un mémo de réunion (lot 7)                                                                                                                                                                                   |
+| `conseil-sport` | Sonnet 5.5 | Conseil sport, à la demande ; catégorie « Sport et forme », éteinte par défaut (ADR 0079) ; depuis l'ADR 0082, les faits portent aussi le cardio moyen, le ressenti, la note raccourcie des séances et les chiffres du mois |
+| `terrains`      | Haiku 5.5  | Lecture des alertes immobilières (lot 7)                                                                                                                                                                                    |
+| `trouvailles`   | Haiku 5.5  | Rangement des trouvailles (lot 11)                                                                                                                                                                                          |
+| `genres`        | Haiku 5.5  | Genre des livres (lot 12)                                                                                                                                                                                                   |
+| `depot`         | Haiku 5.5  | Tri d'un dépôt (zone « Déposer »)                                                                                                                                                                                           |
+| `documents`     | Haiku 5.5  | Lecture des documents déposés                                                                                                                                                                                               |
+| `ticket`        | Haiku 5.5  | Ticket d'achat d'un objet de l'inventaire                                                                                                                                                                                   |
+| `carnet`        | Sonnet 5.5 | Carnet de voyage (lot 6)                                                                                                                                                                                                    |
+| `recap`         | Sonnet 5.5 | Texte du cadre de l'année (lot 6)                                                                                                                                                                                           |
+| `synonymes`     | Haiku 5.5  | Synonymes (assistant de rédaction)                                                                                                                                                                                          |
+| `redaction`     | Sonnet 5.5 | Assistant de rédaction (V7, M10)                                                                                                                                                                                            |
 
 Opus 5.5 est réservé aux gros travaux ponctuels (aucun usage au lot 2).
 

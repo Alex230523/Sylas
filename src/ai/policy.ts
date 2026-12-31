@@ -24,7 +24,7 @@ export const CATEGORY_LABELS: Record<DataCategory, string> = {
   personnelle: "Personnelles",
   tiers: "De tiers (mails, documents)",
   finances: "Finances",
-  sante: "Sport et forme (séances, sommeil, forme du jour)",
+  sante: "Sport et forme (séances, cardio et notes de séance, sommeil, forme du jour)",
 };
 
 export const PROVIDER_IDS = ["anthropic", "ollama"] as const;

@@ -1711,6 +1711,7 @@ test("conseil sport par IA : éteint par défaut, demandé une fois « Sport et 
       reply.json({
         overview: { headline: "Tu es dans le rythme", text: "Deux sorties cette semaine. Garde la prochaine facile." },
         week: { text: "Quatre semaines régulières, la course monte doucement." },
+        month: { text: "Un mois régulier, la course en hausse." },
         gym: { review: "", next: [] },
         run: {
           gap: "Ton allure se rapproche de celle visée.",
@@ -1728,6 +1729,10 @@ test("conseil sport par IA : éteint par défaut, demandé une fois « Sport et 
     await expect(advice.getByText("Tu es dans le rythme")).toBeVisible();
     await expect(advice.getByText("Quatre semaines régulières, la course monte doucement.")).toBeVisible();
     await expect(advice.getByText(/Écrit par l'IA .* Un avis, pas une consigne\./)).toBeVisible();
+    // Bilan du mois (lot 5 de la refonte) : les chiffres de SYLAS, puis la phrase de l'IA.
+    const month = page.getByRole("region", { name: /^Bilan de / });
+    await expect(month.getByText("Jours actifs")).toBeVisible();
+    await expect(month.getByText("Un mois régulier, la course en hausse.")).toBeVisible();
     await expectNoA11yViolations(page);
     if (process.env.SYLAS_E2E_CAPTURES)
       await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/conseil-ia-apercu.png`, fullPage: true });

@@ -28,7 +28,9 @@ import { upcomingPlanned } from "@/domains/sport/planning";
 import { PLAN_SECTIONS } from "@/domains/sport/running";
 import { listStravaActivities, stravaActivityUrl } from "@/domains/sport/strava";
 import { listWorkouts, rotationState, workoutFacts } from "@/domains/sport/workouts";
-import { AiAdvice } from "@/components/sport/ai-advice";
+import { AiAdvice, AiMonthText } from "@/components/sport/ai-advice";
+import { MonthSummaryPanel } from "@/components/sport/month-summary";
+import { monthSummary } from "@/domains/sport/month-summary";
 import { adviceAvailability, readAdvice } from "@/domains/sport/ai-advice";
 import { getKeyring, getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -64,6 +66,7 @@ export default async function SportPage({ searchParams }: { searchParams: Promis
   // Toutes les séances faites : douze semaines de volume, et les records, qui se calculent sur tout l'historique.
   const allFacts = await workoutFacts(pool);
   const records = recentRecords(allFacts);
+  const month = monthSummary(allFacts, today);
   const summary = overview(
     facts,
     period,
@@ -124,6 +127,17 @@ export default async function SportPage({ searchParams }: { searchParams: Promis
         <AiAdvice section="overview" availability={availability} stored={advice} />
         <Panel id="apercu" title="Aperçu" span={12} aside={<span className="tiny">{period} derniers jours</span>}>
           <OverviewPanel overview={summary} base="/sport" />
+        </Panel>
+        {/* Refonte du 30/12/2026 (idée retenue par Alex) : le bilan du mois, dans l'Aperçu. */}
+        <Panel
+          id="bilan-mois"
+          title={`Bilan de ${month.label}`}
+          span={12}
+          aside={month.complete ? <span className="tiny">mois terminé</span> : undefined}
+        >
+          <MonthSummaryPanel month={month}>
+            <AiMonthText stored={advice} />
+          </MonthSummaryPanel>
         </Panel>
 
         {/* Maquette validée le 24/12 : le volume des douze dernières semaines et les derniers records, sur la page d'accueil du sport. */}

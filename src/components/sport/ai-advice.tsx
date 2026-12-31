@@ -17,6 +17,15 @@ function Signature({ stored, availability }: { stored: StoredAdvice; availabilit
       <span className="tiny soft">
         Écrit par l&apos;IA {formatAgo(stored.generatedAt)}, d&apos;après tes séances (jusqu&apos;au {formatDay(stored.factsDay)}). Un avis,
         pas une consigne.
+        {stored.newSessions > 0 && (
+          <>
+            {" "}
+            <b>
+              {stored.newSessions} séance{stored.newSessions > 1 ? "s" : ""} faite{stored.newSessions > 1 ? "s" : ""} depuis
+            </b>{" "}
+            : il ne {stored.newSessions > 1 ? "les" : "la"} connaît pas encore.
+          </>
+        )}
       </span>
       {availability.available && <AiAdviceRefresh label="Actualiser" />}
     </div>
@@ -34,8 +43,8 @@ export function AiAdvice({ section, availability, stored }: Props) {
           {availability.available ? (
             <div className="stack">
               <p className="tiny soft">
-                {availability.providerLabel} lit tes quatre dernières semaines (séances, séries, objectifs, forme du jour, sommeil) et écrit
-                un avis.{" "}
+                {availability.providerLabel} lit tes quatre dernières semaines (séances avec leur cardio moyen, ton ressenti et tes notes,
+                séries, objectifs, forme du jour, sommeil) et écrit un avis.{" "}
                 {availability.local ? "Ollama tourne chez toi : rien ne quitte ta machine." : "Ces faits partent chez ce fournisseur."}{" "}
                 Jamais les données de Strava.
               </p>
@@ -162,5 +171,19 @@ export function AiAdvice({ section, availability, stored }: Props) {
         <Signature stored={stored!} availability={availability} />
       </div>
     </Panel>
+  );
+}
+
+/** Le bilan du mois écrit par l'IA, sous les chiffres calculés par SYLAS ; rien tant qu'aucun conseil ne le contient. */
+export function AiMonthText({ stored }: { stored: StoredAdvice | null }) {
+  const text = stored?.advice.month?.text;
+  if (!text) return null;
+  return (
+    <div className="stack" style={{ gap: 4 }}>
+      <p style={{ margin: 0 }}>{text}</p>
+      <p className="tiny soft" style={{ margin: 0 }}>
+        Écrit par l&apos;IA {formatAgo(stored!.generatedAt)}, d&apos;après les chiffres ci-dessus. Un avis, pas une consigne.
+      </p>
+    </div>
   );
 }

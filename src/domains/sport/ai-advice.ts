@@ -12,6 +12,7 @@ import {
   adviceResultSchema,
   adviceSystemPrompt,
   adviceUserContent,
+  SPORT_ADVICE_FACTS_REVISION,
   SPORT_ADVICE_PROMPT_VERSION,
   type AdviceFacts,
   type SportAdvice,
@@ -20,7 +21,11 @@ import { loadProviders, loadRoute } from "../../ai/routing";
 import { busyBetween } from "../calendar/events";
 import { readSleepHours } from "../health/metrics";
 import { DEFAULT_TIME, dayLabel, findSlot, ROUTINE_MINUTES, usualTime } from "./coach";
-import { sportLabel, type Sport } from "./format";
+import { stripControl } from "../../ai/untrusted";
+import { feelingLabel, sportLabel, type Sport } from "./format";
+import { monthSummary } from "./month-summary";
+import type { WorkoutFact } from "./progress";
+import { workoutFacts } from "./workouts";
 import { listGoals } from "./goals";
 import { formatSet } from "./performance";
 import { getSportSettings, listRoutines } from "./plan";
@@ -38,8 +43,9 @@ import { exerciseHistory, listWorkoutSets } from "./sets";
  *
  * Ce qui part : des faits sur les quatre dernières semaines — séances de SYLAS (Apple Santé, saisie, fichiers,
  * archive), séries de la dernière séance de salle, objectifs de course, forme du jour, sommeil des sept
- * dernières nuits. Ce qui ne part jamais : le cache de l'API Strava (accord de l'API, ADR 0028), les traces
- * (lieux), les notes, la fréquence cardiaque, le reste de la zone santé.
+ * dernières nuits ; depuis le 31/12/2026 (ADR 0082, « oui » d'Alex) : la fréquence cardiaque moyenne et
+ * maximale de chaque séance, son ressenti, sa note raccourcie, et les chiffres du mois. Ce qui ne part
+ * jamais : le cache de l'API Strava (accord de l'API, ADR 0028), les traces (lieux), le reste de la zone santé.
  *
  * Rien ne part tant qu'Alex n'a pas coché « Sport et forme » pour un fournisseur dans Réglages › IA. Le conseil
  * s'écrit à sa demande (un bouton) : pas d'appel automatique, donc pas de dépense surprise.
@@ -58,11 +64,41 @@ type RecentRow = {
   distance_m: number | null;
   routine_name: string | null;
   gym: boolean;
+  avg_hr: number | null;
+  max_hr: number | null;
+  feeling: number | null;
+  notes: string | null;
 };
+
+/** Une note de séance part raccourcie : assez pour le sens, pas un journal entier. */
+export const ADVICE_NOTE_MAX = 240;
 
 function paceOf(distanceM: number | null, seconds: number | null): string | null {
   if (!distanceM || !seconds || distanceM < 500) return null;
   return targetPace(distanceM, seconds);
+}
+
+function monthFacts(facts: readonly WorkoutFact[], today: string): NonNullable<AdviceFacts["month"]> {
+  const m = monthSummary(facts, today);
+  const hours = (minutes: number) => round1(minutes / 60);
+  return {
+    label: m.label,
+    complete: m.complete,
+    sessions: m.current.sessions,
+    activeDays: m.current.activeDays,
+    hours: hours(m.current.minutes),
+    gymSessions: m.current.gymSessions,
+    runs: m.current.runs,
+    runKm: m.current.runKm,
+    previous: {
+      label: m.previousLabel,
+      sessions: m.previous.sessions,
+      hours: hours(m.previous.minutes),
+      gymSessions: m.previous.gymSessions,
+      runs: m.previous.runs,
+      runKm: m.previous.runKm,
+    },
+  };
 }
 
 /** Une séance du catalogue : la référence que l'IA voit, et ce que SYLAS inscrira. */
@@ -116,7 +152,8 @@ export async function adviceFacts(
     await db.query<RecentRow>(
       `SELECT w.item_id, to_char(w.started_at AT TIME ZONE $1, 'YYYY-MM-DD') AS day, w.sport, w.duration_seconds, w.distance_m,
               coalesce(w.routine_snapshot->>'name', r.name) AS routine_name,
-              (w.routine_id IS NOT NULL OR w.source = 'basic_fit' OR w.sport = 'strength') AS gym
+              (w.routine_id IS NOT NULL OR w.source = 'basic_fit' OR w.sport = 'strength') AS gym,
+              w.avg_hr, w.max_hr, w.feeling, w.notes
          FROM workouts w JOIN items i ON i.id = w.item_id LEFT JOIN sport_routines r ON r.id = w.routine_id
         WHERE w.status = 'done' AND i.archived_at IS NULL AND w.started_at >= $2
         ORDER BY w.started_at DESC`,
@@ -187,7 +224,12 @@ export async function adviceFacts(
       km: r.distance_m ? round1(r.distance_m / 1000) : null,
       pace: r.sport === "running" ? paceOf(r.distance_m, r.duration_seconds) : null,
       routine: r.routine_name,
+      avgHr: r.avg_hr,
+      maxHr: r.max_hr,
+      feeling: feelingLabel(r.feeling),
+      note: r.notes?.trim() ? stripControl(r.notes).replace(/\s+/g, " ").trim().slice(0, ADVICE_NOTE_MAX) : null,
     })),
+    month: monthFacts(await workoutFacts(db, { from: addDays(today, -70), to: today }), today),
     planned: planned
       .filter((p) => p.state === "upcoming")
       .slice(0, 10)
@@ -259,7 +301,14 @@ export type PlanLine = {
 
 type StoredPayload = { advice: SportAdvice; exercises: Record<string, string>; plan?: PlanLine[] };
 
-export type StoredAdvice = StoredPayload & { plan: PlanLine[]; generatedAt: Date; factsDay: string; provider: string };
+export type StoredAdvice = StoredPayload & {
+  plan: PlanLine[];
+  generatedAt: Date;
+  factsDay: string;
+  provider: string;
+  /** Séances faites ou saisies depuis que le conseil a été écrit : il ne les connaît pas (lot 5 de la refonte). */
+  newSessions: number;
+};
 
 /** L'heure habituelle de chaque section, d'après les débuts des huit dernières semaines. */
 async function usualTimes(db: Queryable, today: string): Promise<Record<"salle" | "course", string>> {
@@ -300,7 +349,21 @@ export async function readAdvice(db: Queryable, keyring: Keyring): Promise<Store
   ).rows[0];
   if (!row) return null;
   const payload = JSON.parse(decryptField(keyring, row.advice_enc, ADVICE_CONTEXT)) as StoredPayload;
-  return { ...payload, plan: payload.plan ?? [], generatedAt: row.generated_at, factsDay: row.facts_day, provider: row.provider };
+  const since = (
+    await db.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM workouts w JOIN items i ON i.id = w.item_id
+        WHERE w.status = 'done' AND i.archived_at IS NULL AND (i.created_at > $1 OR coalesce(w.ended_at, w.started_at) > $1)`,
+      [row.generated_at],
+    )
+  ).rows[0]!.n;
+  return {
+    ...payload,
+    plan: payload.plan ?? [],
+    generatedAt: row.generated_at,
+    factsDay: row.facts_day,
+    provider: row.provider,
+    newSessions: since,
+  };
 }
 
 /** Efface le conseil gardé (Alex décoche la catégorie, ou n'en veut plus). */
@@ -328,7 +391,7 @@ export async function refreshAdvice(pool: Pool, ai: AiDeps, actor: Actor, today 
         exerciseRefs,
         catalogue.map((c) => c.ref),
       ),
-      maxTokens: 1800,
+      maxTokens: 2100,
       actor,
     },
     (raw) =>
@@ -370,11 +433,16 @@ export async function refreshAdvice(pool: Pool, ai: AiDeps, actor: Actor, today 
      ON CONFLICT (id) DO UPDATE SET generated_at = now(), facts_day = EXCLUDED.facts_day, advice_enc = EXCLUDED.advice_enc,
        provider = EXCLUDED.provider, prompt_version = EXCLUDED.prompt_version
      RETURNING generated_at`,
-    [today, encryptField(ai.keyring, JSON.stringify(payload), ADVICE_CONTEXT), result.provider, SPORT_ADVICE_PROMPT_VERSION],
+    [
+      today,
+      encryptField(ai.keyring, JSON.stringify(payload), ADVICE_CONTEXT),
+      result.provider,
+      `${SPORT_ADVICE_PROMPT_VERSION}+${SPORT_ADVICE_FACTS_REVISION}`,
+    ],
   );
   // L'audit note qu'un conseil a été demandé et à qui ; jamais son texte ni un chiffre.
   await audit(pool, { actor, action: "sport.ai_advice_generated", details: { provider: result.provider } });
-  return { ...payload, plan, generatedAt: row.rows[0]!.generated_at, factsDay: today, provider: result.provider };
+  return { ...payload, plan, generatedAt: row.rows[0]!.generated_at, factsDay: today, provider: result.provider, newSessions: 0 };
 }
 
 /**
