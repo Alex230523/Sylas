@@ -7881,6 +7881,64 @@ tr[aria-current="true"] td {
   }
 }
 
+/* Fiche d'une séance : allure au kilomètre et zones cardiaques (31/12/2026). */
+.split-bar {
+  display: block;
+  margin-top: 4px;
+  height: 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 45%, var(--panel-raised));
+}
+.split-table tr[data-mark="fast"] .split-bar {
+  background: var(--success);
+}
+.split-table tr[data-mark="slow"] .split-bar {
+  background: var(--warn);
+}
+.zone-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.zone-list > li {
+  display: grid;
+  grid-template-columns: minmax(130px, 1fr) minmax(80px, 2fr) minmax(170px, auto);
+  gap: 10px;
+  align-items: center;
+}
+.zone-track {
+  display: block;
+  height: 10px;
+  border-radius: 6px;
+  background: var(--panel-raised);
+  overflow: hidden;
+}
+.zone-fill {
+  display: block;
+  height: 100%;
+  background: var(--sky-ink);
+}
+.zone-list > li[data-zone="2"] .zone-fill {
+  background: var(--success);
+}
+.zone-list > li[data-zone="3"] .zone-fill {
+  background: var(--orange);
+}
+.zone-list > li[data-zone="4"] .zone-fill {
+  background: var(--warn);
+}
+.zone-list > li[data-zone="5"] .zone-fill {
+  background: var(--danger);
+}
+@media (max-width: 700px) {
+  .zone-list > li {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}
+
 /* Fiche d'une séance (refonte du 30/12/2026) : carte, chiffres en tuiles, profil. */
 .workout-sheet-map {
   overflow: hidden;

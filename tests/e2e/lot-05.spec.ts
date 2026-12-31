@@ -1809,7 +1809,7 @@ test("importer des courses : un fichier .gpx crée la sortie avec sa trace, rejo
   const files = page.getByRole("region", { name: /^Fichier d'une sortie/ });
   const picker = files.getByLabel("Fichiers d'activité (.gpx, .tcx, .fit)");
   await picker.setInputFiles([
-    { name: "sortie-fictive.gpx", mimeType: "application/gpx+xml", buffer: Buffer.from(gpxTrack(start, 61)) },
+    { name: "sortie-fictive.gpx", mimeType: "application/gpx+xml", buffer: Buffer.from(gpxTrack(start, 61, { hr: 150 })) },
     { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("bonjour") },
   ]);
   const sent = files.getByRole("list", { name: "Fichiers envoyés" });
@@ -1829,6 +1829,23 @@ test("importer des courses : un fichier .gpx crée la sortie avec sa trace, rejo
   // La séance s'ouvre depuis la ligne, et dit d'où elle vient.
   await sent.getByRole("link", { name: "voir la séance" }).click();
   await expect(page.getByText("Fichier importé")).toBeVisible();
+  // Sa fiche : l'allure de chaque kilomètre et les zones cardiaques, gardées à l'import (31/12/2026).
+  const fileId = (
+    await pool.query<{ item_id: string }>(`SELECT item_id FROM workouts WHERE source = 'file' ORDER BY started_at DESC LIMIT 1`)
+  ).rows[0]!.item_id;
+  await pool.query(`UPDATE workouts SET max_hr = 188 WHERE item_id = $1`, [fileId]);
+  await page.goto(`/sport/seances/${fileId}/fiche`);
+  const splits = page.getByRole("region", { name: "Allure au kilomètre" });
+  await expect(splits.getByRole("row")).toHaveCount(7);
+  await expect(splits.getByRole("row").nth(1)).toContainText(/[45]:\d\d \/km/);
+  await expect(splits.getByRole("row").nth(1)).toContainText("150 bpm");
+  const zones = page.getByRole("list", { name: "Temps passé dans chaque zone cardiaque" });
+  // 150 battements pour un maximum de 188 : entre 70 % (132) et 80 % (150)… la tranche 150 à 154 tombe en zone 4.
+  await expect(zones.getByRole("listitem").nth(3)).toContainText("100 %");
+  await expect(page.getByText("maximum observé : 188 bpm")).toBeVisible();
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/sport-allure-zones.png`, fullPage: true });
   // Cette sortie fictive ne doit pas compter dans la semaine des parcours suivants (Aujourd'hui, aperçus).
   await pool.query(`UPDATE items SET archived_at = now() WHERE id IN (SELECT item_id FROM workouts WHERE source = 'file')`);
 });
