@@ -24,6 +24,7 @@ import {
   setGoalStep,
   updateGoal,
 } from "../domains/sport/goals";
+import { applyRoutineLoads } from "../domains/sport/routine-loads";
 import { decideAdviceSchema, decideWeekAdvice, forgetAdviceHistory } from "../domains/sport/advisor";
 import { linkGoalMail, placeRaceInAgenda, raceEventOf, removeRaceEvent, syncRaceEvent, unlinkGoalMail } from "../domains/sport/goal-links";
 import {
@@ -321,6 +322,18 @@ export const forgetAdviceAction = defineAction({
   agents: "forbidden",
   input: z.strictObject({ id: z.union([z.uuid(), z.literal("all")]) }),
   run: ({ db, actor }, input) => forgetAdviceHistory(db, input.id, actor),
+});
+
+// Écrire dans une séance type les charges proposées par la règle de progression : le plan d'Alex change pour
+// toutes les fois suivantes, c'est sa décision.
+export const applyRoutineLoadsAction = defineAction({
+  name: "sport.routine.apply_loads",
+  module: "sport",
+  summary: "Écrire dans une séance type les charges proposées par la règle de progression",
+  effect: "update",
+  agents: "forbidden",
+  input: z.strictObject({ id }),
+  run: (ctx, input) => applyRoutineLoads(ctx.db, keyringOf(ctx), input.id, ctx.actor),
 });
 
 // « C'est fait » déclare ce qu'Alex a fait : interdit aux agents, comme ajouter une séance.

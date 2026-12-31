@@ -8,6 +8,8 @@ import type { WeekAdvisor } from "@/domains/sport/advisor";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
 
+const ACCEPTED = { move: "Séance déplacée.", add: "Séance inscrite à l'agenda.", cancel: "Séance annulée." } as const;
+
 /**
  * Le conseil de la semaine (31/12/2026, maquette « Un seul conseiller ») : le texte d'ensemble, puis les
  * propositions, d'où qu'elles viennent — règle de SYLAS ou IA —, chacune avec « Accepter » et « Refuser ».
@@ -55,7 +57,7 @@ export function WeekAdvisorBlock({ advisor }: { advisor: WeekAdvisor }) {
                   className="btn small primary"
                   disabled={busy}
                   aria-label={`Accepter : ${l.title}`}
-                  onClick={() => decide([l.key], "accepted", l.kind === "move" ? "Séance déplacée." : "Séance inscrite à l'agenda.")}
+                  onClick={() => decide([l.key], "accepted", ACCEPTED[l.kind])}
                 >
                   Accepter
                 </button>

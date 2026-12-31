@@ -2,13 +2,12 @@ import { TabLinks } from "@/components/hud";
 
 /**
  * Sous-onglets d'Aperçu (refonte des écrans Sport, 30/12/2026) : ce qui vaut pour tout le sport, quelle que
- * soit l'activité — le plan, les progrès, les objectifs, le matériel, le journal des séances, les conseils.
+ * soit l'activité — le plan, les progrès, les objectifs, le matériel, le journal des séances. Les conseils sont dans Plan (31/12/2026).
  * Les adresses ne changent pas : seules la place et la présentation des liens changent.
  */
 const TABS = [
   { id: "apercu", href: "/sport", label: "Vue d'ensemble" },
   { id: "plan", href: "/sport/plan", label: "Plan" },
-  { id: "conseils", href: "/sport/conseils", label: "Conseils" },
   { id: "progres", href: "/sport/progres", label: "Progrès" },
   // Les objectifs vivent dans leur module (Objectifs › Sport) : l'onglet y mène.
   { id: "objectifs", href: "/objectifs/sport", label: "Objectifs" },

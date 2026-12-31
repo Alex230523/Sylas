@@ -8,8 +8,11 @@ import { connectICloud } from "@/connectors/calendar-accounts";
 import { pullCalendars } from "@/domains/calendar/sync";
 import { listAdviceLog, recordAdvice } from "@/domains/sport/advice-log";
 import { decideWeekAdvice, forgetAdviceHistory, weekAdvisor } from "@/domains/sport/advisor";
-import { createRoutine } from "@/domains/sport/plan";
+import { createExercise, createRoutine, setRoutineExercises } from "@/domains/sport/plan";
 import { listPlannedSessions, planSession } from "@/domains/sport/planning";
+import { applyRoutineLoads, routineLoads } from "@/domains/sport/routine-loads";
+import { addSet } from "@/domains/sport/sets";
+import { createManualWorkout } from "@/domains/sport/workouts";
 import { FakeCalendarServer } from "../support/fake-calendar";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 
@@ -95,6 +98,60 @@ describe("conseil de la semaine", () => {
     expect((await weekAdvisor(db.pool, keyring)).lines).toEqual([]);
     const log = await listAdviceLog(db.pool, keyring);
     expect(log.map((l) => l.decision).sort()).toEqual(["accepted", "refused"]);
+  });
+});
+
+describe("charges de la prochaine séance", () => {
+  let bench = "";
+  let loaded = "";
+  const session = async (n: number, reps: number[]) => {
+    const workout = await createManualWorkout(
+      db.pool,
+      { sport: "strength", day: day(-n), time: "18:00", durationMinutes: 60, routineId: loaded },
+      "owner",
+    );
+    for (const amount of reps) await addSet(db.pool, workout, { exerciseId: bench, amount, load: 60 }, "owner");
+  };
+
+  it("une seule charge par exercice : celle de la règle, d'après les séances faites", async () => {
+    bench = await createExercise(db.pool, { name: "Développé fictif", equipment: "barbell", primaryMuscles: ["chest"] }, "owner");
+    loaded = (await createRoutine(db.pool, { name: "B — Charges (essai)", content: null }, "owner")).id;
+    await setRoutineExercises(db.pool, loaded, { exercises: [{ exerciseId: bench, sets: 3, targetMin: 8, load: 60 }] }, "owner");
+    // Jamais faite : la charge du modèle, rien à appliquer.
+    expect(await routineLoads(db.pool, loaded)).toMatchObject({ changes: 0, lines: [{ reason: "first", proposed: 60, changes: false }] });
+    await expect(applyRoutineLoads(db.pool, keyring, loaded, "owner")).rejects.toMatchObject({ code: "CONFLICT" });
+    // Tout réussi deux fois de suite à 60 kg : un cran de plus.
+    await session(6, [8, 8, 8]);
+    await session(3, [8, 8, 8]);
+    const loads = (await routineLoads(db.pool, loaded))!;
+    expect(loads.changes).toBe(1);
+    expect(loads.lines[0]).toMatchObject({ name: "Développé fictif", current: 60, proposed: 62.5, reason: "up", changes: true });
+    expect(await routineLoads(db.pool, "00000000-0000-4000-8000-000000000000")).toBeNull();
+  });
+
+  it("appliquer écrit la charge dans la séance type, une seule fois, et le note à l'historique", async () => {
+    expect(await applyRoutineLoads(db.pool, keyring, loaded, "owner")).toEqual({ changed: 1 });
+    const row = (await db.pool.query<{ load: string }>(`SELECT load::text FROM sport_routine_exercises WHERE routine_id = $1`, [loaded]))
+      .rows[0]!;
+    expect(Number(row.load)).toBe(62.5);
+    // La règle part maintenant de 62,5 kg : la dernière séance (à 60 kg, réussie) ne demande plus de changement.
+    expect((await routineLoads(db.pool, loaded))!.changes).toBe(0);
+    await expect(applyRoutineLoads(db.pool, keyring, loaded, "owner")).rejects.toMatchObject({ code: "CONFLICT" });
+    const logged = (await listAdviceLog(db.pool, keyring, { scope: "gym" }))[0]!;
+    expect(logged).toMatchObject({ source: "rule", kind: "load", decision: "accepted" });
+    expect(logged.body.title).toContain("Développé fictif");
+    // Alex seul : un agent est refusé.
+    await expect(
+      runAction(
+        db.pool,
+        { kind: "agent", agentId: "assistant" },
+        "sport.routine.apply_loads",
+        { id: loaded },
+        {},
+        { keyring: () => keyring },
+      ),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await db.pool.query(`DELETE FROM sport_advice_log WHERE scope = 'gym'`);
   });
 });
 
