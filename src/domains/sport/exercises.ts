@@ -70,6 +70,8 @@ export type PrescribedExercise = {
   loadUnit: LoadUnit;
   restSeconds: number | null;
   instructions: string | null;
+  /** En superset avec l'exercice précédent (31/12/2026) ; absent des instantanés plus anciens. */
+  supersetWithPrevious?: boolean;
 };
 
 const number = (n: number) => n.toLocaleString("fr-BE", { maximumFractionDigits: 2 });
@@ -109,9 +111,14 @@ export function formatPrescription(p: PrescribedExercise): string {
     .join(" · ");
 }
 
-/** Les lignes d'une séance type en texte, pour la fiche du jour et le cockpit. */
+/** L'exercice avec lequel celui-ci s'enchaîne : le précédent, si la ligne est marquée superset. */
+export function supersetPartner<T extends { supersetWithPrevious?: boolean }>(exercises: readonly T[], index: number): T | null {
+  return index > 0 && exercises[index]?.supersetWithPrevious ? exercises[index - 1]! : null;
+}
+
+/** Les lignes d'une séance type en texte, pour la fiche du jour et le cockpit ; un superset se lit « ↔ ». */
 export function prescriptionText(exercises: readonly PrescribedExercise[]): string {
-  return exercises.map((e) => `${exerciseLabel(e)} — ${formatPrescription(e)}`).join("\n");
+  return exercises.map((e, i) => `${supersetPartner(exercises, i) ? "↔ " : ""}${exerciseLabel(e)} — ${formatPrescription(e)}`).join("\n");
 }
 
 /**

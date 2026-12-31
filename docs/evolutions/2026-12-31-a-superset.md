@@ -1,0 +1,21 @@
+# 31/12/2026 (a) — Superset entre deux exercices d'une séance
+
+Suite de la maquette des séances de salle validée par Alex le 30/12 (https://claude.ai/artifact/VjUWXVVaXJQKND5FoMdaoM, écran 3), après #345 et #351.
+
+## Fait
+
+- **Une case par ligne** dans l'éditeur des exercices d'une séance type (Sport › Plan › Rotation) : « En superset avec l'exercice précédent ». Deux lignes liées font une paire ; trois de suite, un circuit. La première ligne n'a pas la case.
+- **Stockage** : colonne `sport_routine_exercises.superset_prev` (migration `202612311054_sport_superset.sql`), champ `supersetWithPrevious` de la prescription, gardé par la duplication et par l'instantané de chaque séance faite. Les instantanés d'avant n'ont pas le champ : ils se lisent comme « pas de superset ».
+- **Affichage** : un « ↔ » devant l'exercice lié, partout où les exercices d'une séance sont listés (ligne dépliée de Sport, rotation, séance prévue dans la fiche d'une séance), avec le texte « En superset avec l'exercice précédent » pour un lecteur d'écran. Dans la saisie des séries, chaque exercice d'une paire dit avec lequel il s'enchaîne.
+- Le superset ne change ni le conseil de charge ni les repos écrits : il dit seulement d'enchaîner.
+
+## Testé
+
+- Unitaire `salle-modeles-40` : la ligne marquée, jamais la première, le texte de la séance.
+- Intégration `salle-modeles` : enregistrement, première ligne ignorée, duplication, action.
+- Bout en bout `lot-5` : case cochée dans l'éditeur, « ↔ » dans la rotation, accessibilité.
+
+## Reste, de la maquette
+
+- L'écran ordinateur à deux colonnes, avec toutes les séries sur une ligne.
+- L'agenda montre déjà la séance sur une ligne (« Séance prévue : … ») : rien à y changer.

@@ -14,7 +14,7 @@ import { listLinks } from "@/lib/items/links";
 import { RELATIONS, RELATION_IDS } from "@/lib/items/relations";
 import { localDate } from "@/lib/time";
 import { listEquipment } from "@/domains/sport/equipment";
-import { exerciseLabel, formatPrescription } from "@/domains/sport/exercises";
+import { exerciseLabel, formatPrescription, supersetPartner } from "@/domains/sport/exercises";
 import type { Routine, RoutineSnapshot } from "@/domains/sport/plan";
 import {
   feelingLabel,
@@ -276,6 +276,12 @@ function PlannedSession({ snapshot, current }: { snapshot: RoutineSnapshot; curr
         <ol className="list" aria-label="Exercices prévus" style={{ gap: 4 }}>
           {snapshot.exercises.map((e, i) => (
             <li key={i}>
+              {supersetPartner(snapshot.exercises, i) && (
+                <span className="tiny" title="En superset avec l'exercice précédent">
+                  <span aria-hidden="true">↔ </span>
+                  <span className="sr">En superset avec l&apos;exercice précédent : </span>
+                </span>
+              )}
               <b>{exerciseLabel(e)}</b> <span className="soft tiny">{formatPrescription(e)}</span>
               {e.instructions && <span className="tiny muted"> · {e.instructions}</span>}
             </li>

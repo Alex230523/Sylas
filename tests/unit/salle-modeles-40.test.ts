@@ -5,6 +5,7 @@ import {
   formatRest,
   parseDecimal,
   prescriptionText,
+  supersetPartner,
   type PrescribedExercise,
 } from "@/domains/sport/exercises";
 import { exerciseInputSchema, prescriptionInputSchema } from "@/domains/sport/plan";
@@ -62,6 +63,19 @@ describe("plan unique 40 : une ligne de séance type", () => {
         line({ name: "Dips", equipment: "bodyweight", load: 5, sets: 3, targetMin: 10, targetMax: null }),
       ]),
     ).toBe("Développé couché (prise serrée) — 4 × 8–10 · 62,5 kg · repos 2 min\nDips — 3 × 10 · poids du corps + 5 kg · repos 2 min");
+  });
+
+  it("superset : la ligne marquée s'enchaîne avec la précédente, jamais la première", () => {
+    const lines = [line({ supersetWithPrevious: true }), line({ name: "Curl", supersetWithPrevious: true }), line({ name: "Dips" })];
+    expect(supersetPartner(lines, 0)).toBeNull();
+    expect(supersetPartner(lines, 1)).toBe(lines[0]);
+    expect(supersetPartner(lines, 2)).toBeNull();
+    expect(supersetPartner(lines, 9)).toBeNull();
+    expect(
+      prescriptionText(lines)
+        .split("\n")
+        .map((l) => l.startsWith("↔ ")),
+    ).toEqual([false, true, false]);
   });
 
   it("une charge saisie à la virgule ou au point", () => {

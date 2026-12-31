@@ -1124,6 +1124,16 @@ test("plan 40 : bibliothèque d'exercices, séances types détaillées, copie, i
   const copy = rotation.getByRole("list", { name: "Modèle de A — Poussée (copie)" });
   await expect(copy.getByText("4 × 8–10 · 62,5 kg · repos 2 min")).toBeVisible();
   await expect(rotation.getByText("3. A — Poussée (copie)")).toBeVisible();
+  // Superset (31/12) : sur la copie, un second exercice enchaîné avec le premier ; la première ligne n'a pas la case.
+  const editorCopy = await openDetails("Exercices de A — Poussée (copie)");
+  await expect(editorCopy.getByRole("checkbox", { name: /En superset avec l'exercice précédent/ })).toHaveCount(0);
+  await editorCopy.getByRole("button", { name: "Ajouter un exercice à A — Poussée (copie)" }).click();
+  await editorCopy.getByLabel("Exercice 2").selectOption({ label: "Tractions — Poids du corps" });
+  await editorCopy.getByRole("checkbox", { name: /En superset avec l'exercice précédent/ }).check();
+  await editorCopy.getByRole("button", { name: "Enregistrer les exercices de A — Poussée (copie)" }).click();
+  await expect(copy.getByRole("listitem").nth(1)).toContainText("En superset avec l'exercice précédent : Tractions");
+  await expect(copy.getByRole("listitem").first()).not.toContainText("superset");
+  await expectNoA11yViolations(page);
   const editCopy = await openDetails("Modifier A — Poussée (copie)");
   page.once("dialog", (d) => void d.accept());
   await editCopy.getByRole("button", { name: "Retirer de la rotation" }).click();

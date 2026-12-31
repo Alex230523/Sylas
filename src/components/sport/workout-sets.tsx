@@ -156,6 +156,11 @@ function ExerciseSets({ workoutId, board }: { workoutId: string; board: Exercise
           Prévu : {formatPrescription(board.planned)}
         </p>
       )}
+      {board.supersetWith && (
+        <p className="tiny" style={{ margin: 0 }}>
+          <span aria-hidden="true">↔ </span>En superset avec <b>{board.supersetWith}</b> : enchaîne les deux, le repos vient après.
+        </p>
+      )}
       {advice && (
         <p className="tiny" role="note" style={{ margin: 0 }}>
           <b>Conseil du jour</b> : {advice.text}. <span className="soft">{advice.why}</span>

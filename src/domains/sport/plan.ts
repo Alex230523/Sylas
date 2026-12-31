@@ -494,6 +494,8 @@ export const prescriptionInputSchema = z
     loadUnit: z.enum(LOAD_UNITS).default("kg"),
     restSeconds: z.number().int().min(0).max(1800).nullish(),
     instructions: optionalText(500),
+    /** En superset avec la ligne précédente ; ignoré sur la première ligne. */
+    supersetWithPrevious: z.boolean().default(false),
   })
   .refine((p) => p.targetMax == null || p.targetMin == null || p.targetMax >= p.targetMin, {
     message: "la cible haute est sous la cible basse",
@@ -518,6 +520,7 @@ type PrescriptionRow = {
   load_unit: LoadUnit;
   rest_seconds: number | null;
   instructions: string | null;
+  superset_prev: boolean;
 };
 
 async function routineExercises(db: Queryable, routineIds: readonly string[]): Promise<Map<string, PrescribedExercise[]>> {
@@ -526,7 +529,8 @@ async function routineExercises(db: Queryable, routineIds: readonly string[]): P
   const rows = (
     await db.query<PrescriptionRow>(
       `SELECT re.routine_id, re.exercise_id, e.name, e.variant, e.equipment, e.primary_muscles, e.secondary_muscles,
-              re.sets, re.target_unit, re.target_min, re.target_max, re.load::text AS load, re.load_unit, re.rest_seconds, re.instructions
+              re.sets, re.target_unit, re.target_min, re.target_max, re.load::text AS load, re.load_unit, re.rest_seconds, re.instructions,
+              re.superset_prev
          FROM sport_routine_exercises re JOIN sport_exercises e ON e.id = re.exercise_id
         WHERE re.routine_id = ANY($1::uuid[]) ORDER BY re.routine_id, re.position`,
       [routineIds],
@@ -549,6 +553,8 @@ async function routineExercises(db: Queryable, routineIds: readonly string[]): P
       loadUnit: r.load_unit,
       restSeconds: r.rest_seconds,
       instructions: r.instructions,
+      // La première ligne n'a pas de précédent, même si la case est restée cochée après un déplacement.
+      supersetWithPrevious: r.superset_prev && list.length > 0,
     });
     map.set(r.routine_id, list);
   }
@@ -583,8 +589,9 @@ export async function setRoutineExercises(
     for (const [i, e] of data.exercises.entries()) {
       await client.query(
         `INSERT INTO sport_routine_exercises
-           (routine_id, exercise_id, position, sets, target_unit, target_min, target_max, load, load_unit, rest_seconds, instructions)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+           (routine_id, exercise_id, position, sets, target_unit, target_min, target_max, load, load_unit, rest_seconds, instructions,
+            superset_prev)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
         [
           routineId,
           e.exerciseId,
@@ -597,6 +604,7 @@ export async function setRoutineExercises(
           e.loadUnit,
           e.restSeconds ?? null,
           e.instructions,
+          i > 0 && e.supersetWithPrevious,
         ],
       );
     }
@@ -625,8 +633,10 @@ export async function duplicateRoutine(db: Queryable, id: string, actor: Actor):
     const copy = await createRoutine(client, { name, content: source.content, lightContent: source.light_content }, actor);
     await client.query(
       `INSERT INTO sport_routine_exercises
-         (routine_id, exercise_id, position, sets, target_unit, target_min, target_max, load, load_unit, rest_seconds, instructions)
-       SELECT $2, exercise_id, position, sets, target_unit, target_min, target_max, load, load_unit, rest_seconds, instructions
+         (routine_id, exercise_id, position, sets, target_unit, target_min, target_max, load, load_unit, rest_seconds, instructions,
+          superset_prev)
+       SELECT $2, exercise_id, position, sets, target_unit, target_min, target_max, load, load_unit, rest_seconds, instructions,
+              superset_prev
          FROM sport_routine_exercises WHERE routine_id = $1`,
       [id, copy.id],
     );

@@ -1,4 +1,4 @@
-import { exerciseLabel, formatPrescription } from "@/domains/sport/exercises";
+import { exerciseLabel, formatPrescription, supersetPartner } from "@/domains/sport/exercises";
 import { RunGymChart } from "@/components/sport/run-gym-chart";
 import { SportOverviewTabs } from "@/components/sport/sub-tabs";
 import { recentRecords, weeklyRunGym } from "@/domains/sport/progress";
@@ -245,7 +245,15 @@ export default async function SportPage({ searchParams }: { searchParams: Promis
                     <ul className="list" style={{ gap: 4 }}>
                       {plan.routine.exercises.map((e, i) => (
                         <li key={`${e.exerciseId}-${i}`} className="row" style={{ alignItems: "baseline", flexWrap: "wrap" }}>
-                          <span>{exerciseLabel(e)}</span>
+                          <span>
+                            {supersetPartner(plan.routine.exercises, i) && (
+                              <span className="tiny" title="En superset avec l'exercice précédent">
+                                <span aria-hidden="true">↔ </span>
+                                <span className="sr">En superset avec l&apos;exercice précédent : </span>
+                              </span>
+                            )}
+                            {exerciseLabel(e)}
+                          </span>
                           <span className="tiny muted">{formatPrescription(e)}</span>
                         </li>
                       ))}

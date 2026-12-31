@@ -272,4 +272,41 @@ describe("droits et événements", () => {
     expect(events.length).toBeGreaterThan(5);
     expect(JSON.stringify(events)).not.toMatch(/Rowing|Poussée|Tractions|22/);
   });
+
+  it("superset : une ligne s'enchaîne avec la précédente ; la première ne peut pas ; la copie et l'instantané le gardent", async () => {
+    const circuit = await createRoutine(db.pool, { name: "C — Circuit (essai)" }, "owner");
+    const library = await listExercises(db.pool);
+    const [first, second] = [library[0]!.id, library[1]!.id];
+    await setRoutineExercises(
+      db.pool,
+      circuit.id,
+      {
+        exercises: [
+          // Cochée sur la première ligne : sans précédent, elle est ignorée.
+          { exerciseId: first, sets: 3, supersetWithPrevious: true },
+          { exerciseId: second, sets: 3, supersetWithPrevious: true },
+          { exerciseId: first, sets: 2 },
+        ],
+      },
+      "owner",
+    );
+    const saved = (await listRoutines(db.pool)).find((r) => r.id === circuit.id)!;
+    expect(saved.exercises.map((e) => e.supersetWithPrevious)).toEqual([false, true, false]);
+    const copy = await duplicateRoutine(db.pool, circuit.id, "owner");
+    expect(copy.exercises.map((e) => e.supersetWithPrevious)).toEqual([false, true, false]);
+    // Par l'action aussi, et la case absente vaut « non ».
+    await runAction(db.pool, { kind: "owner" }, "sport.routine.exercises", {
+      id: copy.id,
+      exercises: [
+        { exerciseId: first, sets: 1 },
+        { exerciseId: second, sets: 1 },
+      ],
+    });
+    expect((await listRoutines(db.pool)).find((r) => r.id === copy.id)!.exercises.map((e) => e.supersetWithPrevious)).toEqual([
+      false,
+      false,
+    ]);
+    await archiveRoutine(db.pool, copy.id, "owner");
+    await archiveRoutine(db.pool, circuit.id, "owner");
+  });
 });
