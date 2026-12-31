@@ -110,6 +110,9 @@ describe("treks de plusieurs jours", () => {
     expect(trek).toMatchObject({ multiDay: true, title: "Traversée fictive", firstDay: "2024-05-04", lastDay: "2024-05-06", nights: 2 });
     expect(trek.days.map((d) => d.workoutId)).toEqual(ids);
     expect(trek.days[0]!.line.length).toBeGreaterThan(1);
+    // Le point le plus haut vient de la trace chiffrée (altitudes fictives de 300 à 349 m).
+    expect(trek.days[0]!.maxEleM).toBe(349);
+    expect(trek.maxEleM).toBe(349);
     expect(trek.companions.map((c) => c.name)).toEqual(["Tom Exemple"]);
     expect(trek.kcal).toBe(1300 + 1200 + 1200);
     // Les jours du trek ne paraissent pas une seconde fois comme randonnées seules.

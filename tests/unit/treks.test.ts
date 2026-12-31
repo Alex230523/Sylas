@@ -22,6 +22,7 @@ import {
   hikeTitle,
   nextLinkable,
   nightsBetween,
+  highest,
   trekTotals,
   trekYears,
   type TrekEntry,
@@ -209,6 +210,7 @@ describe("treks", () => {
     elevationGainM: 500,
     kcal: 800,
     durationSeconds: 3600,
+    maxEleM: null,
     ...extra,
   });
 
@@ -230,7 +232,19 @@ describe("treks", () => {
 
   it("additionne les totaux", () => {
     const totals = trekTotals([entry("a", "2024-05-04", "2024-05-06"), entry("b", "2024-06-01", "2024-06-01")]);
-    expect(totals).toEqual({ treks: 2, days: 0, nights: 2, distanceM: 20_000, elevationGainM: 1000, kcal: 1600 });
+    expect(totals).toEqual({ treks: 2, days: 0, nights: 2, distanceM: 20_000, elevationGainM: 1000, kcal: 1600, maxEleM: null });
+  });
+
+  it("garde le point le plus haut, sans compter les treks dont la trace n'a pas d'altitude", () => {
+    expect(highest([null, 812, null, 1362, 40])).toBe(1362);
+    expect(highest([null, null])).toBeNull();
+    expect(highest([-12, null])).toBe(-12);
+    const totals = trekTotals([
+      entry("a", "2024-05-04", "2024-05-06", { maxEleM: 1362 }),
+      entry("b", "2024-06-01", "2024-06-01"),
+      entry("c", "2024-07-01", "2024-07-01", { maxEleM: 640 }),
+    ]);
+    expect(totals.maxEleM).toBe(1362);
   });
 
   it("propose de relier une randonnée à la suivante si elle commence au plus deux jours après", () => {

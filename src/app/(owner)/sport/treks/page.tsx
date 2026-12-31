@@ -164,7 +164,10 @@ export default async function TreksPage({ searchParams }: { searchParams: Promis
             </div>
             <div>
               <dt>Dénivelé positif</dt>
-              <dd>{formatInteger(totals.elevationGainM)} m</dd>
+              <dd>
+                {formatInteger(totals.elevationGainM)} m
+                {totals.maxEleM !== null && <span className="tiny muted"> · le plus haut : {formatInteger(totals.maxEleM)} m</span>}
+              </dd>
             </div>
             <div>
               <dt>Jours de marche</dt>

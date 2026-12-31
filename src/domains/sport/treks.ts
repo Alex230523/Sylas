@@ -159,6 +159,8 @@ export type TrekDay = {
   temperatureC: number | null;
   /** Trace allégée pour la carte ([longitude, latitude]) ; vide sans trace. */
   line: [number, number][];
+  /** Point le plus haut de la trace, en mètres ; null sans trace ou sans altitude. */
+  maxEleM: number | null;
 };
 
 export type TrekEntry = {
@@ -177,6 +179,8 @@ export type TrekEntry = {
   elevationGainM: number;
   kcal: number;
   durationSeconds: number;
+  /** Point le plus haut du trek ; null si aucune trace ne porte d'altitude. */
+  maxEleM: number | null;
 };
 
 type DayRow = {
@@ -196,15 +200,26 @@ type DayRow = {
   trek_notes: string | null;
 };
 
-/** Trace pour la carte d'ensemble : 400 points au plus, la forme à 15 m près. */
-function mapLine(keyring: Keyring, workoutId: string, enc: string | null): [number, number][] {
-  if (!enc) return [];
+/** Le plus haut de plusieurs altitudes ; null si aucune n'est connue. */
+export function highest(values: readonly (number | null)[]): number | null {
+  let max: number | null = null;
+  for (const v of values) if (v !== null && (max === null || v > max)) max = v;
+  return max;
+}
+
+/**
+ * Trace pour la carte d'ensemble (400 points au plus, la forme à 15 m près) et
+ * son point le plus haut, lu sur la trace gardée entière : l'allègement pour la
+ * carte pourrait retirer le sommet.
+ */
+function mapTrack(keyring: Keyring, workoutId: string, enc: string | null): { line: [number, number][]; maxEleM: number | null } {
+  if (!enc) return { line: [], maxEleM: null };
   try {
     const points = fromStoredTrack(JSON.parse(decryptField(keyring, enc, TRACK_CONTEXT(workoutId))) as StoredTrack);
-    return simplifyTrack(points, 15, 400).map((p) => [p.lon, p.lat]);
+    return { line: simplifyTrack(points, 15, 400).map((p) => [p.lon, p.lat]), maxEleM: highest(points.map((p) => p.ele)) };
   } catch {
     // Une trace illisible (clé retirée) ne doit pas faire tomber la page.
-    return [];
+    return { line: [], maxEleM: null };
   }
 }
 
@@ -245,7 +260,7 @@ export async function listTreks(db: Queryable, keyring: Keyring): Promise<TrekEn
         elevationGainM: r.elevation_gain_m,
         kcal: r.active_kcal,
         temperatureC: r.temperature_c === null ? null : Number(r.temperature_c),
-        line: mapLine(keyring, r.item_id, r.points_enc),
+        ...mapTrack(keyring, r.item_id, r.points_enc),
       }));
     const first = group.rows[0]!;
     const sum = (f: (d: TrekDay) => number | null) => days.reduce((total, d) => total + (f(d) ?? 0), 0);
@@ -263,6 +278,7 @@ export async function listTreks(db: Queryable, keyring: Keyring): Promise<TrekEn
       elevationGainM: sum((d) => d.elevationGainM),
       kcal: sum((d) => d.kcal),
       durationSeconds: sum((d) => d.durationSeconds),
+      maxEleM: highest(days.map((d) => d.maxEleM)),
     });
   }
   return entries.sort((a, b) => b.firstDay.localeCompare(a.firstDay));
@@ -276,7 +292,15 @@ export function nightsBetween(dates: readonly string[]): number {
   return Math.round(ms / 86_400_000);
 }
 
-export type TrekTotals = { treks: number; days: number; nights: number; distanceM: number; elevationGainM: number; kcal: number };
+export type TrekTotals = {
+  treks: number;
+  days: number;
+  nights: number;
+  distanceM: number;
+  elevationGainM: number;
+  kcal: number;
+  maxEleM: number | null;
+};
 
 export function trekTotals(entries: readonly TrekEntry[]): TrekTotals {
   return entries.reduce<TrekTotals>(
@@ -287,8 +311,9 @@ export function trekTotals(entries: readonly TrekEntry[]): TrekTotals {
       distanceM: t.distanceM + e.distanceM,
       elevationGainM: t.elevationGainM + e.elevationGainM,
       kcal: t.kcal + e.kcal,
+      maxEleM: highest([t.maxEleM, e.maxEleM]),
     }),
-    { treks: 0, days: 0, nights: 0, distanceM: 0, elevationGainM: 0, kcal: 0 },
+    { treks: 0, days: 0, nights: 0, distanceM: 0, elevationGainM: 0, kcal: 0, maxEleM: null },
   );
 }
 

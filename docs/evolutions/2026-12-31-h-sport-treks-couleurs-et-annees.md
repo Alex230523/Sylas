@@ -19,6 +19,7 @@ La page Treks avait ses totaux, la carte de toutes les traces (survol, clic), la
 
 À la question « où construire la préparation d'un trek ? », Alex a choisi Voyages : un trek à venir est un voyage, pas un objet de Sport. Pas de doublon.
 
+- **« Le plus haut »** à côté du dénivelé : l'altitude maximale des traces affichées (de l'année choisie). Elle est lue sur la trace chiffrée entière, pas sur la trace allégée de la carte ; un trek sans trace ou sans altitude ne compte pas, et rien ne s'affiche si aucune trace n'en porte.
 - **Un voyage peut être un trek** : une case « C'est un trek » à la création et dans « Modifier le voyage ».
 - **Liste de sac** : pour un trek, la checklist type reçoit huit lignes « Sac : … » (couchage, chaussures, pluie, eau, nourriture, frontale, premiers secours, tracé hors ligne). Ce sont des tâches comme les autres : on en retire, on en ajoute, on les coche. Rejouer la checklist ne double rien.
 - **Sport › Treks, « Prochain trek »** : le voyage marqué « trek » en cours ou à venir le plus proche — dates, compte à rebours, préparation (lignes de la checklist faites), sac (lignes « Sac » faites, et ce qui reste), entraînement (sorties longues des huit dernières semaines : randonnée d'au moins 10 km, course d'au moins 12 km), et un lien vers sa checklist dans Voyages. Sport ne garde rien : il lit.
@@ -26,7 +27,6 @@ La page Treks avait ses totaux, la carte de toutes les traces (survol, clic), la
 ## Ce qui n'est pas fait
 
 - Une liste de sac reliée à l'inventaire (des objets, leur poids) : la liste est faite de tâches.
-- « Le plus haut » (altitude maximale) dans les totaux.
 
 ## Comment c'est fait
 
