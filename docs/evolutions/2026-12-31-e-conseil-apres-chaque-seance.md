@@ -1,7 +1,7 @@
 # Sport : le conseil par IA se réécrit seul après chaque séance
 
 - **Date** : 31 décembre 2026
-- **Branche** : `claude/conseil-apres-seance`, partie de `main` à `72a0620e`
+- **Branche** : `claude/conseil-apres-seance`, partie de `main` à `72a0620e`, `main` à `19864e67` fusionné dedans
 - **Demande d'Alex** : « oui mais garde historique et pas de plafond, juste après chaque séance ». Décision : [ADR 0083](../decisions/0083-conseil-sport-reecrit-apres-chaque-seance.md).
 
 ## Ce qui change
@@ -12,7 +12,7 @@
 
 ## Historique
 
-L'historique des conseils vient de #358 (« un seul conseiller », table `sport_advice_log`) : chaque conseil écrit y est gardé, qu'il vienne du bouton ou de cette règle. **Tant que #358 n'est pas fusionnée, le conseil se réécrit mais l'ancien n'est pas gardé.**
+L'historique des conseils vient de #358 (« un seul conseiller », table `sport_advice_log`) : chaque conseil écrit y est gardé, qu'il vienne du bouton ou de cette règle. #358 est fusionnée : l'historique est là dès le premier conseil réécrit seul (`/sport/plan/historique`), et un test le vérifie.
 
 ## Comment c'est fait
 

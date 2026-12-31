@@ -70,6 +70,12 @@ describe("conseil réécrit après chaque séance", () => {
     expect(ai.requests).toHaveLength(1);
     expect(ai.requests[0]!.body.tools ?? []).toHaveLength(0);
     expect((await readAdvice(db.pool, keyring))?.advice.overview.headline).toBe("Premier avis");
+    // « Garde l'historique » : le conseil écrit par la règle est noté à l'historique du conseiller, chiffré.
+    const log = await db.pool.query<{ source: string; scope: string; body_enc: string }>(
+      `SELECT source, scope, body_enc FROM sport_advice_log`,
+    );
+    expect(log.rows.map((r) => [r.source, r.scope])).toEqual([["ai", "week"]]);
+    expect(log.rows[0]!.body_enc).not.toContain("Premier avis");
   });
 
   it("plusieurs séances reçues d'un coup : une seule réécriture", async () => {
@@ -83,6 +89,8 @@ describe("conseil réécrit après chaque séance", () => {
     });
     expect(ai.requests).toHaveLength(2);
     expect((await readAdvice(db.pool, keyring))?.advice.overview.headline).toBe("Deuxième avis");
+    // Le premier avis reste à l'historique à côté du second.
+    expect((await db.pool.query(`SELECT 1 FROM sport_advice_log WHERE source = 'ai' AND scope = 'week'`)).rowCount).toBe(2);
   });
 
   it("une vieille séance (historique importé) ne réécrit rien ; l'essai à blanc n'appelle pas l'IA", async () => {
