@@ -56,6 +56,8 @@ export type HealthWorkout = {
   temperatureC: number | null;
   /** Trace GPS, si Health Auto Export envoie les routes ; null sinon. */
   route: TrackPoint[] | null;
+  /** Mesures de cardio pendant la séance (`heartRateData`), pour l'allure et les zones ; vide sinon. */
+  heartSamples: { time: Date; bpm: number }[];
 };
 
 /** Une observation à son heure, déjà dans l'unité du catalogue (src/domains/health/catalog.ts). */
@@ -237,6 +239,7 @@ function parseWorkout(w: unknown): HealthWorkout | null {
     indoor,
     temperatureC: toCelsius(quantity(w.temperature)),
     route: indoor ? null : parseRoute(w.route),
+    heartSamples: parseHeartSamples(w.heartRateData),
   };
 }
 
@@ -244,6 +247,19 @@ function toCelsius(q: { qty: number; units: string } | null): number | null {
   if (!q) return null;
   const c = q.units === "degf" || q.units === "°f" || q.units === "f" ? ((q.qty - 32) * 5) / 9 : q.qty;
   return c >= -60 && c <= 60 ? Math.round(c * 10) / 10 : null;
+}
+
+/** Mesures de cardio d'une séance : `{date, qty}` ou `{date, Avg}` ; les valeurs impossibles sont écartées. */
+function parseHeartSamples(value: unknown): { time: Date; bpm: number }[] {
+  if (!Array.isArray(value)) return [];
+  const out: { time: Date; bpm: number }[] = [];
+  for (const raw of value.slice(0, 20_000)) {
+    if (!isObject(raw)) continue;
+    const time = parseHealthDate(raw.date ?? raw.timestamp);
+    const bpm = num(raw.Avg ?? raw.avg ?? raw.qty);
+    if (time && bpm !== null && bpm >= 30 && bpm <= 230) out.push({ time, bpm: Math.round(bpm) });
+  }
+  return out;
 }
 
 /** Route d'une séance : points valides seulement ; moins de deux points, pas de trace. */

@@ -9,6 +9,7 @@ import { linkItems, listLinks, unlinkItems } from "../../lib/items/links";
 import { localDate } from "../../lib/time";
 import type { StravaArchiveActivity } from "./strava-archive";
 import { fromStoredTrack, simplifyTrack, toStoredTrack, trackStats, type StoredTrack, type TrackPoint } from "./tracks";
+import { saveDetail } from "./workout-detail";
 import { insertWorkout } from "./workouts";
 
 /**
@@ -133,6 +134,8 @@ export async function importStravaArchive(
       if (points && points.length >= 2) {
         const hasTrack = (await client.query(`SELECT 1 FROM workout_tracks WHERE workout_item_id = $1`, [id])).rowCount;
         if (!hasTrack && (await saveTrack(client, keyring, id, points, "strava_archive"))) result.tracks++;
+        // Allure au kilomètre et cardio (31/12/2026) : aussi au rejeu de l'archive, pour les sorties déjà importées.
+        await saveDetail(client, keyring, id, points, [], "strava_archive");
       }
     }
     await emitEvent(client, { type: "sport.strava_archive_imported", actor, payload: { ...result } });
