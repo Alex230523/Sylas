@@ -8,11 +8,25 @@
  *    avec SYLAS_E2E_DATABASE_URL pointant vers cette base ;
  * 4. arrête les faux services et supprime la base, que les tests réussissent ou non.
  *
+ * Avant tout cela : si minuit (heure de Bruxelles) tombe dans les 55 minutes, le lanceur attend minuit passé.
+ *
  * Les arguments sont transmis à Playwright : `npm run test:e2e -- --headed`.
  */
 import { spawn } from "node:child_process";
 import { createScratchDatabase } from "./database";
 import { startE2eFakes } from "./e2e-fakes";
+import { waitBeforeMidnight } from "./midnight";
+
+// Minuit (Bruxelles) tomberait pendant le passage : on attend qu'il soit passé (voir midnight.ts).
+// `SYLAS_E2E_SANS_ATTENTE=1` lance tout de suite, pour rejouer un seul parcours à la main.
+const wait = process.env.SYLAS_E2E_SANS_ATTENTE === "1" ? 0 : waitBeforeMidnight(new Date());
+if (wait > 0) {
+  console.log(
+    `Minuit (Bruxelles) tombe pendant le passage : départ dans ${Math.ceil(wait / 60_000)} minutes. ` +
+      `SYLAS_E2E_SANS_ATTENTE=1 pour ne pas attendre.`,
+  );
+  await new Promise((resolve) => setTimeout(resolve, wait));
+}
 
 const scratch = await createScratchDatabase("e2e");
 const fakes = await startE2eFakes();
