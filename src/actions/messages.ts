@@ -17,7 +17,7 @@ import { logoRemoveInput, logoSetInput, removePlatformLogo, setPlatformLogo } fr
 import { associateInput, associateThread } from "../domains/messages/project-suggest";
 import { setThreadProjects, threadProjectsInput } from "../domains/messages/projects";
 import { saveEntry, saveEntryInput } from "../domains/messages/saved";
-import { relayReportInput, reportRelay } from "../domains/messages/relay";
+import { catchupInput, relayReportInput, reportRelay, requestCatchup } from "../domains/messages/relay";
 import { deleteShared, shareMessage, shareSchema } from "../domains/messages/shared";
 import {
   pendingReadMarks,
@@ -173,6 +173,17 @@ export const deleteSharedAction = defineAction({
   agents: "forbidden",
   input: z.strictObject({ id: z.uuid() }),
   run: ({ db, actor }, { id }) => deleteShared(db, id, actor),
+});
+
+// Demander à la relève du Mac de relire les dernières heures : un geste d'Alex sur son propre Mac, jamais d'un agent.
+export const relayCatchupAction = defineAction({
+  name: "messages.relay.catchup",
+  module: "messages",
+  summary: "Demander à la relève du Mac de relire les messages des dernières heures",
+  effect: "update",
+  agents: "forbidden",
+  input: catchupInput,
+  run: ({ db, actor }, input) => requestCatchup(db, input, actor),
 });
 
 export const relayReportAction = defineAction({

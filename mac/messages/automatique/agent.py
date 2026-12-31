@@ -8,6 +8,7 @@ Après chaque passage, il envoie à SYLAS un bilan fermé (réseau, état, heure
 import types
 import base64
 import ctypes as ct
+from datetime import datetime, timedelta, timezone
 import fcntl
 from getpass import getpass
 import hashlib
@@ -39,7 +40,7 @@ CHROME = HOME / "Library/Application Support/Google/Chrome/NativeMessagingHosts/
 PYTHON = "/usr/bin/python3"
 KEY = b"SYLAS - Releve Beeper"
 ACCOUNT = b"messages-v1"
-VERSION = "2.3"
+VERSION = "2.4"
 # Versions de releve.py relues et validées avec cet agent (empreinte → version). On n'en ajoute une
 # qu'après relecture, dans une pull request : test_agent.py échoue si la version du dépôt n'y est pas.
 TRUSTED = {"609c21f40c5243e689a1b5a38eab788c65e63335a4cb34658eb1bd4dc60a1793": "1.0",
@@ -187,6 +188,29 @@ def send_report(module, config, rows):
                 pass
 
 
+# Agent 2.4 (31/12/2026) : « Demander un rattrapage » dans SYLAS. La relève relit au plus trois jours.
+REWIND_MAX_HOURS = 72
+
+
+def rewind(module, config, state, hours, now=None):
+    """Recule le curseur de chaque compte de `hours` heures, sans jamais passer avant le début de la relève.
+
+    SYLAS reconnaît un message déjà reçu : relire ne double rien. Une valeur inattendue est ignorée.
+    """
+    if not isinstance(hours, int) or isinstance(hours, bool) or not 0 < hours <= REWIND_MAX_HOURS:
+        return False
+    target = (now or datetime.now(timezone.utc)) - timedelta(hours=hours)
+    floor = datetime.fromisoformat(config["since"].replace("Z", "+00:00"))
+    moved = False
+    for record in state["accounts"].values():
+        cursor = datetime.fromisoformat(record["cursor"].replace("Z", "+00:00"))
+        wanted = max(floor, target)
+        if wanted < cursor:
+            record["cursor"] = module.stamp(wanted)
+            moved = True
+    return moved
+
+
 def synchronize(module, config):
     try:
         host = module.domain()
@@ -201,6 +225,7 @@ def synchronize(module, config):
             raise Problem("Vérification SYLAS refusée")
         path = BASE / "progression.json"
         state = module.load_state(path, config)
+        rewind(module, config, state, result.get("rewindHours"))
         module.cycle(config, state, path)
     except module.Failure as error:
         raise Problem(str(error)) from None

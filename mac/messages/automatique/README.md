@@ -93,6 +93,16 @@ textes. Mets SYLAS à jour d'abord, l'agent ensuite.
 - Quand Beeper annonce les limites d'une messagerie (taille, type, texte avec un fichier), elles sont vérifiées avant l'envoi.
 - L'essai de `ecriture` porte sur un texte. Fais ton premier envoi de photo vers toi-même ou un proche prévenu.
 
+## Relève 2.4 : relire les dernières heures à la demande (31/12/2026)
+
+`agent.py update` installe la version 2.4. Aucun nouveau jeton, `releve.py` ne change pas. Mets SYLAS à jour d'abord, l'agent ensuite.
+
+- Dans SYLAS, Réglages › Messages › Relève automatique : « Demander un rattrapage » (24 heures ou 3 jours).
+- La relève reçoit la demande à son passage suivant, en même temps que la vérification de son jeton, et recule son
+  curseur d'autant : jamais plus de 72 heures, jamais avant le début de la relève. Une valeur inattendue est ignorée.
+- Elle relit par tranches de 12 heures, une par passage : trois jours demandent une douzaine de minutes.
+- Rien n'est doublé : SYLAS reconnaît un message déjà reçu. La relève ne fait toujours que lire dans Beeper.
+
 ## Passer de la version 1 à la version 2
 
 Après la mise à jour de SYLAS sur le Mac (le dépôt `~/Sylas/app` contient alors l'agent 2) :

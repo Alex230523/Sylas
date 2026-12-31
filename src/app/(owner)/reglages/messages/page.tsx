@@ -6,7 +6,8 @@ import { slackConfigSchema } from "@/connectors/slack";
 import { SLACK_CONNECTOR_ID } from "@/connectors/slack-accounts";
 import { getConnector } from "@/connectors/store";
 import { RelayDetails } from "@/components/messages/relay";
-import { relayOverview } from "@/domains/messages/relay";
+import { RelayCatchup } from "@/components/messages/relay-catchup";
+import { readCatchup, relayOverview, relaySupportsCatchup } from "@/domains/messages/relay";
 import { getKeyring, getPool } from "@/server/runtime";
 import { listThreads } from "@/domains/messages/threads";
 import { ThreadInventory } from "@/components/messages/thread-inventory";
@@ -29,7 +30,7 @@ export const metadata = { title: "Réglages des messages" };
 export default async function MessageSettings() {
   await requireOwnerPage();
   const db = getPool();
-  const [slack, relay, threads, alerts, rules, periods, quiet, diagnostic, contacts, contexts, voices] = await Promise.all([
+  const [slack, relay, threads, alerts, rules, periods, quiet, diagnostic, contacts, contexts, voices, catchup] = await Promise.all([
     getConnector(db, SLACK_CONNECTOR_ID),
     relayOverview(db),
     listThreads(db, getKeyring(), { includeExcluded: true, limit: 200 }),
@@ -41,6 +42,7 @@ export default async function MessageSettings() {
     contactOptions(db),
     listContexts(db),
     transcriptOverview(db),
+    readCatchup(db),
   ]);
   const engine = transcriptionService();
   const inventory = threads.threads.map((t) => ({
@@ -169,6 +171,7 @@ export default async function MessageSettings() {
       </Panel>
       <Panel id="releve" title="Relève automatique (Beeper sur le Mac)" span={12}>
         <RelayDetails relay={relay} />
+        {relay.state !== "never" && <RelayCatchup catchup={catchup} supported={relaySupportsCatchup(relay.report?.version)} />}
         <p>
           Un agent du Mac lit dans Beeper Desktop les conversations des comptes personnels choisis, toutes les deux minutes, et les dépose
           ici avec un jeton « Messages » créé dans{" "}

@@ -236,6 +236,7 @@ const ACTIONS = {
   "mail.old.restore": mail.undoOldMailsCleanupAction,
   "messages.receive": messages.receiveAction,
   "messages.relay.report": messages.relayReportAction,
+  "messages.relay.catchup": messages.relayCatchupAction,
   "messages.share": messages.shareAction,
   "messages.remove": messages.deleteSharedAction,
   "messages.receive_threads": messages.receiveThreadsAction,

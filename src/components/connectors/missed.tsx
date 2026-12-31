@@ -24,9 +24,9 @@ export type MissedLine = {
 const ELSEWHERE = {
   reauth: { href: "/connecteurs#t-configured", label: "Réautoriser", note: "Ouvre le connecteur et refais l'autorisation." },
   mac: {
-    href: "/reglages/messages",
+    href: "/reglages/messages#releve",
     label: "Voir l'état de la relève",
-    note: "C'est le Mac qui envoie : la relève reprend seule où elle s'était arrêtée, rien n'est sauté. Arrêtée : rouvre Beeper et réveille le Mac.",
+    note: "C'est le Mac qui envoie : la relève reprend seule où elle s'était arrêtée, rien n'est sauté. Arrêtée : rouvre Beeper et réveille le Mac. Un trou malgré tout : demande un rattrapage sur cette page.",
   },
   iphone: {
     href: "/reglages/sport",
