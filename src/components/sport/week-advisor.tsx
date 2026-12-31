@@ -120,7 +120,8 @@ export function ForgetAdviceButton({ id, label }: { id: string; label: string })
         type="button"
         className="btn small"
         disabled={busy}
-        aria-label={id === "all" ? "Effacer tout l'historique" : `Effacer : ${label}`}
+        // Le nom lu doit contenir le texte visible (WCAG 2.5.3) : « Tout effacer » se suffit, une ligne précise laquelle.
+        aria-label={id === "all" ? undefined : `Effacer : ${label}`}
         onClick={() => {
           if (id === "all" && !window.confirm("Effacer tout l'historique des conseils ?")) return;
           void run(() => api("/api/sport/conseils/historique", { method: "DELETE", body: { id } }));
