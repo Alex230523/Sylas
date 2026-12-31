@@ -18,7 +18,7 @@
 
 ## Reste à faire
 
-- L'avis de l'IA sur la page Plan : après la fusion de #356 (les deux lots touchent le même fichier).
+- Rien sur la page Plan : le bloc unique « Conseil de la semaine » de #358 y montre l'avis de l'IA ; un second bloc ferait doublon.
 - Écrire l'analyse seule après chaque séance : à décider par Alex (coût).
 
 ## Comment c'est fait
