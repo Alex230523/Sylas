@@ -147,7 +147,7 @@ export async function adviceFacts(
   db: Queryable,
   keyring: Keyring,
   today = localDate(),
-): Promise<{ facts: AdviceFacts; exerciseRefs: string[]; catalogue: CatalogueEntry[] }> {
+): Promise<{ facts: AdviceFacts; exerciseRefs: string[]; catalogue: CatalogueEntry[]; plannedRefs: Record<string, string> }> {
   const thisWeek = startOfWeek(today);
   const from = addDays(thisWeek, -28);
   const rows = (
@@ -188,6 +188,8 @@ export async function adviceFacts(
     sessionCatalogue(db),
   ]);
 
+  // Les dix prochaines séances prévues : l'IA les voit sous une référence courte, jamais leur identifiant.
+  const upcoming = planned.filter((p) => p.state === "upcoming").slice(0, 10);
   const lastGym = rows.find((r) => r.gym);
   let gym: AdviceFacts["gym"] = null;
   const exerciseRefs: string[] = [];
@@ -232,10 +234,7 @@ export async function adviceFacts(
       note: r.notes?.trim() ? stripControl(r.notes).replace(/\s+/g, " ").trim().slice(0, ADVICE_NOTE_MAX) : null,
     })),
     month: monthFacts(await workoutFacts(db, { from: addDays(today, -70), to: today }), today),
-    planned: planned
-      .filter((p) => p.state === "upcoming")
-      .slice(0, 10)
-      .map((p) => ({ day: localDate(p.start), name: p.name })),
+    planned: upcoming.map((p, i) => ({ ref: `p${i + 1}`, day: localDate(p.start), name: p.name })),
     goals: goals
       .filter((g) => g.kind === "race" && g.status === "active" && g.raceOn && g.raceOn >= today && g.raceDistanceM)
       .slice(0, 3)
@@ -262,7 +261,7 @@ export async function adviceFacts(
     window: planWindow(today),
     gym,
   };
-  return { facts, exerciseRefs, catalogue };
+  return { facts, exerciseRefs, catalogue, plannedRefs: Object.fromEntries(upcoming.map((p, i) => [`p${i + 1}`, p.workoutId])) };
 }
 
 export type AdviceAvailability =
@@ -301,10 +300,25 @@ export type PlanLine = {
   appliedAt: string | null;
 };
 
-type StoredPayload = { advice: SportAdvice; exercises: Record<string, string>; plan?: PlanLine[] };
+/**
+ * Un changement proposé sur une séance déjà prévue (31/12/2026, conseiller unique, étape 2) : la déplacer ou
+ * l'annuler. L'IA n'a vu qu'une référence (p1, p2…) : la séance est retrouvée ici.
+ */
+export type ChangeLine = {
+  action: "move" | "cancel";
+  workoutId: string;
+  title: string;
+  /** Le jour où la séance était prévue quand le conseil a été écrit. */
+  from: string;
+  to: string | null;
+  why: string;
+};
+
+type StoredPayload = { advice: SportAdvice; exercises: Record<string, string>; plan?: PlanLine[]; changes?: ChangeLine[] };
 
 export type StoredAdvice = StoredPayload & {
   plan: PlanLine[];
+  changes: ChangeLine[];
   generatedAt: Date;
   factsDay: string;
   provider: string;
@@ -361,6 +375,7 @@ export async function readAdvice(db: Queryable, keyring: Keyring): Promise<Store
   return {
     ...payload,
     plan: payload.plan ?? [],
+    changes: payload.changes ?? [],
     generatedAt: row.generated_at,
     factsDay: row.facts_day,
     provider: row.provider,
@@ -379,7 +394,7 @@ export async function clearAdvice(db: Queryable, actor: Actor): Promise<void> {
  * journal des appels), valide la réponse et la garde chiffrée. Rien n'est appliqué au plan : c'est un texte.
  */
 export async function refreshAdvice(pool: Pool, ai: AiDeps, actor: Actor, today = localDate()): Promise<StoredAdvice> {
-  const { facts, exerciseRefs, catalogue } = await adviceFacts(pool, ai.keyring, today);
+  const { facts, exerciseRefs, catalogue, plannedRefs } = await adviceFacts(pool, ai.keyring, today);
   const taken = facts.planned.map((p) => p.day);
   if (!facts.recent.length) throw new AppError("INVALID_INPUT", "pas encore de séance sur les quatre dernières semaines : rien à analyser");
   const call = callClaudeJson(
@@ -392,8 +407,9 @@ export async function refreshAdvice(pool: Pool, ai: AiDeps, actor: Actor, today 
       jsonSchema: adviceJsonSchema(
         exerciseRefs,
         catalogue.map((c) => c.ref),
+        facts.planned.map((p) => p.ref),
       ),
-      maxTokens: 2100,
+      maxTokens: 2300,
       actor,
     },
     (raw) =>
@@ -402,6 +418,7 @@ export async function refreshAdvice(pool: Pool, ai: AiDeps, actor: Actor, today 
         from: facts.window.from,
         to: facts.window.to,
         taken,
+        planned: facts.planned,
       }).parse(raw),
   );
   const result = await call.catch((error: unknown) => {
@@ -429,7 +446,12 @@ export async function refreshAdvice(pool: Pool, ai: AiDeps, actor: Actor, today 
       appliedAt: null,
     });
   }
-  const payload: StoredPayload = { advice: result.value, exercises, plan };
+  const changes: ChangeLine[] = (result.value.changes ?? []).flatMap((c) => {
+    const workoutId = plannedRefs[c.ref];
+    const seen = facts.planned.find((p) => p.ref === c.ref);
+    return workoutId && seen ? [{ action: c.action, workoutId, title: seen.name, from: seen.day, to: c.day, why: c.why }] : [];
+  });
+  const payload: StoredPayload = { advice: result.value, exercises, plan, changes };
   const row = await pool.query<{ generated_at: Date }>(
     `INSERT INTO sport_ai_advice (id, generated_at, facts_day, advice_enc, provider, prompt_version) VALUES (true, now(), $1, $2, $3, $4)
      ON CONFLICT (id) DO UPDATE SET generated_at = now(), facts_day = EXCLUDED.facts_day, advice_enc = EXCLUDED.advice_enc,
@@ -459,7 +481,7 @@ export async function refreshAdvice(pool: Pool, ai: AiDeps, actor: Actor, today 
       );
   // L'audit note qu'un conseil a été demandé et à qui ; jamais son texte ni un chiffre.
   await audit(pool, { actor, action: "sport.ai_advice_generated", details: { provider: result.provider } });
-  return { ...payload, plan, generatedAt: row.rows[0]!.generated_at, factsDay: today, provider: result.provider, newSessions: 0 };
+  return { ...payload, plan, changes, generatedAt: row.rows[0]!.generated_at, factsDay: today, provider: result.provider, newSessions: 0 };
 }
 
 /**

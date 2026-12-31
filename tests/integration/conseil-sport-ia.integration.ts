@@ -15,6 +15,8 @@ import {
   readAdvice,
   refreshAdvice,
 } from "@/domains/sport/ai-advice";
+import { listAdviceLog } from "@/domains/sport/advice-log";
+import { decideWeekAdvice, weekAdvisor } from "@/domains/sport/advisor";
 import { createRoutine } from "@/domains/sport/plan";
 import { listPlannedSessions } from "@/domains/sport/planning";
 import { createRunTemplateFromPreset } from "@/domains/sport/run-templates";
@@ -241,6 +243,69 @@ describe("une fois « Sport et forme » coché pour Claude", () => {
     // Une seconde fois : refusé, rien n'est doublé.
     await expect(applyAdvicePlan(db.pool, keyring, { keys: [stored.plan[0]!.key] }, "owner")).rejects.toMatchObject({ code: "CONFLICT" });
     expect(await listPlannedSessions(db.pool, { from: window.from, to: window.to })).toHaveLength(1);
+  });
+
+  it("étape 2 : l'IA propose de déplacer ou d'annuler une séance prévue ; Alex accepte dans le conseil de la semaine", async () => {
+    const window = planWindow(today);
+    const { facts, plannedRefs } = await adviceFacts(db.pool, keyring, today);
+    // La séance inscrite au test précédent : l'IA la voit sous « p1 », jamais sous son identifiant.
+    expect(facts.planned).toEqual([{ ref: "p1", day: window.from, name: "A — Poussée (essai)" }]);
+    const session = plannedRefs.p1!;
+    expect(JSON.stringify(facts)).not.toContain(session);
+
+    ai.queue.push(
+      reply.json({
+        ...answer(),
+        changes: [
+          { ref: "p1", action: "move", day: window.to, why: "Trois nuits courtes" },
+          { ref: "p1", action: "cancel", day: "", why: "la même séance une seconde fois : écarté" },
+          { ref: "p9", action: "cancel", day: "", why: "séance inventée : écartée" },
+        ],
+      }),
+    );
+    let stored = await refreshAdvice(db.pool, deps(), "owner");
+    expect(stored.changes).toEqual([
+      { action: "move", workoutId: session, title: "A — Poussée (essai)", from: window.from, to: window.to, why: "Trois nuits courtes" },
+    ]);
+    let line = (await weekAdvisor(db.pool, keyring)).lines.find((l) => l.source === "ai" && l.kind === "move")!;
+    expect(line.title).toContain("A — Poussée (essai)");
+    expect(line.why).toBe("Trois nuits courtes");
+    await decideWeekAdvice(db.pool, keyring, { keys: [line.key], decision: "accepted" }, "owner");
+    const dayOf = async () => (await listPlannedSessions(db.pool)).find((p) => p.workoutId === session);
+    expect(localDate((await dayOf())!.start)).toBe(window.to);
+    expect((await weekAdvisor(db.pool, keyring)).lines.filter((l) => l.source === "ai")).toEqual([]);
+
+    // Un jour hors fenêtre, le jour où la séance est déjà, ou un jour pris : le déplacement est écarté.
+    ai.queue.push(
+      reply.json({
+        ...answer(),
+        changes: [{ ref: "p1", action: "move", day: window.to, why: "même jour : écarté" }],
+      }),
+    );
+    expect((await refreshAdvice(db.pool, deps(), "owner")).changes).toEqual([]);
+
+    // Annuler : la séance quitte le plan ; la décision est à l'historique.
+    ai.queue.push(reply.json({ ...answer(), changes: [{ ref: "p1", action: "cancel", day: "", why: "Veille de course" }] }));
+    stored = await refreshAdvice(db.pool, deps(), "owner");
+    expect(stored.changes).toMatchObject([{ action: "cancel", workoutId: session, to: null }]);
+    line = (await weekAdvisor(db.pool, keyring)).lines.find((l) => l.kind === "cancel")!;
+    // Refuser d'abord ne change rien, et la proposition ne revient pas…
+    await decideWeekAdvice(db.pool, keyring, { keys: [line.key], decision: "refused" }, "owner");
+    expect((await dayOf())!.state).toBe("upcoming");
+    expect((await weekAdvisor(db.pool, keyring)).lines.filter((l) => l.kind === "cancel")).toEqual([]);
+    // … un nouveau conseil peut la reproposer : acceptée, la séance est annulée.
+    ai.queue.push(reply.json({ ...answer(), changes: [{ ref: "p1", action: "cancel", day: "", why: "Veille de course" }] }));
+    await refreshAdvice(db.pool, deps(), "owner");
+    line = (await weekAdvisor(db.pool, keyring)).lines.find((l) => l.kind === "cancel")!;
+    await decideWeekAdvice(db.pool, keyring, { keys: [line.key], decision: "accepted" }, "owner");
+    expect((await listPlannedSessions(db.pool)).filter((p) => p.workoutId === session && p.state === "upcoming")).toEqual([]);
+    expect((await weekAdvisor(db.pool, keyring)).lines.filter((l) => l.source === "ai")).toEqual([]);
+    const decisions = (await listAdviceLog(db.pool, keyring)).filter((l) => l.kind !== "text").map((l) => [l.kind, l.decision]);
+    expect(decisions.sort()).toEqual([
+      ["cancel", "accepted"],
+      ["cancel", "refused"],
+      ["move", "accepted"],
+    ]);
   });
 
   it("décoché : plus aucun appel ; le conseil s'efface à la demande", async () => {

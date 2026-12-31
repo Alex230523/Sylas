@@ -4,8 +4,11 @@ import { SportSectionView } from "@/components/sport/section-view";
 import { localDate } from "@/lib/time";
 import { parsePeriod } from "@/domains/sport/overview";
 import { sectionData } from "@/domains/sport/sections";
-import { rotationState } from "@/domains/sport/workouts";
+import { nextRoutine } from "@/domains/sport/rotation";
+import { lastDoneRoutineId, rotationState } from "@/domains/sport/workouts";
 import { AiAdvice } from "@/components/sport/ai-advice";
+import { RoutineLoadsBlock } from "@/components/sport/routine-loads";
+import { routineLoads } from "@/domains/sport/routine-loads";
 import { adviceAvailability, readAdvice } from "@/domains/sport/ai-advice";
 import { getKeyring, getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -28,6 +31,17 @@ export default async function GymPage({ searchParams }: { searchParams: Promise<
     readAdvice(pool, getKeyring()),
   ]);
   const next = state.plan.kind === "none" ? null : state.plan.routine;
+  // La séance qui vient : celle du jour si elle reste à faire, sinon la suivante de la rotation. Ses charges
+  // viennent de la règle de progression.
+  const upcoming = state.plan.kind === "done" ? nextRoutine(state.routines, await lastDoneRoutineId(pool)) : next;
+  const loads = upcoming ? await routineLoads(pool, upcoming.id) : null;
+  // Ce que l'IA a dit d'un exercice, rangé par nom : un commentaire, à côté de la charge de la règle.
+  const comments = Object.fromEntries(
+    (advice?.advice.gym.next ?? []).flatMap((n) => {
+      const name = advice!.exercises[n.ref];
+      return name ? [[name, [n.proposal, n.why].filter(Boolean).join(" — ")]] : [];
+    }),
+  );
   return (
     <SportSectionView
       title="Salle"
@@ -38,6 +52,11 @@ export default async function GymPage({ searchParams }: { searchParams: Promise<
       showPlan
     >
       <AiAdvice section="gym" availability={availability} stored={advice} />
+      {loads && loads.lines.length > 0 && (
+        <Panel id="prochaine-seance" title={`Prochaine séance · ${loads.routineName}`} span={12}>
+          <RoutineLoadsBlock loads={loads} comments={comments} />
+        </Panel>
+      )}
       <Panel id="rotation" title="Rotation" span={12} aside={<Link href="/sport/plan">Régler</Link>}>
         {state.routines.length === 0 ? (
           <Empty>

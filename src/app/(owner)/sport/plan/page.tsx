@@ -2,7 +2,9 @@ import Link from "@/components/link";
 import { Panel } from "@/components/hud";
 import { WeekAdvisorBlock } from "@/components/sport/week-advisor";
 import { WeekFigures, WeekGrid } from "@/components/sport/week-plan";
+import { CoachPanels } from "@/components/sport/coach-panels";
 import { weekAdvisor } from "@/domains/sport/advisor";
+import { weekProposal } from "@/domains/sport/coach-store";
 import { dayLabel } from "@/domains/sport/coach";
 import { READINESS_LABELS } from "@/domains/sport/readiness";
 import { loadWeekPlan } from "@/domains/sport/week-plan-store";
@@ -24,15 +26,25 @@ export const metadata = { title: "Plan d'entraînement" };
  * Refonte du 30/12/2026 : la page s'ouvre sur la semaine jour par jour (`?semaine=` pour une autre) et
  * ses conseils ; les réglages du plan suivent.
  */
-export default async function PlanPage({ searchParams }: { searchParams: Promise<{ semaine?: string }> }) {
+export default async function PlanPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ semaine?: string; salle?: string; course?: string; filtre?: string }>;
+}) {
   await requireOwnerPage();
   const pool = getPool();
   const today = localDate();
-  const asked = (await searchParams).semaine;
+  const query = await searchParams;
+  const asked = query.semaine;
   const weekStart = startOfWeek(asked && isLocalDate(asked) ? asked : today);
-  const [plan, advisor, routines, skills, settings, library] = await Promise.all([
+  // Le formulaire « Séances autorisées » envoie `filtre=1` et seulement les cases cochées ; un lien, `salle=0` ou `course=0`.
+  const allowed = query.filtre
+    ? { salle: query.salle === "1", course: query.course === "1" }
+    : { salle: query.salle !== "0", course: query.course !== "0" };
+  const [plan, advisor, coach, routines, skills, settings, library] = await Promise.all([
     loadWeekPlan(pool, weekStart, today),
     weekAdvisor(pool, getKeyring(), today),
+    weekProposal(pool, { weekStart, allowed }),
     listRoutines(pool),
     listSkills(pool),
     getSportSettings(pool),
@@ -96,6 +108,24 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
             </p>
           </div>
         </Panel>
+        {/* La semaine entière proposée par les règles (plan 44), ici depuis le 31/12/2026 : plus de page à part. */}
+        {coach.enabled && weekStart >= startOfWeek(today) ? (
+          <CoachPanels
+            view={coach}
+            days={Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)).map((date) => ({ date, label: dayLabel(date) }))}
+            allowed={allowed}
+            weekStart={weekStart}
+          />
+        ) : (
+          !coach.enabled && (
+            <Panel id="proposition" title="Proposition pour la semaine" span={12}>
+              <p className="tiny soft" style={{ margin: 0 }}>
+                SYLAS peut aussi proposer une semaine entière, calculée sur place par des règles, sans IA : coche « Proposer une semaine
+                d&apos;entraînement » dans <Link href="#jours">Jours et forme</Link>, plus bas.
+              </p>
+            </Panel>
+          )
+        )}
         <Panel
           id="rotation"
           title="Rotation"

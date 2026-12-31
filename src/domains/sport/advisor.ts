@@ -9,7 +9,7 @@ import type { AdviceKind, AdviceSource } from "./advice-labels";
 import { decidedKeys, forgetAdvice, recordAdvice } from "./advice-log";
 import { applyAdvicePlan, readAdvice } from "./ai-advice";
 import { dayLabel } from "./coach";
-import { shiftPlannedSession } from "./planning";
+import { cancelPlannedSession, shiftPlannedSession, upcomingPlanned } from "./planning";
 import type { ReadinessLevel } from "./readiness";
 import { adviceText } from "./week-plan";
 import { loadWeekPlan } from "./week-plan-store";
@@ -24,7 +24,7 @@ import { loadWeekPlan } from "./week-plan-store";
 export type AdviceLine = {
   key: string;
   source: AdviceSource;
-  kind: Extract<AdviceKind, "add" | "move">;
+  kind: Extract<AdviceKind, "add" | "move" | "cancel">;
   title: string;
   why: string;
 };
@@ -39,7 +39,8 @@ export type WeekAdvisor = {
   hasSessions: boolean;
 };
 
-type Resolved = AdviceLine & ({ op: "shift"; workoutId: string; date: string } | { op: "plan"; planKey: string });
+type Resolved = AdviceLine &
+  ({ op: "shift"; workoutId: string; date: string } | { op: "plan"; planKey: string } | { op: "cancel"; workoutId: string });
 
 async function resolve(
   db: Queryable,
@@ -79,6 +80,38 @@ async function resolve(
       op: "plan",
       planKey: l.key,
     });
+  }
+  // Étape 2 (31/12/2026) : l'IA propose aussi de déplacer ou d'annuler une séance déjà prévue. La proposition ne
+  // vaut que si la séance est toujours prévue, au jour où l'IA l'a vue : déplacée ou faite entre-temps, elle tombe.
+  const changes = stored?.changes ?? [];
+  if (changes.length) {
+    const upcoming = (await upcomingPlanned(db, today)).filter((p) => p.state === "upcoming");
+    for (const c of changes) {
+      const session = upcoming.find((p) => p.workoutId === c.workoutId);
+      if (!session || localDate(session.start) !== c.from || c.from < today) continue;
+      const key = `ai:${c.action}:${stored!.generatedAt.toISOString()}:${c.workoutId}`;
+      if (c.action === "move" && c.to && c.to >= today)
+        lines.push({
+          key,
+          source: "ai",
+          kind: "move",
+          title: `« ${session.name} » : ${dayLabel(c.from)} → ${dayLabel(c.to)}`,
+          why: c.why,
+          op: "shift",
+          workoutId: c.workoutId,
+          date: c.to,
+        });
+      else if (c.action === "cancel")
+        lines.push({
+          key,
+          source: "ai",
+          kind: "cancel",
+          title: `« ${session.name} », ${dayLabel(c.from)}`,
+          why: c.why,
+          op: "cancel",
+          workoutId: c.workoutId,
+        });
+    }
   }
   const decided = await decidedKeys(
     db,
@@ -127,7 +160,11 @@ export async function decideWeekAdvice(
     if (chosen.some((l) => !l)) throw new AppError("NOT_FOUND", "cette proposition n'existe plus : la page va se mettre à jour");
     const lines = chosen as Resolved[];
     if (decision === "accepted") {
-      for (const l of lines) if (l.op === "shift") await shiftPlannedSession(client, l.workoutId, { date: l.date }, actor, now);
+      for (const l of lines) {
+        if (l.op === "shift") await shiftPlannedSession(client, l.workoutId, { date: l.date }, actor, now);
+        // Cette séance-là seulement : le reste de sa série, s'il y en a une, ne bouge pas.
+        if (l.op === "cancel") await cancelPlannedSession(client, l.workoutId, { scope: "one" }, actor);
+      }
       const planKeys = lines.flatMap((l) => (l.op === "plan" ? [l.planKey] : []));
       if (planKeys.length) await applyAdvicePlan(client, keyring, { keys: planKeys }, actor, now);
     }

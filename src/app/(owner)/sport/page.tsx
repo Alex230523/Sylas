@@ -167,7 +167,7 @@ export default async function SportPage({ searchParams }: { searchParams: Promis
           span={12}
           aside={
             <span className="cluster">
-              <Link href="/sport/conseils">Semaine proposée</Link>
+              <Link href="/sport/plan#proposition">Semaine proposée</Link>
               <Link href="/sport/planifier">Planifier</Link>
             </span>
           }

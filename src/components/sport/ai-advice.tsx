@@ -96,34 +96,12 @@ export function AiAdvice({ section, availability, stored }: Props) {
 
   const advice = stored!.advice;
   if (section === "gym") {
-    if (!advice.gym.review && !advice.gym.next.length) return null;
+    // Les commentaires par exercice sont montrés à côté de la charge de la règle (« Prochaine séance »).
+    if (!advice.gym.review) return null;
     return (
       <Panel id="conseil-ia" title="Conseil · Salle" span={12}>
         <div className="stack">
           {advice.gym.review && <p>{advice.gym.review}</p>}
-          {advice.gym.next.length > 0 && (
-            <div className="table-wrap" tabIndex={0} role="region" aria-label="Prochaine séance proposée">
-              <table className="table">
-                <caption className="sr">Prochaine séance de salle, proposée par l&apos;IA</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Exercice</th>
-                    <th scope="col">Proposé</th>
-                    <th scope="col">Pourquoi</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {advice.gym.next.map((n) => (
-                    <tr key={n.ref}>
-                      <td>{stored!.exercises[n.ref] ?? "Exercice"}</td>
-                      <td className="mono">{n.proposal}</td>
-                      <td className="tiny">{n.why}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
           <Signature stored={stored!} availability={availability} />
         </div>
       </Panel>

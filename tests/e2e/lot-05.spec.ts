@@ -23,7 +23,9 @@ import { planWindow } from "../../src/domains/sport/ai-advice";
 import { cancelPlannedSession, listPlannedSessions, planSession } from "../../src/domains/sport/planning";
 import { confirmGoalResult, createGoal, evaluateGoals, removeGoal } from "../../src/domains/sport/goals";
 import { removeTrophy } from "../../src/domains/halloffame/trophies";
-import { createManualWorkout } from "../../src/domains/sport/workouts";
+import { createManualWorkout, lastDoneRoutineId, rotationState } from "../../src/domains/sport/workouts";
+import { nextRoutine } from "../../src/domains/sport/rotation";
+import { createExercise, setRoutineExercises } from "../../src/domains/sport/plan";
 import { saveTrack } from "../../src/domains/sport/treks";
 import { createItem } from "../../src/lib/items/items";
 import { syncCalendarList } from "../../src/domains/calendar/calendars";
@@ -1594,11 +1596,14 @@ test("plan 44 : conseils coupés par défaut, semaine proposée et expliquée, m
   await page.setViewportSize({ width: 1440, height: 1000 });
   const nextWeek = startOfWeek(addDays(today, 7));
   // Coupés par défaut : rien n'est proposé.
+  // L'ancienne adresse « Conseils » renvoie dans Plan (conseiller unique, 31/12/2026), en gardant la semaine.
   await page.goto(`/sport/conseils?semaine=${nextWeek}`);
-  await expect(page.getByRole("heading", { level: 1, name: "Semaine d'entraînement proposée" })).toBeVisible();
-  await expect(page.getByText(/Les conseils d'entraînement sont coupés/)).toBeVisible();
-  await page.getByRole("link", { name: "Sport › Plan" }).click();
-  await expect(page).toHaveURL(/\/sport\/plan/);
+  await expect(page).toHaveURL(new RegExp(`/sport/plan\\?semaine=${nextWeek}#proposition$`));
+  await expect(page.getByRole("heading", { level: 1, name: "Plan d'entraînement" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Dans Aperçu" }).getByRole("link", { name: "Conseils" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: /^Proposition pour la semaine/ })).toContainText(
+    "SYLAS peut aussi proposer une semaine entière",
+  );
   const settings = page.getByRole("region", { name: /^Jours et forme/ });
   // Quatre jours d'entraînement le temps du test ; les jours d'avant sont remis à la fin.
   const savedDays = (await pool.query<{ training_weekdays: number[] }>(`SELECT training_weekdays FROM sport_settings`)).rows[0]!
@@ -1619,8 +1624,8 @@ test("plan 44 : conseils coupés par défaut, semaine proposée et expliquée, m
 
   await page.goto("/sport");
   await page.getByRole("link", { name: "Semaine proposée" }).click();
-  await expect(page).toHaveURL(/\/sport\/conseils$/);
-  await page.goto(`/sport/conseils?semaine=${nextWeek}`);
+  await expect(page).toHaveURL(/\/sport\/plan#proposition$/);
+  await page.goto(`/sport/plan?semaine=${nextWeek}#proposition`);
   const proposal = page.getByRole("region", { name: /^Proposition/ });
   const lines = proposal.locator("li.coach-line");
   await expect(lines.first()).toBeVisible();
@@ -1660,8 +1665,8 @@ test("plan 44 : conseils coupés par défaut, semaine proposée et expliquée, m
   // Même raison que plus haut : entre 14 h et 15 h, deux séances inscrites portent cette heure.
   await expect(
     page
-      .getByRole("region", { name: /^Déjà prévu cette semaine/ })
-      .getByText(/à 14:00/)
+      .getByRole("region", { name: /^Semaine du/ })
+      .getByText(/· 14:00/)
       .first(),
   ).toBeVisible();
   // Page relue : la confirmation reste, même quand la proposition n'a plus rien à proposer.
@@ -1785,6 +1790,44 @@ test("conseil sport par IA : éteint par défaut, demandé une fois « Sport et 
     // Salle : rien à dire, donc pas de bloc.
     await page.goto("/sport/salle");
     await expect(page.getByRole("region", { name: /^Conseil · Salle/ })).toHaveCount(0);
+    await expectNoA11yViolations(page);
+    // « Prochaine séance » (conseiller unique, étape 4) : la séance qui vient, une charge par exercice.
+    const rotation = await rotationState(pool, localDate());
+    const coming =
+      rotation.plan.kind === "none"
+        ? null
+        : rotation.plan.kind === "done"
+          ? nextRoutine(rotation.routines, await lastDoneRoutineId(pool))
+          : rotation.plan.routine;
+    // La rotation existe depuis les parcours d'avant : sans elle, ce bloc ne serait pas essayé du tout.
+    expect(coming).not.toBeNull();
+    if (coming) {
+      const routineId = coming.id;
+      const kept = await pool.query(`SELECT * FROM sport_routine_exercises WHERE routine_id = $1`, [routineId]);
+      const exercise = await createExercise(
+        pool,
+        { name: "Développé (e2e charges)", equipment: "barbell", primaryMuscles: ["chest"] },
+        "owner",
+      );
+      try {
+        if (kept.rowCount === 0)
+          await setRoutineExercises(pool, routineId, { exercises: [{ exerciseId: exercise, sets: 3, targetMin: 8, load: 60 }] }, "owner");
+        await page.reload();
+        const nextSession = page.getByRole("region", { name: /^Prochaine séance · / });
+        await expect(nextSession.getByRole("list").getByRole("listitem").first()).toBeVisible();
+        if (kept.rowCount === 0) {
+          await expect(nextSession.getByText("Développé (e2e charges)")).toBeVisible();
+          await expect(nextSession.getByText(/3 × 8 à 60 kg/)).toBeVisible();
+          await expect(nextSession.getByText(/Rien à changer/)).toBeVisible();
+        }
+        await expectNoA11yViolations(page);
+        if (process.env.SYLAS_E2E_CAPTURES)
+          await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/salle-prochaine-seance.png`, fullPage: true });
+      } finally {
+        if (kept.rowCount === 0) await pool.query(`DELETE FROM sport_routine_exercises WHERE routine_id = $1`, [routineId]);
+        await pool.query(`UPDATE sport_exercises SET archived_at = now() WHERE id = $1`, [exercise]);
+      }
+    }
 
     await page.goto("/sport");
     await page

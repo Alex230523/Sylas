@@ -489,6 +489,7 @@ const ACTIONS = {
   "sport.session.cancel": sport.cancelPlannedSessionAction,
   "sport.session.shift": sport.shiftPlannedSessionAction,
   "sport.advice.decide": sport.decideAdviceAction,
+  "sport.routine.apply_loads": sport.applyRoutineLoadsAction,
   "sport.advice.forget": sport.forgetAdviceAction,
   "sport.session.complete": sport.completePlannedSessionAction,
   "sport.skill.create": sport.createSkillAction,
