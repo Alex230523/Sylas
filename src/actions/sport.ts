@@ -24,6 +24,7 @@ import {
   setGoalStep,
   updateGoal,
 } from "../domains/sport/goals";
+import { decideAdviceSchema, decideWeekAdvice, forgetAdviceHistory } from "../domains/sport/advisor";
 import { linkGoalMail, placeRaceInAgenda, raceEventOf, removeRaceEvent, syncRaceEvent, unlinkGoalMail } from "../domains/sport/goal-links";
 import {
   archiveExercise,
@@ -298,6 +299,28 @@ export const shiftPlannedSessionAction = defineAction({
   agents: "validation",
   input: shiftPlannedSchema.extend({ id }),
   run: ({ db, actor }, input) => shiftPlannedSession(db, input.id, { date: input.date }, actor),
+});
+
+// Accepter une proposition du conseiller déplace ou inscrit une séance dans l'agenda d'Alex ; la refuser écrit
+// dans son historique. Le conseiller, c'est déjà une machine qui propose : la décision reste à Alex seul.
+export const decideAdviceAction = defineAction({
+  name: "sport.advice.decide",
+  module: "sport",
+  summary: "Accepter ou refuser des propositions du conseiller de la semaine",
+  effect: "update",
+  agents: "forbidden",
+  input: decideAdviceSchema,
+  run: (ctx, input) => decideWeekAdvice(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+
+export const forgetAdviceAction = defineAction({
+  name: "sport.advice.forget",
+  module: "sport",
+  summary: "Effacer un conseil de l'historique du conseiller, ou tout l'historique",
+  effect: "delete",
+  agents: "forbidden",
+  input: z.strictObject({ id: z.union([z.uuid(), z.literal("all")]) }),
+  run: ({ db, actor }, input) => forgetAdviceHistory(db, input.id, actor),
 });
 
 // « C'est fait » déclare ce qu'Alex a fait : interdit aux agents, comme ajouter une séance.

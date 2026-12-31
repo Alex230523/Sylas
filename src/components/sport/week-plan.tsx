@@ -1,10 +1,8 @@
 import Link from "@/components/link";
-import { Empty } from "@/components/hud";
 import { formatMinutes, formatShortDay } from "@/components/format";
 import { dayLabel } from "@/domains/sport/coach";
 import { PLAN_SECTIONS } from "@/domains/sport/running";
-import { adviceText, dayColors, ENTRY_STATE_LABELS, type WeekAdvice, type WeekEntry, type WeekView } from "@/domains/sport/week-plan";
-import { ShiftButtons } from "./plan-shift";
+import { dayColors, ENTRY_STATE_LABELS, type WeekEntry, type WeekView } from "@/domains/sport/week-plan";
 
 const WEEKDAY = new Intl.DateTimeFormat("fr-BE", { weekday: "short", timeZone: "UTC" });
 const weekday = (day: string) => WEEKDAY.format(new Date(`${day}T12:00:00Z`)).replace(".", "");
@@ -87,39 +85,5 @@ export function WeekGrid({ week }: { week: WeekView }) {
         );
       })}
     </ol>
-  );
-}
-
-/** Les conseils de la semaine, chacun avec son bouton « Décaler » quand un jour libre existe. */
-export function WeekAdviceList({ advice, hasSessions }: { advice: WeekAdvice[]; hasSessions: boolean }) {
-  if (advice.length === 0)
-    return (
-      <Empty>
-        {hasSessions
-          ? "Rien à changer : pas de séance manquée, pas de séances dures collées, du repos dans la semaine."
-          : "Rien de prévu ni de fait ces jours-ci : il n'y a pas encore de quoi conseiller."}
-      </Empty>
-    );
-  return (
-    <ul className="list" aria-label="Conseils de la semaine">
-      {advice.map((a, i) => {
-        const text = adviceText(a);
-        return (
-          <li key={a.entry?.id ?? i} className="stack" style={{ gap: 6 }}>
-            <p style={{ margin: 0 }}>
-              <b>{text.title}</b>
-            </p>
-            {text.reason && (
-              <p className="tiny soft" style={{ margin: 0 }}>
-                {text.reason}
-              </p>
-            )}
-            {a.entry && a.shiftTo && (
-              <ShiftButtons id={a.entry.id} name={a.entry.name} days={[{ date: a.shiftTo, label: dayLabel(a.shiftTo) }]} />
-            )}
-          </li>
-        );
-      })}
-    </ul>
   );
 }

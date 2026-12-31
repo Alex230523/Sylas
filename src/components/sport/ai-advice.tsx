@@ -2,7 +2,7 @@ import Link from "@/components/link";
 import { formatAgo, formatDay } from "@/components/format";
 import { Panel } from "@/components/hud";
 import type { AdviceAvailability, StoredAdvice } from "@/domains/sport/ai-advice";
-import { AiAdviceClear, AiAdviceRefresh, AiPlanApply } from "./ai-advice-buttons";
+import { AiAdviceClear, AiAdviceRefresh } from "./ai-advice-buttons";
 
 /**
  * Le conseil sport écrit par l'IA (30/12/2026, ADR 0079), tel que la maquette validée le place : un bandeau et
@@ -67,24 +67,14 @@ export function AiAdvice({ section, availability, stored }: Props) {
               <p>{stored.advice.week.text}</p>
             </>
           )}
-          {stored.plan.length > 0 && (
-            <>
-              <h3 className="lbl">
-                <span>Ta semaine, proposée</span>
-              </h3>
-              <AiPlanApply
-                key={stored.generatedAt.toISOString()}
-                lines={stored.plan.map((l) => ({
-                  key: l.key,
-                  day: formatDay(l.date),
-                  time: l.time,
-                  minutes: l.minutes,
-                  title: l.title,
-                  why: l.why,
-                  applied: l.appliedAt !== null,
-                }))}
-              />
-            </>
+          {stored.plan.some((l) => !l.appliedAt) && (
+            <p className="tiny soft">
+              Des séances sont proposées pour ta semaine :{" "}
+              <span className="inline-links">
+                <Link href="/sport/plan#conseils-semaine">les voir dans le conseil de la semaine</Link>
+              </span>
+              , avec celles des règles de SYLAS.
+            </p>
           )}
           <Signature stored={stored} availability={availability} />
           <div className="cluster">

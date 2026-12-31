@@ -1733,17 +1733,41 @@ test("conseil sport par IA : éteint par défaut, demandé une fois « Sport et 
       await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/conseil-ia-apercu.png`, fullPage: true });
     expect((await ai.state()).count).toBe(1);
 
-    // « Ta semaine, proposée » : la séance du catalogue, à une heure libre ; inscrite seulement quand Alex le demande.
+    // Un seul conseiller (31/12/2026) : la séance proposée par l'IA se décide dans Sport › Plan, avec les règles.
     if (freeDay) {
-      const proposed = advice.getByRole("list", { name: "Séances proposées pour la semaine" });
-      await expect(proposed.getByRole("listitem")).toHaveCount(1);
-      await expect(proposed.getByRole("checkbox")).toBeChecked();
-      await advice.getByRole("button", { name: "Inscrire cette séance" }).click();
-      await expect(proposed.getByText(/inscrite dans l'agenda/)).toBeVisible();
-      const added = (await listPlannedSessions(pool, { from: freeDay, to: freeDay })).filter((p) => p.state === "upcoming");
-      expect(added).toHaveLength(1);
+      await advice.getByRole("link", { name: "les voir dans le conseil de la semaine" }).click();
+      await expect(page).toHaveURL(/\/sport\/plan#conseils-semaine$/);
+      const week = page.getByRole("region", { name: /^Conseil de la semaine/ });
+      await expect(week.getByText("Tu es dans le rythme")).toBeVisible();
+      const proposals = week.getByRole("list", { name: "Propositions du conseiller" });
+      const added = proposals.getByRole("listitem").filter({ hasText: "Reprendre la rotation" });
+      await expect(added).toContainText("Ajouter");
+      await expect(added).toContainText("IA");
+      await expectNoA11yViolations(page);
+      if (process.env.SYLAS_E2E_CAPTURES)
+        await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/conseiller-unique-plan.png`, fullPage: true });
+      await added.getByRole("button", { name: /^Accepter/ }).click();
+      await expect(week.getByText("Séance inscrite à l'agenda.")).toBeVisible();
+      await expect(proposals.getByRole("listitem").filter({ hasText: "Reprendre la rotation" })).toHaveCount(0);
+      const planned = (await listPlannedSessions(pool, { from: freeDay, to: freeDay })).filter((p) => p.state === "upcoming");
+      expect(planned).toHaveLength(1);
       // La séance d'essai ne doit pas peser sur les parcours suivants.
-      await cancelPlannedSession(pool, added[0]!.workoutId, { scope: "one" }, "owner");
+      await cancelPlannedSession(pool, planned[0]!.workoutId, { scope: "one" }, "owner");
+
+      // L'historique : l'avis de l'IA (lu) et la proposition acceptée ; un conseil s'efface.
+      await week.getByRole("link", { name: "Historique des conseils" }).click();
+      await expect(page.getByRole("heading", { name: "Historique des conseils", level: 1 })).toBeVisible();
+      const history = page.getByRole("list", { name: "Historique des conseils" });
+      await expect(history.getByRole("listitem").filter({ hasText: "Reprendre la rotation" })).toContainText("Accepté");
+      await expect(history.getByRole("listitem").filter({ hasText: "Tu es dans le rythme" })).toContainText("Lu");
+      await expectNoA11yViolations(page);
+      if (process.env.SYLAS_E2E_CAPTURES)
+        await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/conseiller-unique-historique.png`, fullPage: true });
+      await page.getByRole("navigation", { name: "Sujet des conseils" }).getByRole("link", { name: "Course" }).click();
+      await expect(history.getByRole("listitem")).toHaveCount(1);
+      await history.getByRole("button", { name: /^Effacer : / }).click();
+      await expect(page.getByText(/Aucun conseil pour l'instant/)).toBeVisible();
+      await pool.query(`DELETE FROM sport_advice_log`);
     }
 
     await page.goto("/sport/course");
@@ -2061,7 +2085,7 @@ test("plan : la semaine jour par jour, deux couleurs le même jour, la fenêtre 
     await expect(first.locator(".week-plan-stripe")).toHaveAttribute("data-a", "course");
     await expect(first.locator(".week-plan-stripe")).toHaveAttribute("data-b", "salle");
     await expect(first.locator(`a[href="/sport/plan/seance/${run}"]`)).toContainText("prévue");
-    await expect(page.getByRole("region", { name: /^Conseils, d'après ce que tu as fait/ })).toContainText("Règles calculées dans SYLAS");
+    await expect(page.getByRole("region", { name: /^Conseil de la semaine/ })).toContainText("les règles calculées dans SYLAS");
     await expectNoA11yViolations(page);
     if (process.env.SYLAS_E2E_CAPTURES)
       await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/sport-plan-semaine.png`, fullPage: true });
