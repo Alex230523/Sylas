@@ -593,6 +593,40 @@ export async function tripChecklist(db: Queryable, tripId: string): Promise<Task
   return tasks.sort((a, b) => (a.dueOn ?? "9999").localeCompare(b.dueOn ?? "9999") || a.title.localeCompare(b.title, "fr"));
 }
 
+export type TripPreparation = {
+  done: number;
+  total: number;
+  /** Ce qui reste à faire, la plus proche échéance d'abord. */
+  open: { id: string; title: string; dueOn: string | null }[];
+};
+
+/**
+ * Où en est la préparation de plusieurs voyages (31/12/2026, maquette Voyages validée) : pour chacun, les
+ * lignes de sa checklist faites sur le total, et ce qui reste. Une ligne annulée ne compte ni d'un côté ni de
+ * l'autre. Un voyage sans checklist n'apparaît pas.
+ */
+export async function tripsPreparation(db: Queryable, tripIds: readonly string[]): Promise<Map<string, TripPreparation>> {
+  const out = new Map<string, TripPreparation>();
+  if (tripIds.length === 0) return out;
+  const rows = await db.query<{ trip_id: string; id: string; title: string; status: string; due_on: string | null }>(
+    `SELECT l.to_item_id AS trip_id, i.id, i.title, t.status, t.due_on::text AS due_on
+       FROM item_links l
+       JOIN items i ON i.id = l.from_item_id AND i.kind = 'task' AND i.archived_at IS NULL
+       JOIN tasks t ON t.item_id = i.id
+      WHERE l.to_item_id = ANY($1) AND l.relation = 'prepares' AND t.status <> 'cancelled'
+      ORDER BY t.due_on NULLS LAST, i.title, i.id`,
+    [tripIds],
+  );
+  for (const r of rows.rows) {
+    const entry = out.get(r.trip_id) ?? { done: 0, total: 0, open: [] };
+    entry.total++;
+    if (r.status === "done") entry.done++;
+    else entry.open.push({ id: r.id, title: r.title, dueOn: r.due_on });
+    out.set(r.trip_id, entry);
+  }
+  return out;
+}
+
 /**
  * Ajoute la checklist type à un voyage daté : une tâche par ligne, échéance
  * quelques jours avant le départ (jamais dans le passé). Une ligne déjà

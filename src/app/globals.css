@@ -5336,6 +5336,11 @@ details > summary.lnk {
   object-fit: cover;
   border: 1px solid var(--border);
 }
+/* Voyages : la couverture d'un voyage dans la liste, en bandeau bas (31/12/2026). */
+.trip-line-cover {
+  max-height: 96px;
+  border-radius: var(--radius);
+}
 .map-frame {
   position: relative;
   height: min(70vh, 620px);
