@@ -52,7 +52,7 @@ export default async function ImportRunsPage() {
               <div className="stack">
                 <p className="tiny soft">
                   SYLAS n&apos;a le droit de montrer les données de Strava que 7 jours. Pour garder ces courses, elles doivent arriver par
-                  Apple Santé ou par leur fichier.
+                  Apple Santé ou par leur fichier. La veille de leur disparition, à 18 h, une notification te le rappelle.
                 </p>
                 <ul className="list">
                   {unkept.map((a) => (

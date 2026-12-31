@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StravaActivity } from "@/domains/sport/strava";
-import { isStravaRun, unkeptActivities } from "@/domains/sport/strava-kept";
+import { isStravaRun, leavingSoon, unkeptActivities } from "@/domains/sport/strava-kept";
 
 /** « Vue chez Strava, pas encore gardée » : une comparaison à l'affichage, rien n'est copié. Données fictives. */
 const now = new Date("2026-12-29T12:00:00Z");
@@ -34,5 +34,14 @@ describe("courses vues chez Strava", () => {
   it("reconnaît les courses, pas le vélo", () => {
     expect(["Run", "TrailRun", "VirtualRun"].every(isStravaRun)).toBe(true);
     expect(isStravaRun("Ride")).toBe(false);
+  });
+
+  it("rappel de la veille : seulement les courses qui ne seront plus visibles dans les 30 heures", () => {
+    // À midi le 29 : une course du 23 à 8 h part le 30 à 8 h (20 h restantes), une du 24 à 8 h le 31 (44 h).
+    const list = [activity("part", "2026-12-23T08:00:00Z"), activity("reste", "2026-12-24T08:00:00Z")];
+    expect(leavingSoon(list, now).map((a) => a.id)).toEqual(["part"]);
+    // Juste à la limite : 30 heures restantes, elle est rappelée ; une minute de plus, pas encore.
+    expect(leavingSoon([activity("limite", "2026-12-23T18:00:00Z")], now)).toHaveLength(1);
+    expect(leavingSoon([activity("apres", "2026-12-23T18:01:00Z")], now)).toHaveLength(0);
   });
 });

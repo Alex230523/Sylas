@@ -357,6 +357,16 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = [
     defaultEnabled: true,
   },
   {
+    id: "courses-strava-a-garder",
+    name: "Courses Strava à garder",
+    description:
+      "La veille du jour où une course vue chez Strava ne pourra plus être montrée (SYLAS n'a le droit de l'afficher que 7 jours), si elle n'est pas encore dans ton journal, une notification te rappelle d'exporter son fichier et de le déposer dans « Importer des courses ». Sans nom ni distance, et effacée au bout de 7 jours.",
+    lot: 5,
+    modules: ["sport"],
+    schedule: { kind: "daily", at: "18:00" },
+    defaultEnabled: true,
+  },
+  {
     id: "habitudes-automatiques",
     name: "Habitudes cochées seules",
     description:

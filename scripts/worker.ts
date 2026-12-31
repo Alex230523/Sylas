@@ -239,7 +239,7 @@ const jobs: Job[] = [
     everyMs: 60 * 60_000,
     run: async () => {
       const purged = await purgeStravaCache(pool);
-      if (purged.activities || purged.gear) logger.info("cache Strava purgé", { ...purged });
+      if (purged.activities || purged.gear || purged.notifications) logger.info("cache Strava purgé", { ...purged });
     },
   },
   {
