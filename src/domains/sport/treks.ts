@@ -292,6 +292,16 @@ export function trekTotals(entries: readonly TrekEntry[]): TrekTotals {
   );
 }
 
+/** Les années où il y a eu un trek, la plus récente d'abord (filtre de la page Treks). */
+export function trekYears(entries: readonly { firstDay: string }[]): string[] {
+  return [...new Set(entries.map((e) => e.firstDay.slice(0, 4)))].sort().reverse();
+}
+
+/** Kilomètres par jour de marche, en moyenne ; null sans jour de marche. */
+export function averageDayKm(totals: Pick<TrekTotals, "days" | "distanceM">): number | null {
+  return totals.days > 0 ? Math.round(totals.distanceM / totals.days / 100) / 10 : null;
+}
+
 async function companionsOf(db: Queryable, ids: readonly string[]): Promise<Map<string, { id: string; name: string }[]>> {
   if (!ids.length) return new Map();
   const rows = (

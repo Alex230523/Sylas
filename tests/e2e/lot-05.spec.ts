@@ -345,6 +345,14 @@ test("Treks : deux étapes envoyées avec leur route, reliées en un trek d'une 
   const list = page.getByRole("region", { name: /Tous les treks/ });
   await expect(list.getByRole("listitem").filter({ hasText: "3 mai 2025" })).toBeVisible();
   await expectNoA11yViolations(page);
+  // Refonte du 30/12/2026 : la moyenne par jour de marche, l'import d'un tracé, et une année à la fois.
+  await expect(totals).toContainText("19,4 km par jour");
+  await expect(page.getByRole("link", { name: "Importer un tracé" })).toHaveAttribute("href", "/sport/importer");
+  await page.goto("/sport/treks?annee=2025");
+  await expect(page.getByRole("definition").filter({ hasText: "38,8 km" })).toBeVisible();
+  await page.goto("/sport/treks?annee=1999");
+  await expect(page.getByRole("region", { name: /Tous les treks/ })).toBeVisible();
+  await page.goto("/sport/treks");
 
   await list
     .getByRole("button", { name: /^Détails/ })

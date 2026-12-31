@@ -5193,6 +5193,14 @@ details > summary.lnk {
 }
 
 /* Sport › Treks (17 décembre) : la liste, les étapes reliées, les nuits en vert (comme sur la carte). */
+/* Refonte du 30/12/2026 : la couleur d'un trek sur la carte, rappelée devant son nom. */
+.trek-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 6px;
+}
 .trek-list {
   list-style: none;
   margin: 0;

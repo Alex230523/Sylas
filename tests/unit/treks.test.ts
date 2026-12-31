@@ -14,7 +14,16 @@ import {
   trackStats,
   type TrackPoint,
 } from "@/domains/sport/tracks";
-import { defaultTrekTitle, hikeTitle, nextLinkable, nightsBetween, trekTotals, type TrekEntry } from "@/domains/sport/treks";
+import {
+  averageDayKm,
+  defaultTrekTitle,
+  hikeTitle,
+  nextLinkable,
+  nightsBetween,
+  trekTotals,
+  trekYears,
+  type TrekEntry,
+} from "@/domains/sport/treks";
 
 /** Section Trek : lecture des traces et de l'archive Strava, calculs. Coordonnées et noms fictifs. */
 
@@ -250,3 +259,15 @@ function buildFit(points: { lat: number; lon: number; alt: number; t: number }[]
   const header = [14, 0x10, ...u16(2100), ...u32(body.length), 0x2e, 0x46, 0x49, 0x54, 0, 0];
   return new Uint8Array([...header, ...body, 0, 0]);
 }
+
+describe("page Treks : années et moyenne par jour", () => {
+  it("liste les années où il y a eu un trek, la plus récente d'abord", () => {
+    expect(trekYears([{ firstDay: "2024-05-04" }, { firstDay: "2026-08-01" }, { firstDay: "2024-09-10" }])).toEqual(["2026", "2024"]);
+    expect(trekYears([])).toEqual([]);
+  });
+
+  it("donne les kilomètres par jour de marche, et rien sans jour", () => {
+    expect(averageDayKm({ days: 6, distanceM: 116_000 })).toBe(19.3);
+    expect(averageDayKm({ days: 0, distanceM: 0 })).toBeNull();
+  });
+});
