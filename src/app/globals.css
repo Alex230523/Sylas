@@ -11697,6 +11697,24 @@ strong.pw-amount {
     align-items: start;
   }
 }
+/* Une série à faire : son numéro, le nombre, le poids, et le bouton qui la note. */
+.set-cell {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+.set-cell .input {
+  min-width: 0;
+  text-align: center;
+}
+.set-cell-n {
+  min-width: 52px;
+}
+.set-cell-done {
+  min-width: 44px;
+  min-height: 44px;
+}
 /* Suivi d'un exercice : le conseil en grand, et les barres des charges (le conseil en pointillé). */
 .load-advice {
   font-size: 24px;

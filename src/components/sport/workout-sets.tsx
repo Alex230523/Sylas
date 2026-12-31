@@ -232,57 +232,109 @@ function ExerciseSets({ workoutId, board }: { workoutId: string; board: Exercise
         </ol>
       )}
       {quick && (
-        <div>
-          <button
-            type="button"
-            className="btn primary"
-            disabled={busy}
-            onClick={() =>
-              void run(
-                () =>
-                  api(`/api/sport/seances/${workoutId}/series`, {
-                    body: {
-                      exerciseId: board.exerciseId,
-                      targetUnit: "reps",
-                      amount: quick.amount,
-                      load: quick.load,
-                      loadUnit: quick.loadUnit,
-                    },
-                  }),
-                "Série notée.",
-              )
-            }
-          >
-            Série {board.sets.length + 1} faite : {quick.amount}
-            {quick.load === null ? " rép." : ` × ${String(quick.load).replace(".", ",")} ${quick.loadUnit}`}
-            <span className="sr"> ({label}, comme conseillé)</span>
-          </button>
-          <span className="tiny muted">
-            {" "}
-            {valid} sur {quick.sets} · autre chose que prévu : les cases dessous
-          </span>
+        // Maquette du 30/12/2026 : une case par série prévue, déjà remplie avec le conseil. Un geste si tout
+        // est comme prévu ; sinon Alex corrige le nombre ou le poids avant de cocher.
+        <div className="stack" style={{ gap: 6 }}>
+          <ol className="list set-list" aria-label={`Séries à faire de ${label}`}>
+            {Array.from({ length: quick.sets - valid }, (_, k) => {
+              const n = board.sets.length + 1 + k;
+              return (
+                <li key={n}>
+                  <form
+                    className="set-cell"
+                    onSubmit={submitHandler(async (data) => {
+                      await run(
+                        () =>
+                          api(`/api/sport/seances/${workoutId}/series`, {
+                            body: { exerciseId: board.exerciseId, ...setBody(data), targetUnit: "reps", loadUnit: quick.loadUnit },
+                          }),
+                        "Série notée.",
+                      );
+                    })}
+                  >
+                    <span className="tiny muted set-cell-n">Série {n}</span>
+                    <input
+                      className="input"
+                      name="amount"
+                      inputMode="numeric"
+                      required
+                      defaultValue={String(quick.amount)}
+                      aria-label={`Série ${n} de ${label} : nombre fait`}
+                    />
+                    <span aria-hidden="true">×</span>
+                    <input
+                      className="input"
+                      name="load"
+                      inputMode="decimal"
+                      defaultValue={text(quick.load)}
+                      placeholder={bodyweight ? "lest" : quick.loadUnit}
+                      aria-label={`Série ${n} de ${label} : poids en ${quick.loadUnit}`}
+                    />
+                    <button type="submit" className="btn small primary set-cell-done" disabled={busy}>
+                      <span aria-hidden="true">✓</span>
+                      <span className="sr">
+                        Série {n} faite ({label})
+                      </span>
+                    </button>
+                  </form>
+                </li>
+              );
+            })}
+          </ol>
+          <p className="tiny muted" style={{ margin: 0 }}>
+            {valid} sur {quick.sets} · les cases sont remplies avec le conseil : change le nombre ou le poids si tu as fait autre chose.
+          </p>
         </div>
       )}
-      <form
-        // Une série de plus : les cases repartent de la dernière série notée, pas de ce qui y traînait.
-        key={board.sets.length}
-        className="stack"
-        onSubmit={submitHandler(async (data) => {
-          await run(
-            () => api(`/api/sport/seances/${workoutId}/series`, { body: { exerciseId: board.exerciseId, ...setBody(data) } }),
-            "Série notée.",
-          );
-        })}
-      >
-        <SetFields label={label} unit={unit} amount={amount} load={load} loadUnit={loadUnit} bodyweight={bodyweight} />
-        <div>
-          <button type="submit" className="btn small primary" disabled={busy}>
-            Noter la série {board.sets.length + 1}
-            <span className="sr"> de {label}</span>
-          </button>
-          <span className="tiny muted"> en {TARGET_UNITS[unit]}</span>
-        </div>
-      </form>
+      {quick ? (
+        <details className="shop-more">
+          <summary>
+            Noter autrement<span className="sr"> une série de {label}</span>
+            <span className="tiny muted"> (série en plus, autre unité)</span>
+          </summary>
+          <form
+            // Une série de plus : les cases repartent de la dernière série notée, pas de ce qui y traînait.
+            key={board.sets.length}
+            className="stack"
+            onSubmit={submitHandler(async (data) => {
+              await run(
+                () => api(`/api/sport/seances/${workoutId}/series`, { body: { exerciseId: board.exerciseId, ...setBody(data) } }),
+                "Série notée.",
+              );
+            })}
+          >
+            <SetFields label={label} unit={unit} amount={amount} load={load} loadUnit={loadUnit} bodyweight={bodyweight} />
+            <div>
+              <button type="submit" className="btn small primary" disabled={busy}>
+                Noter la série {board.sets.length + 1}
+                <span className="sr"> de {label}</span>
+              </button>
+              <span className="tiny muted"> en {TARGET_UNITS[unit]}</span>
+            </div>
+          </form>
+        </details>
+      ) : (
+        <form
+          // Une série de plus : les cases repartent de la dernière série notée, pas de ce qui y traînait.
+          key={board.sets.length}
+          className="stack"
+          onSubmit={submitHandler(async (data) => {
+            await run(
+              () => api(`/api/sport/seances/${workoutId}/series`, { body: { exerciseId: board.exerciseId, ...setBody(data) } }),
+              "Série notée.",
+            );
+          })}
+        >
+          <SetFields label={label} unit={unit} amount={amount} load={load} loadUnit={loadUnit} bodyweight={bodyweight} />
+          <div>
+            <button type="submit" className="btn small primary" disabled={busy}>
+              Noter la série {board.sets.length + 1}
+              <span className="sr"> de {label}</span>
+            </button>
+            <span className="tiny muted"> en {TARGET_UNITS[unit]}</span>
+          </div>
+        </form>
+      )}
       <Feedback error={error} notice={notice} />
     </section>
   );

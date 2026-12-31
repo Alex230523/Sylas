@@ -1206,20 +1206,28 @@ test("plan 41 : séries réelles, dernière fois et records, correction, exercic
   await expect(bench.getByText(/Pas encore de série valide/)).toBeVisible();
   // Conseil de charge (30/12) : premier passage, la charge de base du modèle, sur le haut de la fourchette.
   await expect(bench.getByRole("note")).toContainText("Conseil du jour : 4 × 10 à 62,5 kg. Premier passage : ta charge de base.");
-  await expect(bench.getByRole("button", { name: /^Série 1 faite : 10 × 62,5 kg/ })).toBeVisible();
-
-  // Trois séries ; la charge est proposée d'après le modèle (62,5 kg).
+  // Une case par série prévue, remplie avec le conseil (31/12) : quatre cases, 10 × 62,5 kg chacune.
+  const todo = bench.getByRole("list", { name: "Séries à faire de Développé couché" });
+  await expect(todo.getByRole("listitem")).toHaveCount(4);
+  await expect(bench.getByLabel("Série 1 de Développé couché : nombre fait")).toHaveValue("10");
+  await expect(bench.getByLabel("Série 1 de Développé couché : poids en kg")).toHaveValue("62,5");
+  // La saisie libre reste disponible, repliée, avec la charge du modèle.
+  await bench.locator("summary", { hasText: "Noter autrement" }).click();
   await expect(bench.getByLabel("Charge Développé couché", { exact: true })).toHaveValue("62,5");
-  for (const [reps, load] of [
-    ["8", "62,5"],
-    ["8", "62,5"],
-    ["3", "70"],
+  await bench.locator("summary", { hasText: "Noter autrement" }).click();
+
+  // Trois séries notées depuis leurs cases : deux à 8 répétitions, une à 70 kg.
+  const done = bench.getByRole("list", { name: "Séries de Développé couché" });
+  for (const [n, reps, load] of [
+    [1, "8", "62,5"],
+    [2, "8", "62,5"],
+    [3, "3", "70"],
   ] as const) {
-    await bench.getByLabel("Répétitions Développé couché", { exact: true }).fill(reps);
-    await bench.getByLabel("Charge Développé couché", { exact: true }).fill(load);
-    const before = await bench.getByRole("listitem").count();
-    await bench.getByRole("button", { name: /^Noter la série \d de Développé couché/ }).click();
-    await expect(bench.getByRole("listitem")).toHaveCount(before + 1);
+    await bench.getByLabel(`Série ${n} de Développé couché : nombre fait`).fill(reps);
+    await bench.getByLabel(`Série ${n} de Développé couché : poids en kg`).fill(load);
+    await bench.getByRole("button", { name: new RegExp(`^Série ${n} faite`) }).click();
+    await expect(done.locator("> li")).toHaveCount(n);
+    await expect(todo.getByRole("listitem")).toHaveCount(4 - n);
   }
   await expect(bench.getByText("Série 3 : 3 × 70 kg")).toBeVisible();
   await expect(bench.getByText(/Charge maximale : 70 kg/)).toBeVisible();
@@ -1235,8 +1243,8 @@ test("plan 41 : séries réelles, dernière fois et records, correction, exercic
   await expect(bench.getByText("Série 1 : 9 × 62,5 kg")).toBeVisible();
   await expect(bench.getByText(/Répétitions à charge égale : 62,5 kg → 9/)).toBeVisible();
 
-  // Un geste par série : le bouton note la série telle que conseillée (deux séries valides sur quatre jusqu'ici).
-  await bench.getByRole("button", { name: /^Série 4 faite : 10 × 62,5 kg/ }).click();
+  // Un geste par série : la case note la série telle que conseillée (deux séries valides sur quatre jusqu'ici).
+  await bench.getByRole("button", { name: /^Série 4 faite/ }).click();
   await expect(bench.getByText("Série 4 : 10 × 62,5 kg")).toBeVisible();
   await expect(bench.getByRole("button", { name: /^Série 5 faite/ })).toBeVisible();
 

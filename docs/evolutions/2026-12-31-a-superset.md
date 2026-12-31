@@ -19,9 +19,14 @@ Suite de la maquette des séances de salle validée par Alex le 30/12 (https://c
 
 - Dans la fiche d'une séance, les séries notées d'un exercice se rangent côte à côte à partir de 1 100 px de large (classe `.set-list`), l'une sous l'autre en dessous. La fiche avait déjà ses deux colonnes sur ordinateur (séries à gauche, silhouette à droite).
 - Testé : bout en bout `lot-5`, à 1 440 px puis à 390 px.
-- C'est une version plus légère que l'écran 5 de la maquette, qui montrait des cases vides pour toutes les séries prévues sur une ligne. Ici, seules les séries notées s'alignent ; le bouton « Série n faite » reste dessous.
+
+## Suite du même jour : une case par série prévue
+
+- Dans la fiche d'une séance, le bouton unique « Série n faite » devient **une case par série qu'il reste à faire** (liste « Séries à faire de … ») : le numéro, le nombre et le poids déjà remplis avec le conseil, et un bouton ✓. Un geste si tout est comme prévu ; sinon Alex change le nombre ou le poids avant de cocher. Les cases s'alignent sur un écran large comme les séries notées, et s'empilent sur téléphone (écrans 2 et 5 de la maquette).
+- La saisie libre (série en plus, secondes ou mètres) reste là, repliée sous « Noter autrement ». Un exercice sans conseil (hors modèle, ou en secondes) garde la saisie libre telle qu'avant.
+- Testé : bout en bout `lot-5` (quatre cases pré-remplies, trois séries notées depuis leurs cases, une série annulée qui rend une case, accessibilité).
 
 ## Reste, de la maquette
 
-- L'écran 5 tel que dessiné : une ligne par exercice avec toutes les cases des séries prévues, et la liste des séances de la semaine à gauche.
+- De l'écran 5 : la liste des séances de la semaine à gauche de la fiche. La fiche garde sa mise en page (séries à gauche, silhouette à droite).
 - L'agenda montre déjà la séance sur une ligne (« Séance prévue : … ») : rien à y changer.
