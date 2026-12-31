@@ -75,6 +75,8 @@ export const AUDIT_ACTIONS = [
   "mail.reply_queued",
   "mail.composition_queued",
   "messages.send_queued",
+  // Rattrapage demandé à la relève du Mac : le nombre d'heures, rien d'autre.
+  "messages.catchup_requested",
   "mail.archive_requested",
   "mail.trash_requested",
   "mail.spam_requested",

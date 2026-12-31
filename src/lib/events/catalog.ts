@@ -198,6 +198,7 @@ export const EVENT_SCHEMAS = {
   "messages.shared_changed": z.object({ action: z.enum(["created", "deleted", "links"]) }),
   // Intégration du 19/12/2026 : la relève du Mac a changé d'état (des comptes, jamais un réseau ni un nom).
   "messages.relay_changed": z.object({ accounts: count, ok: count }),
+  "messages.catchup_requested": z.object({ hours: count }),
   // Communication V7 (MSG2, MSG3) : un lot de conversations rangé ; réglage d'un fil. Des nombres, jamais un nom ni un texte.
   "messages.threads_ingested": z.object({ source: z.enum(["beeper", "slack"]), created: count, updated: count, attached: count }),
   // Logo d'une plateforme déposé ou retiré (29/12/2026) : le nom de la plateforme, jamais l'image.
@@ -778,6 +779,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "crm.linkedin_imported": "CRM : liens LinkedIn relus",
   "messages.shared_changed": "Messages : extrait partagé modifié",
   "messages.relay_changed": "Messages : état de la relève du Mac",
+  "messages.catchup_requested": "Messages : rattrapage demandé à la relève du Mac",
   "messages.threads_ingested": "Messages : conversations relevées",
   "messages.thread_settings_changed": "Messages : réglage d'une conversation",
   "messages.logo_changed": "Messages : logo d'une plateforme",

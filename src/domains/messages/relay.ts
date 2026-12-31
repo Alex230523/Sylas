@@ -1,6 +1,7 @@
 import { z } from "zod";
-import type { Actor } from "../../lib/audit/audit";
+import { audit, type Actor } from "../../lib/audit/audit";
 import { withTransaction, type Queryable } from "../../lib/db";
+import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
 import { platforms, type Platform } from "./share-format";
 
@@ -112,4 +113,60 @@ export async function relayOverview(db: Queryable, now = new Date()): Promise<Re
     report: report.rows[0] ?? null,
     lastReceived: Object.fromEntries(received.rows.map((r) => [r.platform, r.at])),
   };
+}
+
+/**
+ * « Demander un rattrapage » (31/12/2026). La relève avance seule à partir de son curseur ; si Alex voit un
+ * trou (Beeper a livré des messages en retard, derrière le curseur), il lui demande de relire les dernières
+ * heures. SYLAS ne peut pas aller chercher sur le Mac : la demande attend le passage suivant de la relève,
+ * qui la reçoit en réponse à sa vérification et recule son curseur. Il faut la relève 2.4 au moins.
+ */
+export const CATCHUP_MIN_VERSION = "2.4";
+
+export const catchupInput = z.strictObject({ hours: z.union([z.literal(24), z.literal(72)]) });
+
+export type RelayCatchup = { requestedAt: Date; hours: number; deliveredAt: Date | null };
+
+/** Vrai si la relève qui a envoyé son dernier bilan sait recevoir une demande de rattrapage. */
+export function relaySupportsCatchup(version: string | null | undefined): boolean {
+  if (!version) return false;
+  const [major = 0, minor = 0] = version.split(".").map(Number);
+  const [needMajor = 0, needMinor = 0] = CATCHUP_MIN_VERSION.split(".").map(Number);
+  return major > needMajor || (major === needMajor && minor >= needMinor);
+}
+
+export async function readCatchup(db: Queryable): Promise<RelayCatchup | null> {
+  const row = (
+    await db.query<{ requested_at: Date; hours: number; delivered_at: Date | null }>(
+      `SELECT requested_at, hours, delivered_at FROM message_relay_catchup`,
+    )
+  ).rows[0];
+  return row ? { requestedAt: row.requested_at, hours: row.hours, deliveredAt: row.delivered_at } : null;
+}
+
+/** Dépose la demande (elle remplace la précédente). Refusée si la relève est trop ancienne pour la comprendre. */
+export async function requestCatchup(db: Queryable, input: z.input<typeof catchupInput>, actor: Actor): Promise<RelayCatchup> {
+  const { hours } = catchupInput.parse(input);
+  return withTransaction(db, async (client) => {
+    const overview = await relayOverview(client);
+    if (!relaySupportsCatchup(overview.report?.version))
+      throw new AppError("CONFLICT", "la relève du Mac est trop ancienne : mets-la à jour avec « agent.py update », puis redemande");
+    const row = await client.query<{ requested_at: Date }>(
+      `INSERT INTO message_relay_catchup (id, requested_at, hours, delivered_at) VALUES (true, now(), $1, NULL)
+       ON CONFLICT (id) DO UPDATE SET requested_at = now(), hours = EXCLUDED.hours, delivered_at = NULL
+       RETURNING requested_at`,
+      [hours],
+    );
+    await audit(client, { actor, action: "messages.catchup_requested", details: { hours } });
+    await emitEvent(client, { type: "messages.catchup_requested", actor, payload: { hours } });
+    return { requestedAt: row.rows[0]!.requested_at, hours, deliveredAt: null };
+  });
+}
+
+/** La relève passe : la demande en attente lui est remise une seule fois. Rend les heures à relire, ou null. */
+export async function takeCatchup(db: Queryable): Promise<number | null> {
+  const row = await db.query<{ hours: number }>(
+    `UPDATE message_relay_catchup SET delivered_at = now() WHERE delivered_at IS NULL RETURNING hours`,
+  );
+  return row.rows[0]?.hours ?? null;
 }

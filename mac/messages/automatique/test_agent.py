@@ -113,6 +113,21 @@ class Test(unittest.TestCase):
         self.assertEqual(report["version"],a.VERSION)
         self.assertEqual([(r["platform"],r["state"],r["added"]) for r in report["accounts"]],[("Messenger","ok",0)])
         self.assertNotIn("demo",json.dumps(report))
+    def test_rewind(self):
+        from datetime import datetime, timedelta, timezone
+        now=datetime(2026,12,31,12,0,tzinfo=timezone.utc)
+        cfg={"since":"2026-12-30T00:00:00.000Z"}
+        state={"accounts":{"k":{"cursor":"2026-12-31T11:58:00.000Z"}}}
+        # Une valeur inattendue (texte, zéro, plus de trois jours, booléen) ne touche à rien.
+        for bad in (None,"24",0,-3,73,True,1.5):
+            self.assertFalse(a.rewind(self.m,cfg,state,bad,now))
+        self.assertEqual(state["accounts"]["k"]["cursor"],"2026-12-31T11:58:00.000Z")
+        self.assertTrue(a.rewind(self.m,cfg,state,6,now))
+        self.assertEqual(state["accounts"]["k"]["cursor"],"2026-12-31T06:00:00.000Z")
+        # Jamais avant le début de la relève, et jamais vers l'avant.
+        self.assertTrue(a.rewind(self.m,cfg,state,72,now))
+        self.assertEqual(state["accounts"]["k"]["cursor"],"2026-12-30T00:00:00.000Z")
+        self.assertFalse(a.rewind(self.m,cfg,state,6,now))
     def test_report_states(self):
         self.accounts.clear()
         self.sync()
