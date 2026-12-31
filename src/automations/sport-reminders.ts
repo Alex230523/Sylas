@@ -1,7 +1,7 @@
 import type { Pool, PoolClient, Queryable } from "../lib/db";
 import type { Actor } from "../lib/audit/audit";
 import type { Keyring } from "../lib/crypto/field-encryption";
-import { notify } from "../lib/notifications/notifications";
+import { notificationExists, notify } from "../lib/notifications/notifications";
 import { addDays, localDate } from "../lib/time";
 import { readMetric, readSleepHours } from "../domains/health/metrics";
 import { autoCheckHabits, listHabits } from "../domains/journal/habits";
@@ -15,6 +15,8 @@ import { medalLabel, RECORD_LABELS } from "../domains/sport/progress";
 import { readinessSuggestsLight, computeReadiness, READINESS_RULES } from "../domains/sport/readiness";
 import { computeAndStoreReadiness, getReadiness, markReadinessNotified } from "../domains/sport/readiness-store";
 import { getSportSettings } from "../domains/sport/plan";
+import { listStravaActivities, STRAVA_NOTIFICATION_SOURCE } from "../domains/sport/strava";
+import { isStravaRun, leavingSoon, recentRunStarts, unkeptActivities } from "../domains/sport/strava-kept";
 import { getWorkout, listWorkouts, rotationState, workoutFacts } from "../domains/sport/workouts";
 
 /**
@@ -120,6 +122,38 @@ export async function checkReadiness(
     push: true,
   });
   return { level: readiness.level, notified: true };
+}
+
+/**
+ * « Courses Strava à garder » (31/12/2026) : la veille du jour où une course vue chez Strava ne pourra plus être
+ * montrée (cache de 7 jours), et si aucune séance de SYLAS ne lui correspond, un rappel d'aller exporter son
+ * fichier. Une fois par jour au plus. Le rappel ne porte ni nom, ni distance, ni nombre : rien du cache n'est
+ * copié, et il s'efface avec lui (`purgeStravaCache`). Strava débranché ou coupé : rien.
+ */
+export async function remindUnkeptRuns(
+  db: Queryable,
+  now: Date,
+  today: string,
+  dryRun: boolean,
+): Promise<{ leaving: number; notified: boolean; skipped?: string }> {
+  const connector = await db.query<{ enabled: boolean }>(`SELECT enabled FROM connectors WHERE kind = 'strava'`);
+  if (!connector.rows.some((c) => c.enabled)) return { leaving: 0, notified: false, skipped: "Strava n'est pas branché" };
+  const runs = (await listStravaActivities(db, now)).filter((a) => isStravaRun(a.sportType));
+  const leaving = leavingSoon(unkeptActivities(runs, await recentRunStarts(db, now), now), now).length;
+  if (!leaving) return { leaving, notified: false };
+  const dedupeKey = `strava:a-garder:${today}`;
+  if (await notificationExists(db, dedupeKey)) return { leaving, notified: false };
+  if (dryRun) return { leaving, notified: true };
+  await notify(db, {
+    level: "info",
+    title: "Une course vue chez Strava n'est pas encore gardée",
+    body: "Demain au plus tard, SYLAS ne pourra plus la montrer. Exporte son fichier depuis Strava et dépose-le dans « Importer des courses » : il sera gardé pour toujours.",
+    href: "/sport/importer",
+    source: STRAVA_NOTIFICATION_SOURCE,
+    dedupeKey,
+    push: true,
+  });
+  return { leaving, notified: true };
 }
 
 /**

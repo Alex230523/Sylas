@@ -39,7 +39,7 @@ import { createGiftTasks, notifyBirthdays, notifyDueContacts, prepareMeetings } 
 import { createVaccineTasks, handleLowStock, notifyDueSlots } from "./health-reminders";
 import { createRenewalTasks, tidyDocumentImports } from "./document-reminders";
 import { createConsentTasks, createFiscalTasks, createMonthlyReviewTask } from "./finance-reminders";
-import { afterWorkoutRecorded, autoHabits, checkReadiness, eveningJournal, maintenanceTasks } from "./sport-reminders";
+import { afterWorkoutRecorded, autoHabits, checkReadiness, eveningJournal, maintenanceTasks, remindUnkeptRuns } from "./sport-reminders";
 import {
   monthlyIdea,
   queueBookingFromEvent,
@@ -920,6 +920,16 @@ export const BUILTIN_HANDLERS: Record<string, BuiltinHandler> = {
       return parts.length
         ? { summary: parts.join(", "), itemIds: result.created }
         : { status: "skipped", summary: "aucun entretien à prévoir" };
+    },
+  },
+
+  "courses-strava-a-garder": {
+    async onSchedule(ctx) {
+      const result = await remindUnkeptRuns(ctx.pool, ctx.now, ctx.today, ctx.dryRun);
+      if (result.skipped) return { status: "skipped", summary: result.skipped };
+      if (ctx.dryRun) return { summary: result.notified ? "rappellerait d'exporter une course" : "ne rappellerait rien aujourd'hui" };
+      // Le journal dit seulement s'il y a eu un rappel : ni nombre ni course (rien du cache Strava ne se garde).
+      return result.notified ? { summary: "rappel envoyé" } : { status: "skipped", summary: "rien à rappeler aujourd'hui" };
     },
   },
 

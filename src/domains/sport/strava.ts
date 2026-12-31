@@ -128,12 +128,26 @@ export async function saveStravaGear(db: Queryable, connectorId: string, gear: r
   }
 }
 
-/** Purge : tout ce qui a été lu il y a plus de 7 jours, et toute activité de plus de 7 jours. */
-export async function purgeStravaCache(db: Queryable, now = new Date()): Promise<{ activities: number; gear: number }> {
+/** La source des notifications tirées du cache Strava : elles s'effacent avec lui (voir `purgeStravaCache`). */
+export const STRAVA_NOTIFICATION_SOURCE = "strava";
+
+/**
+ * Purge : tout ce qui a été lu il y a plus de 7 jours, et toute activité de plus de 7 jours. Le rappel « course
+ * bientôt plus visible » part avec : il dit qu'une course existait chez Strava, il ne se garde donc pas plus
+ * longtemps qu'elle (accord de l'API : rien de gardé ni de dérivé au-delà de 7 jours, ADR 0028).
+ */
+export async function purgeStravaCache(
+  db: Queryable,
+  now = new Date(),
+): Promise<{ activities: number; gear: number; notifications: number }> {
   const limit = cutoff(now);
   const activities = await db.query(`DELETE FROM strava_activities WHERE fetched_at < $1 OR started_at < $1`, [limit]);
   const gear = await db.query(`DELETE FROM strava_gear WHERE fetched_at < $1`, [limit]);
-  return { activities: activities.rowCount ?? 0, gear: gear.rowCount ?? 0 };
+  const notifications = await db.query(`DELETE FROM notifications WHERE source = $1 AND created_at < $2`, [
+    STRAVA_NOTIFICATION_SOURCE,
+    limit,
+  ]);
+  return { activities: activities.rowCount ?? 0, gear: gear.rowCount ?? 0, notifications: notifications.rowCount ?? 0 };
 }
 
 /** Lien « Voir sur Strava » (exigé par les règles de marque de Strava à côté de leurs données). */

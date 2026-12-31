@@ -31,6 +31,16 @@ export function unkeptActivities(
     }));
 }
 
+/**
+ * Rappel de la veille : les courses que SYLAS ne pourra plus montrer dans les 30 heures. Le rappel part une fois
+ * par jour à 18 h : 30 heures couvrent jusqu'au lendemain minuit, aucune course ne passe entre deux rappels.
+ */
+export const LEAVING_SOON_MS = 30 * 3_600_000;
+
+export function leavingSoon<T extends { startedAt: Date }>(unkept: readonly T[], now = new Date()): T[] {
+  return unkept.filter((a) => a.startedAt.getTime() + STRAVA_CACHE_DAYS * 86_400_000 - now.getTime() <= LEAVING_SOON_MS);
+}
+
 /** Les débuts des courses gardées sur la fenêtre du cache. */
 export async function recentRunStarts(db: Queryable, now = new Date()): Promise<Date[]> {
   const rows = await db.query<{ started_at: Date }>(

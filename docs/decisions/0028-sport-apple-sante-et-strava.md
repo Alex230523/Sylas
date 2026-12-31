@@ -51,3 +51,12 @@ Alex veut voir toutes ses randonnées sur une carte, avec leurs traces, y compri
 - **La trace est chiffrée** (`workout_tracks.points_enc`, contexte `workout_tracks.points:<séance>`) : elle dit où Alex habite et où il dort. Elle est allégée (2 000 points au plus, la forme à 5 m près) et ne garde pas les heures. Elle n'est déchiffrée que pour la page Sport › Treks, et ne part **jamais** chez Claude.
 - Un **trek de plusieurs jours** est un élément `trek` qui regroupe des séances (`trek_days`) ; ses nuits se comptent entre le premier et le dernier jour. Les compagnons sont des fiches de Contacts reliées par « Concerne ».
 - La température vient de la montre ou de Strava : aucun service météo n'est appelé (il faudrait lui envoyer les lieux).
+
+## Complément du 31 décembre 2026 : le rappel « course à garder »
+
+Alex veut que SYLAS garde ses courses « par tous les moyens ». L'API ne le permet pas, mais SYLAS peut lui rappeler d'exporter le fichier d'une course avant qu'elle ne soit plus visible.
+
+- L'automatisation « Courses Strava à garder » (tous les jours à 18 h) regarde le cache : une course qui n'y sera plus dans les 30 heures et qui n'a pas de séance dans SYLAS (début à 15 minutes près) déclenche **une** notification par jour.
+- La notification ne porte **ni nom, ni distance, ni date, ni nombre de courses**. Le journal des automatisations dit seulement « rappel envoyé ».
+- Elle dit tout de même qu'une course existait chez Strava : c'est une donnée tirée de l'API. Elle porte donc la source `strava` et **s'efface avec le cache**, au bout de 7 jours (`purgeStravaCache`, chaque heure).
+- Strava débranché ou coupé : aucun rappel.
