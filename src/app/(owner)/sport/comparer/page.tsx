@@ -2,9 +2,10 @@ import { notFound } from "next/navigation";
 import Link from "@/components/link";
 import { formatDay, formatLongDateTime } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
-import { compareRows, compareSentence, loadCompare } from "@/domains/sport/compare";
+import { compareRows, compareSentence, loadCompare, splitSentence } from "@/domains/sport/compare";
+import { formatRaceTime, targetPace } from "@/domains/sport/progress";
 import { formatDistance, formatDuration, sportLabel } from "@/domains/sport/format";
-import { getPool } from "@/server/runtime";
+import { getKeyring, getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Sport — comparer deux séances" };
@@ -16,9 +17,10 @@ export const metadata = { title: "Sport — comparer deux séances" };
 export default async function ComparePage({ searchParams }: { searchParams: Promise<{ a?: string; b?: string }> }) {
   await requireOwnerPage();
   const { a: aId, b: bId } = await searchParams;
-  const data = aId ? await loadCompare(getPool(), aId, bId ?? null) : null;
+  const data = aId ? await loadCompare(getPool(), getKeyring(), aId, bId ?? null) : null;
   if (!data) notFound();
-  const { a, b, choices } = data;
+  const { a, b, choices, splits } = data;
+  const gap = (seconds: number) => (seconds < 60 ? `${seconds} s` : formatRaceTime(seconds));
   const rows = b ? compareRows(a, b) : [];
   const sentence = b ? compareSentence(a, b) : null;
   return (
@@ -78,6 +80,55 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
                 <Link href={`/sport/comparer?a=${b.id}&b=${a.id}`}>Inverser</Link>
               </p>
             </div>
+          </Panel>
+        )}
+        {b && (
+          <Panel id="kilometres" title="Kilomètre par kilomètre" span={12} aside={splits ? <b>{splits.rows.length}</b> : undefined}>
+            {!splits ? (
+              <Empty>
+                Pas de comparaison kilomètre par kilomètre : il faut que les deux séances aient été importées avec leurs heures (fichier,
+                montre). Redépose le fichier d&apos;une sortie plus ancienne pour lui donner son détail.
+              </Empty>
+            ) : (
+              <div className="stack">
+                <p style={{ margin: 0 }}>{splitSentence(splits)}</p>
+                <div className="table-wrap" tabIndex={0} role="region" aria-label="Comparaison kilomètre par kilomètre">
+                  <table className="table">
+                    <caption className="sr">Allure de chaque kilomètre des deux séances et leur écart</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Km</th>
+                        <th scope="col">La première</th>
+                        <th scope="col">La seconde</th>
+                        <th scope="col">Écart</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {splits.rows.map((r) => (
+                        <tr key={r.km}>
+                          <th scope="row">{r.km}</th>
+                          <td className="mono">
+                            {targetPace(1000, r.a)}
+                            {r.hrA ? <span className="tiny muted"> · {r.hrA} bpm</span> : null}
+                          </td>
+                          <td className="mono">
+                            {targetPace(1000, r.b)}
+                            {r.hrB ? <span className="tiny muted"> · {r.hrB} bpm</span> : null}
+                          </td>
+                          <td className="tiny">
+                            {Math.abs(r.delta) < 3 ? "même rythme" : `${gap(Math.abs(r.delta))} ${r.delta < 0 ? "de moins" : "de plus"}`}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="tiny soft" style={{ margin: 0 }}>
+                  Les kilomètres entiers que les deux séances ont en commun, dans l&apos;ordre. Ce ne sont pas forcément les mêmes endroits
+                  : deux parcours différents se comparent au rythme, pas au terrain.
+                </p>
+              </div>
+            )}
           </Panel>
         )}
         <Panel

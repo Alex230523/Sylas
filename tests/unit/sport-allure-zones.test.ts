@@ -43,6 +43,12 @@ describe("allure au kilomètre", () => {
     expect(buildDetail(paused)!.splits[0]!.seconds).toBeLessThanOrEqual(271);
   });
 
+  it("une montre qui n'enregistre qu'un point par minute n'est pas en pause : le temps compte", () => {
+    // 200 m toutes les 60 s : 5:00 au kilomètre.
+    const detail = buildDetail(line(11, 200, 60))!;
+    expect(detail.splits.map((s) => s.seconds)).toEqual([300, 300]);
+  });
+
   it("donne le cardio et le dénivelé de chaque kilomètre quand ils sont connus", () => {
     const detail = buildDetail(line(21, 100, 30, (i) => ({ hr: i < 10 ? 140 : 160, ele: 50 + i * 2 })))!;
     expect(detail.splits.map((s) => s.hr)).toEqual([142, 160]);

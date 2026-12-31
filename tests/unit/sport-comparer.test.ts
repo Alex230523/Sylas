@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { compareRows, compareSentence } from "@/domains/sport/compare";
+import { compareRows, compareSentence, compareSplits, splitSentence } from "@/domains/sport/compare";
+import type { Split } from "@/domains/sport/splits";
 import type { Workout } from "@/domains/sport/workouts";
 
 const workout = (more: Partial<Workout>): Workout =>
@@ -49,5 +50,34 @@ describe("comparer deux séances", () => {
     const ride = workout({ id: "v", sport: "cycling", durationSeconds: 3600, distanceM: 30000 });
     expect(compareSentence(a, ride)).toMatch(/^Deux sports différents/);
     expect(compareRows(a, ride).find((r) => r.label === "Allure")?.delta ?? "").toBe("");
+  });
+});
+
+describe("kilomètre par kilomètre", () => {
+  const splits = (seconds: number[], lastMeters = 1000): Split[] =>
+    seconds.map((s, i) => ({ km: i + 1, meters: i === seconds.length - 1 ? lastMeters : 1000, seconds: s, hr: 150 + i, gain: null }));
+
+  it("compare les kilomètres entiers communs, dans l'ordre, et compte qui est devant", () => {
+    const c = compareSplits(splits([300, 290, 310, 305]), splits([310, 291, 300, 200], 600))!;
+    // La seconde n'a que trois kilomètres entiers : la comparaison s'arrête là.
+    expect(c.rows.map((r) => [r.km, r.delta])).toEqual([
+      [1, -10],
+      [2, -1],
+      [3, 10],
+    ]);
+    expect(c).toMatchObject({ faster: 1, slower: 1, even: 1, kmA: 4, kmB: 3 });
+    expect(c.rows[0]).toMatchObject({ hrA: 150, hrB: 150 });
+    expect(splitSentence(c)).toBe(
+      "La première est plus rapide sur 1, plus lente sur 1, au même rythme sur 1, sur 3 kilomètres comparés. La plus longue des deux continue au-delà.",
+    );
+  });
+
+  it("deux séances au même rythme le disent simplement", () => {
+    expect(splitSentence(compareSplits(splits([300, 300]), splits([301, 299]))!)).toBe("Au même rythme sur les 2 kilomètres comparés.");
+  });
+
+  it("rien sans détail d'un côté, ou sans kilomètre entier", () => {
+    expect(compareSplits(null, splits([300]))).toBeNull();
+    expect(compareSplits(splits([120], 400), splits([300, 300]))).toBeNull();
   });
 });
