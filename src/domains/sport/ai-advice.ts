@@ -178,6 +178,7 @@ export async function adviceFacts(
     today,
     weekday: weekdayOf(today),
     weeks,
+    timeReading: settings.timeDisplay === "pace" ? "allure par km" : "temps total",
     trainingWeekdays: settings.trainingWeekdays.map((d) => WEEKDAYS[d % 7]!),
     recent: rows.slice(0, 12).map((r) => ({
       day: r.day,

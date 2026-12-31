@@ -434,6 +434,12 @@ export function formatRaceTarget(distanceM: number, seconds: number, display: "p
   return display === "pace" ? { main: pace, other: total } : { main: total, other: pace };
 }
 
+/** La même chose en une ligne : « 5:12 /km (52 min 00 s) » ou « 52 min 00 s (5:12 /km) ». */
+export function raceTimeText(distanceM: number, seconds: number, display: "pace" | "total"): string {
+  const { main, other } = formatRaceTarget(distanceM, seconds, display);
+  return `${main} (${other})`;
+}
+
 /** Une allure saisie (« 5:12 », « 5'12 », « 5 min 12 ») en secondes par km. Null si illisible ou hors de 2 à 20 min/km. */
 export function parsePace(value: string): number | null {
   const text = value

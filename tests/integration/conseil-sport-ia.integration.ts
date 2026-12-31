@@ -96,6 +96,11 @@ describe("une fois « Sport et forme » coché pour Claude", () => {
 
   it("les faits : séances, semaines, objectif ; jamais le cache Strava", async () => {
     const { facts } = await adviceFacts(db.pool, keyring, today);
+    // La lecture des temps choisie par Alex fait partie des faits (allure d'abord par défaut).
+    expect(facts.timeReading).toBe("allure par km");
+    await db.pool.query(`UPDATE sport_settings SET time_display = 'total'`);
+    expect((await adviceFacts(db.pool, keyring, today)).facts.timeReading).toBe("temps total");
+    await db.pool.query(`UPDATE sport_settings SET time_display = 'pace'`);
     expect(facts.weeks).toHaveLength(5);
     expect(facts.recent).toHaveLength(2);
     expect(facts.recent[0]).toMatchObject({ km: 8.2, minutes: 45, pace: "5:29 /km" });

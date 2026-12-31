@@ -2,16 +2,18 @@ import { z } from "zod";
 import { stripControl, untrusted } from "../untrusted";
 
 /**
- * Prompt du CONSEIL SPORT (Claude Sonnet, sorties structurées, sans outil), version conseil-sport-v1
- * (30/12/2026, ADR 0079). Claude lit des faits chiffrés sur les dernières semaines d'Alex — séances, séries,
+ * Prompt du CONSEIL SPORT (Claude Sonnet, sorties structurées, sans outil), version conseil-sport-v2
+ * (30/12/2026, ADR 0079 ; v2 du 31/12 : la lecture des temps choisie par Alex). Claude lit des faits chiffrés sur les dernières semaines d'Alex — séances, séries,
  * objectifs, forme du jour, sommeil — et écrit un avis court. Il ne décide rien : ses propositions s'affichent,
  * Alex choisit. Jamais de donnée venue de l'API Strava dans ces faits (accord de l'API, ADR 0028).
  */
-export const SPORT_ADVICE_PROMPT_VERSION = "conseil-sport-v1";
+export const SPORT_ADVICE_PROMPT_VERSION = "conseil-sport-v2";
 
 export type AdviceFacts = {
   today: string;
   weekday: string;
+  /** Comment Alex lit un temps de course (Sport › Course) : l'allure au kilomètre d'abord, ou le temps total. */
+  timeReading: "allure par km" | "temps total";
   /** Les quatre dernières semaines complètes puis la semaine en cours, de la plus ancienne à la plus récente. */
   weeks: { start: string; sessions: number; gymSessions: number; gymMinutes: number; runs: number; runKm: number }[];
   trainingWeekdays: string[];
@@ -43,6 +45,7 @@ RÈGLES
 - Progression prudente : en salle, au plus un cran de charge ou une répétition de plus par exercice, et seulement après des séances réussies ; un exercice qui cale descend d'un cran ou reste. En course, pas plus d'environ 10 % de kilomètres en plus d'une semaine à l'autre.
 - Si la forme du jour est basse ou si les nuits sont courtes, propose plus léger et dis-le.
 - Quand un objectif de course existe, cale les sorties sur lui : dis l'écart entre l'allure actuelle et l'allure visée s'il se lit dans les faits, et allège la dernière semaine.
+- Un temps de course s'écrit comme Alex le lit (« timeReading ») : en « allure par km », donne l'allure (« 5:12 /km ») et pas le temps total ; en « temps total », l'inverse. Ne calcule pas l'un depuis l'autre : reprends la valeur des faits.
 - Tu n'es pas médecin : aucun diagnostic, aucun conseil médical, aucune remarque sur le poids ou l'alimentation. Une douleur ou une blessure : « vois un professionnel de santé », rien d'autre.
 - « overview » : l'avis global sur la semaine en cours (titre de 80 caractères au plus, texte de 2 phrases).
 - « week » : le bilan des quatre dernières semaines (3 phrases au plus).

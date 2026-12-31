@@ -3,6 +3,7 @@ import { SportOverviewTabs } from "@/components/sport/sub-tabs";
 import Link from "@/components/link";
 import { formatDay } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
+import { getSportSettings } from "@/domains/sport/plan";
 import { GoalActions, GoalForm } from "@/components/sport/progress-editors";
 import { VolumeChart } from "@/components/sport/volume-chart";
 import { localDate } from "@/lib/time";
@@ -13,6 +14,7 @@ import {
   computeRecords,
   formatGoalValue,
   formatRaceTime,
+  raceTimeText,
   GOAL_METRIC_LABELS,
   nextMedals,
   sportTotals,
@@ -43,7 +45,7 @@ export default async function ProgressPage() {
   const today = localDate();
   const year = today.slice(0, 4);
   const facts = await workoutFacts(pool);
-  const [goals, medals] = await Promise.all([listGoals(pool, today, facts), listMedals(pool)]);
+  const [goals, medals, settings] = await Promise.all([listGoals(pool, today, facts), listMedals(pool), getSportSettings(pool)]);
   const weeks = weeklyVolume(facts, today, 12);
   const yearFacts = facts.filter((f) => f.day.startsWith(year));
   const bySport = SPORT_IDS.map((sport) => {
@@ -135,9 +137,11 @@ export default async function ProgressPage() {
                     {g.kind === "race" && (
                       <p className="tiny soft">
                         {formatKm((g.raceDistanceM ?? 0) / 1000)} le {formatDay(g.raceOn!)}
-                        {g.raceTargetSeconds ? ` · visé ${formatDuration(g.raceTargetSeconds)}` : ""}
+                        {g.raceTargetSeconds
+                          ? ` · visé ${g.raceDistanceM ? raceTimeText(g.raceDistanceM, g.raceTargetSeconds, settings.timeDisplay) : formatDuration(g.raceTargetSeconds)}`
+                          : ""}
                         {g.resultSeconds
-                          ? ` · temps officiel ${formatRaceTime(g.resultSeconds)}`
+                          ? ` · temps officiel ${g.raceDistanceM ? raceTimeText(g.raceDistanceM, g.resultSeconds, settings.timeDisplay) : formatRaceTime(g.resultSeconds)}`
                           : g.result
                             ? ` · réalisé en ${formatDuration(g.result.durationSeconds)}`
                             : g.countdown && g.daysLeft !== null && g.daysLeft >= 0
