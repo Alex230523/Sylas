@@ -1240,6 +1240,21 @@ test("plan 41 : séries réelles, dernière fois et records, correction, exercic
   await expect(bench.getByText("Série 4 : 10 × 62,5 kg")).toBeVisible();
   await expect(bench.getByRole("button", { name: /^Série 5 faite/ })).toBeVisible();
 
+  // Sur un écran large, les séries d'un exercice se rangent côte à côte ; sur téléphone, l'une sous l'autre.
+  const rows = bench.getByRole("list", { name: "Séries de Développé couché" }).locator("> li");
+  const tops = async () => Promise.all([0, 1].map(async (i) => Math.round((await rows.nth(i).boundingBox())!.y)));
+  const before = page.viewportSize()!;
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const wide = await tops();
+  expect(wide[0]).toBe(wide[1]);
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/seance-series-1440.png`, fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const narrow = await tops();
+  expect(narrow[1]!).toBeGreaterThan(narrow[0]!);
+  await page.setViewportSize(before);
+
   // L'étoile se pose aussi depuis la fiche de la séance, et « Suivi » ouvre la page de l'exercice.
   await bench.getByRole("button", { name: "Mettre une étoile à Développé couché" }).click();
   await expect(bench.getByRole("button", { name: "Retirer l'étoile de Développé couché" })).toHaveAttribute("aria-pressed", "true");

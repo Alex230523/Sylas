@@ -168,7 +168,7 @@ function ExerciseSets({ workoutId, board }: { workoutId: string; board: Exercise
       )}
       <Summary board={board} />
       {board.sets.length > 0 && (
-        <ol className="list" aria-label={`Séries de ${label}`} style={{ gap: 4 }}>
+        <ol className="list set-list" aria-label={`Séries de ${label}`}>
           {board.sets.map((s) => (
             <li key={s.id} className="stack" style={{ gap: 4 }}>
               <div className="row set-row" data-invalid={s.invalid}>
@@ -264,6 +264,8 @@ function ExerciseSets({ workoutId, board }: { workoutId: string; board: Exercise
         </div>
       )}
       <form
+        // Une série de plus : les cases repartent de la dernière série notée, pas de ce qui y traînait.
+        key={board.sets.length}
         className="stack"
         onSubmit={submitHandler(async (data) => {
           await run(

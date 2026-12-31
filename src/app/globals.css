@@ -11685,6 +11685,18 @@ strong.pw-amount {
 .star-btn[aria-pressed="true"] svg {
   fill: currentColor;
 }
+/* Séries d'un exercice : l'une sous l'autre sur téléphone, côte à côte sur un écran large (maquette du 30/12/2026). */
+.set-list {
+  gap: 4px;
+}
+@media (min-width: 1100px) {
+  .set-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 6px 16px;
+    align-items: start;
+  }
+}
 /* Suivi d'un exercice : le conseil en grand, et les barres des charges (le conseil en pointillé). */
 .load-advice {
   font-size: 24px;
