@@ -7745,6 +7745,137 @@ tr[aria-current="true"] td {
   white-space: pre-line;
 }
 
+/* Plan de la semaine (refonte du 30/12/2026) : sept jours en colonnes, empilés sur un téléphone. */
+.week-plan {
+  --sec-salle: var(--violet-ink);
+  --sec-course: var(--orange);
+  --sec-calisthenie: var(--sky-ink);
+  --sec-trek: var(--success);
+  --sec-autres: var(--muted);
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.week-plan-day {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 0 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  overflow: hidden;
+}
+.week-plan-day[data-today] {
+  border-color: var(--accent);
+}
+.week-plan-day[data-past] {
+  background: var(--panel-raised);
+}
+/* Deux activités le même jour : les deux couleurs, moitié-moitié (une seule : la même des deux côtés). */
+.week-plan-stripe {
+  display: block;
+  height: 6px;
+  margin: 0 -8px;
+  background: var(--border);
+}
+.week-plan-stripe[data-a] {
+  background: linear-gradient(90deg, var(--stripe-a) 50%, var(--stripe-b) 50%);
+}
+.week-plan-stripe[data-a="salle"] {
+  --stripe-a: var(--sec-salle);
+}
+.week-plan-stripe[data-a="course"] {
+  --stripe-a: var(--sec-course);
+}
+.week-plan-stripe[data-a="calisthenie"] {
+  --stripe-a: var(--sec-calisthenie);
+}
+.week-plan-stripe[data-a="trek"] {
+  --stripe-a: var(--sec-trek);
+}
+.week-plan-stripe[data-a="autres"] {
+  --stripe-a: var(--sec-autres);
+}
+.week-plan-stripe[data-b="salle"] {
+  --stripe-b: var(--sec-salle);
+}
+.week-plan-stripe[data-b="course"] {
+  --stripe-b: var(--sec-course);
+}
+.week-plan-stripe[data-b="calisthenie"] {
+  --stripe-b: var(--sec-calisthenie);
+}
+.week-plan-stripe[data-b="trek"] {
+  --stripe-b: var(--sec-trek);
+}
+.week-plan-stripe[data-b="autres"] {
+  --stripe-b: var(--sec-autres);
+}
+.week-plan-date {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.week-plan-date > span:first-child {
+  text-transform: capitalize;
+}
+.week-plan-entries {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.week-plan-entry {
+  display: grid;
+  gap: 2px;
+  min-height: 44px;
+  padding: 6px 8px;
+  border-left: 4px solid var(--sec-autres);
+  border-radius: 6px;
+  background: var(--panel-raised);
+  color: var(--text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.week-plan-entry:hover b {
+  text-decoration: underline;
+}
+.week-plan-entry[data-section="salle"] {
+  border-left-color: var(--sec-salle);
+}
+.week-plan-entry[data-section="course"] {
+  border-left-color: var(--sec-course);
+}
+.week-plan-entry[data-section="calisthenie"] {
+  border-left-color: var(--sec-calisthenie);
+}
+.week-plan-entry[data-section="trek"] {
+  border-left-color: var(--sec-trek);
+}
+.week-plan-entry[data-state="planned"] {
+  background: var(--panel);
+  outline: 1px dashed var(--border-strong);
+}
+.week-plan-entry[data-state="missed"] .week-plan-state {
+  color: var(--danger);
+}
+.week-plan-entry[data-state="pending"] .week-plan-state {
+  color: var(--warn);
+}
+.week-plan-state {
+  color: var(--text-soft);
+}
+@media (max-width: 900px) {
+  .week-plan {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Fiche d'une séance (refonte du 30/12/2026) : carte, chiffres en tuiles, profil. */
 .workout-sheet-map {
   overflow: hidden;
