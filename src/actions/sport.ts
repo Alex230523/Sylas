@@ -64,6 +64,8 @@ import {
   completePlannedSession,
   planSession,
   planSessionSchema,
+  shiftPlannedSchema,
+  shiftPlannedSession,
 } from "../domains/sport/planning";
 import {
   archiveRunTemplate,
@@ -285,6 +287,17 @@ export const cancelPlannedSessionAction = defineAction({
   agents: "validation",
   input: cancelPlannedSchema.extend({ id }),
   run: ({ db, actor }, input) => cancelPlannedSession(db, input.id, { scope: input.scope }, actor),
+});
+
+// Décaler déplace un rendez-vous de l'agenda d'Alex : un agent le propose, Alex valide.
+export const shiftPlannedSessionAction = defineAction({
+  name: "sport.session.shift",
+  module: "sport",
+  summary: "Décaler une séance prévue à un autre jour, avec son rendez-vous (même heure, même durée)",
+  effect: "update",
+  agents: "validation",
+  input: shiftPlannedSchema.extend({ id }),
+  run: ({ db, actor }, input) => shiftPlannedSession(db, input.id, { date: input.date }, actor),
 });
 
 // « C'est fait » déclare ce qu'Alex a fait : interdit aux agents, comme ajouter une séance.

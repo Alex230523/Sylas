@@ -20,7 +20,7 @@ import { gpxTrack } from "../support/gpx";
 import { createObject } from "../../src/domains/inventory/objects";
 import { withTransaction } from "../../src/lib/db";
 import { planWindow } from "../../src/domains/sport/ai-advice";
-import { cancelPlannedSession, listPlannedSessions } from "../../src/domains/sport/planning";
+import { cancelPlannedSession, listPlannedSessions, planSession } from "../../src/domains/sport/planning";
 import { confirmGoalResult, createGoal, evaluateGoals, removeGoal } from "../../src/domains/sport/goals";
 import { removeTrophy } from "../../src/domains/halloffame/trophies";
 import { createManualWorkout } from "../../src/domains/sport/workouts";
@@ -1967,5 +1967,77 @@ test("course : sous-onglets, meilleurs temps, prévisions par distance, et la fi
   } finally {
     // Rien de cet essai ne doit rester pour les parcours suivants (volumes, records).
     await pool.query(`UPDATE items SET archived_at = now() WHERE id = ANY($1::uuid[])`, [[before, last]]);
+  }
+});
+
+test("plan : la semaine jour par jour, deux couleurs le même jour, la fenêtre d'une séance prévue et « décaler »", async () => {
+  const today = localDate();
+  const monday = addDays(startOfWeek(today), 7);
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const writable = (await pool.query(`SELECT 1 FROM calendars WHERE writable AND sync_enabled AND removed_at IS NULL`)).rowCount;
+  if (!writable)
+    await withTransaction(pool, async (client) => {
+      await client.query(
+        `INSERT INTO connectors (id, kind, label, enabled) VALUES ('e2e-sport-agenda', 'demo-calendar', 'Agenda sport e2e', false)`,
+      );
+      await syncCalendarList(
+        client,
+        "e2e-sport-agenda",
+        [{ url: "https://calendrier.example.test/sport/", displayName: "Agenda sport e2e", color: null, ctag: null }],
+        { writable: true, actor: "system" },
+      );
+    });
+  const gym = (await planSession(pool, { section: "autres", sport: "strength", date: monday, time: "18:00", durationMinutes: 75 }, "owner"))
+    .sessions[0]!.workoutId;
+  const run = (await planSession(pool, { section: "course", date: monday, time: "07:00", durationMinutes: 40 }, "owner")).sessions[0]!
+    .workoutId;
+  try {
+    await page.goto(`/sport/plan?semaine=${monday}`);
+    await expect(page.getByRole("heading", { name: "Plan d'entraînement", level: 1 })).toBeVisible();
+    const week = page.getByRole("region", { name: /^Semaine du/ });
+    await expect(week.getByText("Au programme")).toBeVisible();
+    const first = week.locator(".week-plan-day").first();
+    // Course le matin, salle le soir : le lundi porte les deux couleurs, et chaque séance dit ce qu'elle est.
+    await expect(first.locator(".week-plan-stripe")).toHaveAttribute("data-a", "course");
+    await expect(first.locator(".week-plan-stripe")).toHaveAttribute("data-b", "salle");
+    await expect(first.locator(`a[href="/sport/plan/seance/${run}"]`)).toContainText("prévue");
+    await expect(page.getByRole("region", { name: /^Conseils, d'après ce que tu as fait/ })).toContainText("Règles calculées dans SYLAS");
+    await expectNoA11yViolations(page);
+    if (process.env.SYLAS_E2E_CAPTURES)
+      await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/sport-plan-semaine.png`, fullPage: true });
+
+    // La séance prévue s'ouvre en fenêtre : son rendez-vous, et l'autre séance du jour.
+    await first.locator(`a[href="/sport/plan/seance/${gym}"]`).click();
+    const sheet = page.getByRole("dialog");
+    await expect(sheet.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(sheet.getByText("Rendez-vous", { exact: true })).toBeVisible();
+    await expect(sheet.getByText("1 h 15", { exact: true })).toBeVisible();
+    await expect(sheet.getByRole("list", { name: "Autres séances du même jour" })).toContainText("07:00");
+    await expect(sheet.getByRole("link", { name: "Ouvrir dans l'agenda" })).toBeVisible();
+    await expectNoA11yViolations(page);
+    if (process.env.SYLAS_E2E_CAPTURES) await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/sport-plan-seance.png` });
+
+    // Décaler : la séance et son rendez-vous changent de jour, à la même heure ; la fenêtre se ferme sur le plan à jour.
+    await sheet
+      .getByRole("button", { name: /^Décaler à / })
+      .first()
+      .click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`/sport/plan\\?semaine=${monday}$`));
+    const moved = (await listPlannedSessions(pool)).find((p) => p.workoutId === gym)!;
+    expect(localDate(moved.start)).not.toBe(monday);
+    expect(moved.start.toISOString().slice(14, 16)).toBe("00");
+    await expect(week.locator(".week-plan-day").first().locator(`a[href="/sport/plan/seance/${gym}"]`)).toHaveCount(0);
+    await expect(week.locator(".week-plan-day").first().locator(".week-plan-stripe")).toHaveAttribute("data-b", "course");
+
+    // L'adresse ouverte directement : la même fiche, en page.
+    await page.goto(`/sport/plan/seance/${gym}`);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByRole("link", { name: "← Plan de la semaine" })).toBeVisible();
+    await expectNoA11yViolations(page);
+  } finally {
+    // Rien de cet essai ne doit rester pour les parcours suivants (agenda, semaine de sport).
+    for (const id of [gym, run]) await cancelPlannedSession(pool, id, {}, "owner").catch(() => undefined);
   }
 });

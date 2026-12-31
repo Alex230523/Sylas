@@ -6,8 +6,8 @@ import { audit, type Actor } from "../../lib/audit/audit";
 import { emitEvent } from "../../lib/events/events";
 import { archiveItem } from "../../lib/items/items";
 import { linkItems } from "../../lib/items/links";
-import { addDays, isLocalDate, localDate, zonedTimeToInstant } from "../../lib/time";
-import { createLocalEvent, deleteLocalEvent } from "../calendar/events";
+import { addDays, daysBetween, isLocalDate, localDate, localTime, zonedTimeToInstant } from "../../lib/time";
+import { createLocalEvent, deleteLocalEvent, updateLocalEvent } from "../calendar/events";
 import { setEventContext } from "../calendar/event-links";
 import { SPORT_IDS, SPORTS, type Sport } from "./format";
 import { getRunTemplate } from "./run-templates";
@@ -293,6 +293,48 @@ export async function completePlannedSession(
       },
       actor,
     );
+  });
+}
+
+export const shiftPlannedSchema = z.object({ date: z.string().refine(isLocalDate, "date attendue au format AAAA-MM-JJ") });
+/** Jusqu'où une séance se décale d'un geste ; plus loin, c'est une nouvelle planification. */
+export const SHIFT_MAX_DAYS = 60;
+
+/**
+ * Décale une séance prévue à un autre jour, à la même heure et pour la même durée (refonte du 30/12/2026 :
+ * « décaler plutôt qu'alléger »). Son rendez-vous suit, dans SYLAS puis dans Apple Calendar. Le reste de
+ * sa série ne bouge pas.
+ */
+export async function shiftPlannedSession(
+  db: Queryable,
+  workoutId: string,
+  input: z.input<typeof shiftPlannedSchema>,
+  actor: Actor,
+  now = new Date(),
+): Promise<{ date: string }> {
+  const { date } = shiftPlannedSchema.parse(input);
+  const today = localDate(now);
+  if (date < today) throw new AppError("INVALID_INPUT", "une séance se décale à aujourd'hui ou plus tard");
+  if (date > addDays(today, SHIFT_MAX_DAYS)) throw new AppError("INVALID_INPUT", `une séance se décale de ${SHIFT_MAX_DAYS} jours au plus`);
+  return withTransaction(db, async (client) => {
+    const session = (await listPlannedSessions(client, { includeCancelled: true, now })).find((p) => p.workoutId === workoutId);
+    if (!session) throw new AppError("NOT_FOUND", "séance prévue introuvable");
+    if (session.state === "cancelled" || !session.eventId) throw new AppError("CONFLICT", "cette séance a été annulée dans l'agenda");
+    if (localDate(session.start) === date) return { date };
+    const time = localTime(session.start);
+    const start = zonedTimeToInstant(date, time);
+    const end = new Date(start.getTime() + ((session.end ?? session.start).getTime() - session.start.getTime() || 60 * 60_000));
+    await updateLocalEvent(
+      client,
+      session.eventId,
+      { startDate: date, startTime: time, endDate: localDate(end), endTime: localTime(end) },
+      actor,
+      now,
+    );
+    await client.query(`UPDATE workouts SET started_at = $2 WHERE item_id = $1`, [workoutId, start]);
+    await audit(client, { actor, action: "sport.session_moved", details: { days: daysBetween(localDate(session.start), date) } });
+    await emitEvent(client, { type: "sport.plan_changed", actor, payload: { what: "session", verb: "moved" } });
+    return { date };
   });
 }
 
