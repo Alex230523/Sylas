@@ -59,6 +59,7 @@ l'application d'origine (le lien de chaque échange y mène).
 - **Conversations relevées** (Réglages › Messages) : groupes et conversations intégrés d'office, recherche, exclusion
   qui tient au renommage, mode privé, « Effacer la copie locale » (rien n'est supprimé à la source). — **Livré**.
 - **Logo de la plateforme sur la pastille** (29/12/2026) : la pastille d'une conversation montre le logo de sa plateforme quand il est déposé, sinon ses deux lettres. Pas d'écran de réglage : le logo se dépose par l'action `messages.logo.set` (une image PNG, JPEG ou WebP de 48 Ko au plus, reconnue à ses octets), `messages.logo.remove` le retire. Les logos sont en base (`message_platform_logos`), jamais dans le dépôt public : ce sont des marques déposées. — **Livré**.
+- Panneau de la personne (31/12/2026, maquette « À valider · Messages », 2) : dans une conversation à deux reliée à une fiche, la personne reste visible — anniversaire à venir, dernière rencontre, canaux, une idée de cadeau, lien « Fiche complète ». À droite de la conversation quand la colonne fait au moins 640 px, en bandeau au-dessus sinon. Jamais pour un groupe ; lecture seule (`POST /api/contacts/panneau`) ; les notes de la fiche n'y figurent pas. — **Livré**.
 
 ## Données et connecteurs
 

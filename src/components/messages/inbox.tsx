@@ -24,6 +24,7 @@ import { Avatar } from "../hud";
 import { SplitPane, type PaneFormat } from "../split-pane";
 import styles from "./inbox.module.css";
 import { PersonCardButton } from "../crm/person-card";
+import { WithPerson } from "./person-panel";
 import { ThreadConversation } from "./thread-conversation";
 import { MessageRecap, type RecapView } from "./recap";
 import type { Gestures, RowGesture } from "@/domains/messages/alert-rules";
@@ -355,129 +356,138 @@ export function MessageInbox({
           {!active && recap ? null : !active ? (
             <div className={styles.empty}>Les extraits des messages à traiter apparaîtront ici.</div>
           ) : (
-            <>
-              {recap && (
-                <button type="button" className="btn small" style={{ alignSelf: "flex-start" }} onClick={backToRecap}>
-                  ← Résumé
-                </button>
-              )}
-              <header className={styles.heading}>
-                <RowAvatar row={active} />
-                <div>
-                  <h2>
-                    {active.personId ? (
-                      // La clé change avec la conversation : une fiche ouverte se referme, jamais l'ancienne personne ici.
-                      <PersonCardButton
-                        key={active.key + "/" + active.personId}
-                        who={{ personId: active.personId }}
-                        name={active.person || active.sender}
-                      />
-                    ) : (
-                      active.sender
-                    )}
-                  </h2>
-                  {active.members && (
-                    <span className={styles.members}>
-                      <span className={styles.faces} aria-hidden="true">
-                        {active.members.map((m) => (
-                          <Avatar key={m} name={m} size={24} />
-                        ))}
+            <WithPerson
+              // Une conversation à deux reliée à une fiche : la personne reste visible à côté (jamais pour un groupe).
+              person={
+                active.personId && active.kind === "dm"
+                  ? { id: active.personId, name: active.person || active.sender, photo: active.photo }
+                  : null
+              }
+            >
+              <div className={styles.main}>
+                {recap && (
+                  <button type="button" className="btn small" style={{ alignSelf: "flex-start" }} onClick={backToRecap}>
+                    ← Résumé
+                  </button>
+                )}
+                <header className={styles.heading}>
+                  <RowAvatar row={active} />
+                  <div>
+                    <h2>
+                      {active.personId ? (
+                        // La clé change avec la conversation : une fiche ouverte se referme, jamais l'ancienne personne ici.
+                        <PersonCardButton
+                          key={active.key + "/" + active.personId}
+                          who={{ personId: active.personId }}
+                          name={active.person || active.sender}
+                        />
+                      ) : (
+                        active.sender
+                      )}
+                    </h2>
+                    {active.members && (
+                      <span className={styles.members}>
+                        <span className={styles.faces} aria-hidden="true">
+                          {active.members.map((m) => (
+                            <Avatar key={m} name={m} size={24} />
+                          ))}
+                        </span>
+                        <span className="tiny soft">Ont écrit récemment : {active.members.join(", ")}</span>
                       </span>
-                      <span className="tiny soft">Ont écrit récemment : {active.members.join(", ")}</span>
+                    )}
+                    <span className="soft">
+                      {active.channel} · {active.channel !== "Slack" ? active.place : active.kind === "dm" ? "Message privé" : active.place}
                     </span>
-                  )}
-                  <span className="soft">
-                    {active.channel} · {active.channel !== "Slack" ? active.place : active.kind === "dm" ? "Message privé" : active.place}
-                  </span>
-                </div>
-              </header>
-              {active.threadId && <OtherThreads current={active} items={items} onSwitch={(key) => setSelected(key)} />}
-              {active.threadId && !active.contextId && !active.privateMode && (
-                <ThreadAssociation key={"projet/" + active.threadId} threadId={active.threadId} />
-              )}
-              {active.threadId ? (
-                <ThreadConversation
-                  key={active.threadId}
-                  threadId={active.threadId}
-                  title={active.person || active.sender}
-                  group={active.kind === "group"}
-                  platform={active.channel}
-                  readSortKey={active.readSortKey ?? null}
-                  lastMessageAt={active.received}
-                  unread={active.unread ?? 0}
-                  voluntary={Boolean(open)}
-                  favorite={Boolean(active.favorite)}
-                  pinned={Boolean(active.pinned)}
-                  categories={active.categories ?? []}
-                  categoryOptions={categoryOptions}
-                  mainProject={active.contextId ? { id: active.contextId, label: active.context ?? "Contexte archivé" } : null}
-                  otherProjects={active.otherProjects ?? []}
-                  projects={projects}
-                  archived={Boolean(active.archived)}
-                  translate={translator ? (active.translate ? "fil" : "sur-demande") : "absent"}
-                  privateMode={Boolean(active.privateMode)}
-                  alert={alerts[active.threadId] ?? "default"}
-                  gestures={gestures}
-                  appLink={active.link}
-                  onQuote={(message) => composer.current?.quote(message)}
-                  onArchived={() => setSelected(null)}
-                />
-              ) : (
-                <div className={styles.preview}>
-                  <span className="tiny muted">
-                    {active.key.startsWith("thread/")
-                      ? `Dernier message · ${active.messages} dans la conversation`
-                      : active.channel === "Slack"
-                        ? "Dernier extrait"
-                        : active.place === "Beeper"
-                          ? "Reçu via Beeper"
-                          : "Extrait partagé"}{" "}
-                    · {stamp.format(active.received)}
-                  </span>
-                  <p>{active.excerpt || "Ouvre la conversation pour consulter ce contenu."}</p>
-                  {active.inChannel && (
-                    // Une vraie navigation : la conversation s'ouvre à ce message, même si une autre était affichée.
-                    <a
-                      className="btn"
-                      href={`/messages?fil=${active.inChannel.threadId}${active.inChannel.entryId ? `#bulle-${active.inChannel.entryId}` : ""}`}
-                    >
-                      Voir dans {active.place}
-                    </a>
-                  )}
-                </div>
-              )}
-              {/* MSG9 : la réponse se rédige juste sous le fil, avant les liens et les actions de la conversation. */}
-              <MessageComposer
-                key={active.key}
-                conversationKey={active.key}
-                title={active.person || active.sender}
-                app={active.channel}
-                link={active.link}
-                precise={active.channel === "Slack"}
-                autoFocus={replyFocus === active.key}
-                translator={translator}
-                handle={composer}
-              />
-              <MessageLinks key={active.key + "/" + active.revision} item={active} contacts={contacts} contexts={contexts} />
-              {(active.channel !== "Slack" || (active.threadId && !active.waiting)) && (
-                <div className="cluster">
-                  <a className="btn" href={active.link} target="_blank" rel="noopener noreferrer">
-                    Ouvrir {active.channel}
-                  </a>
-                  {/* Une conversation durable ne se supprime pas d'ici : Réglages › Messages l'exclut ou efface sa copie. */}
-                  {!active.key.startsWith("thread/") && <RemoveShared key={active.key} id={active.sourceId} />}
-                </div>
-              )}
-              {active.channel === "Slack" && (!active.threadId || active.waiting) && (
-                <SlackWaitingActions
+                  </div>
+                </header>
+                {active.threadId && <OtherThreads current={active} items={items} onSwitch={(key) => setSelected(key)} />}
+                {active.threadId && !active.contextId && !active.privateMode && (
+                  <ThreadAssociation key={"projet/" + active.threadId} threadId={active.threadId} />
+                )}
+                {active.threadId ? (
+                  <ThreadConversation
+                    key={active.threadId}
+                    threadId={active.threadId}
+                    title={active.person || active.sender}
+                    group={active.kind === "group"}
+                    platform={active.channel}
+                    readSortKey={active.readSortKey ?? null}
+                    lastMessageAt={active.received}
+                    unread={active.unread ?? 0}
+                    voluntary={Boolean(open)}
+                    favorite={Boolean(active.favorite)}
+                    pinned={Boolean(active.pinned)}
+                    categories={active.categories ?? []}
+                    categoryOptions={categoryOptions}
+                    mainProject={active.contextId ? { id: active.contextId, label: active.context ?? "Contexte archivé" } : null}
+                    otherProjects={active.otherProjects ?? []}
+                    projects={projects}
+                    archived={Boolean(active.archived)}
+                    translate={translator ? (active.translate ? "fil" : "sur-demande") : "absent"}
+                    privateMode={Boolean(active.privateMode)}
+                    alert={alerts[active.threadId] ?? "default"}
+                    gestures={gestures}
+                    appLink={active.link}
+                    onQuote={(message) => composer.current?.quote(message)}
+                    onArchived={() => setSelected(null)}
+                  />
+                ) : (
+                  <div className={styles.preview}>
+                    <span className="tiny muted">
+                      {active.key.startsWith("thread/")
+                        ? `Dernier message · ${active.messages} dans la conversation`
+                        : active.channel === "Slack"
+                          ? "Dernier extrait"
+                          : active.place === "Beeper"
+                            ? "Reçu via Beeper"
+                            : "Extrait partagé"}{" "}
+                      · {stamp.format(active.received)}
+                    </span>
+                    <p>{active.excerpt || "Ouvre la conversation pour consulter ce contenu."}</p>
+                    {active.inChannel && (
+                      // Une vraie navigation : la conversation s'ouvre à ce message, même si une autre était affichée.
+                      <a
+                        className="btn"
+                        href={`/messages?fil=${active.inChannel.threadId}${active.inChannel.entryId ? `#bulle-${active.inChannel.entryId}` : ""}`}
+                      >
+                        Voir dans {active.place}
+                      </a>
+                    )}
+                  </div>
+                )}
+                {/* MSG9 : la réponse se rédige juste sous le fil, avant les liens et les actions de la conversation. */}
+                <MessageComposer
                   key={active.key}
-                  label={active.sender}
-                  id={active.sourceId}
-                  permalink={active.link}
-                  taskId={active.taskId}
+                  conversationKey={active.key}
+                  title={active.person || active.sender}
+                  app={active.channel}
+                  link={active.link}
+                  precise={active.channel === "Slack"}
+                  autoFocus={replyFocus === active.key}
+                  translator={translator}
+                  handle={composer}
                 />
-              )}
-            </>
+                <MessageLinks key={active.key + "/" + active.revision} item={active} contacts={contacts} contexts={contexts} />
+                {(active.channel !== "Slack" || (active.threadId && !active.waiting)) && (
+                  <div className="cluster">
+                    <a className="btn" href={active.link} target="_blank" rel="noopener noreferrer">
+                      Ouvrir {active.channel}
+                    </a>
+                    {/* Une conversation durable ne se supprime pas d'ici : Réglages › Messages l'exclut ou efface sa copie. */}
+                    {!active.key.startsWith("thread/") && <RemoveShared key={active.key} id={active.sourceId} />}
+                  </div>
+                )}
+                {active.channel === "Slack" && (!active.threadId || active.waiting) && (
+                  <SlackWaitingActions
+                    key={active.key}
+                    label={active.sender}
+                    id={active.sourceId}
+                    permalink={active.link}
+                    taskId={active.taskId}
+                  />
+                )}
+              </div>
+            </WithPerson>
           )}
         </section>
       </SplitPane>
