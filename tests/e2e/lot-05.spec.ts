@@ -1965,6 +1965,8 @@ test("course : sous-onglets, meilleurs temps, prévisions par distance, et la fi
     await expect(tabs.getByRole("link", { name: "Vue d'ensemble" })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("region", { name: /^Tes parcours/ })).toBeVisible();
     await expect(page.getByRole("region", { name: /^Meilleurs temps/ }).getByText("10 km")).toBeVisible();
+    // La lecture choisie (allure d'abord, par défaut) vaut aussi pour les meilleurs temps.
+    await expect(page.getByRole("region", { name: /^Meilleurs temps/ }).getByText(/^\d:\d\d \/km \(.+ s\)$/)).toBeVisible();
     await expectNoA11yViolations(page);
 
     await tabs.getByRole("link", { name: "Prévisions" }).click();
@@ -1972,6 +1974,25 @@ test("course : sous-onglets, meilleurs temps, prévisions par distance, et la fi
     await expect(forecast.getByRole("rowheader", { name: "Semi-marathon" })).toBeVisible();
     await expect(forecast.getByRole("row", { name: /Marathon/ }).getByText("Ordre de grandeur")).toBeVisible();
     await expect(forecast.getByText(/formule de Riegel/)).toBeVisible();
+    // … et pour les prévisions : l'allure en première colonne, puis le temps total quand Alex le préfère.
+    await expect(forecast.getByRole("columnheader").nth(1)).toHaveText("Allure prévue");
+    await expect(
+      forecast
+        .getByRole("row", { name: /Semi-marathon/ })
+        .getByRole("cell")
+        .first(),
+    ).toHaveText(/^\d:\d\d \/km$/);
+    await pool.query(`UPDATE sport_settings SET time_display = 'total'`);
+    await page.reload();
+    await expect(forecast.getByRole("columnheader").nth(1)).toHaveText("Temps prévu");
+    await expect(
+      forecast
+        .getByRole("row", { name: /Semi-marathon/ })
+        .getByRole("cell")
+        .first(),
+    ).toHaveText(/ s$/);
+    await pool.query(`UPDATE sport_settings SET time_display = 'pace'`);
+    await page.reload();
     await expectNoA11yViolations(page);
     if (process.env.SYLAS_E2E_CAPTURES)
       await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/sport-course-previsions.png`, fullPage: true });

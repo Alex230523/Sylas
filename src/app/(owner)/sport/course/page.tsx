@@ -3,8 +3,15 @@ import { formatDayYear } from "@/components/format";
 import { Empty, Panel, TabLinks } from "@/components/hud";
 import { RunRoutesMap } from "@/components/sport/workout-sheet-parts";
 import { formatDay } from "@/components/format";
-import { formatRaceTime, targetPace } from "@/domains/sport/progress";
-import { bestEfforts, FORECAST_WINDOW_DAYS, runForecasts, weekLoad, weekLoadSentence } from "@/domains/sport/run-forecast";
+import {
+  bestEfforts,
+  FORECAST_WINDOW_DAYS,
+  RUN_DISTANCES,
+  runForecasts,
+  weekLoad,
+  weekLoadSentence,
+  type RunDistanceId,
+} from "@/domains/sport/run-forecast";
 import { recentRunRoutes } from "@/domains/sport/run-routes";
 import { workoutFacts } from "@/domains/sport/workouts";
 import { baseMapStatus } from "@/domains/travel/map-files";
@@ -15,7 +22,7 @@ import { formatDistance } from "@/domains/sport/format";
 import { GoalHallProposals } from "@/components/sport/goal-hall-proposal";
 import { hallProposal, listGoals } from "@/domains/sport/goals";
 import { getSportSettings } from "@/domains/sport/plan";
-import { formatRaceTarget } from "@/domains/sport/progress";
+import { formatRaceTarget, raceTimeText } from "@/domains/sport/progress";
 import { RaceGoalCreate, TimeDisplayChoice } from "@/components/sport/race-goal";
 import { parsePeriod } from "@/domains/sport/overview";
 import { sectionData } from "@/domains/sport/sections";
@@ -130,7 +137,7 @@ export default async function RunningPage({ searchParams }: { searchParams: Prom
             )}
           </Panel>
           <Panel id="meilleurs" title="Meilleurs temps" span={12} aside={<Link href="/sport/course?vue=previsions">Prévisions</Link>}>
-            <BestEfforts efforts={efforts} />
+            <BestEfforts efforts={efforts} display={settings.timeDisplay} />
           </Panel>
         </>
       )}
@@ -148,8 +155,9 @@ export default async function RunningPage({ searchParams }: { searchParams: Prom
                   <thead>
                     <tr>
                       <th scope="col">Distance</th>
-                      <th scope="col">Temps prévu</th>
-                      <th scope="col">Allure</th>
+                      {/* L'ordre choisi par Alex (allure ou temps total d'abord) vaut ici aussi. */}
+                      <th scope="col">{settings.timeDisplay === "pace" ? "Allure prévue" : "Temps prévu"}</th>
+                      <th scope="col">{settings.timeDisplay === "pace" ? "Temps" : "Allure"}</th>
                       <th scope="col">Fiabilité</th>
                     </tr>
                   </thead>
@@ -158,9 +166,9 @@ export default async function RunningPage({ searchParams }: { searchParams: Prom
                       <tr key={f.id}>
                         <th scope="row">{f.label}</th>
                         <td className="num">
-                          <b>{formatRaceTime(f.seconds)}</b>
+                          <b>{formatRaceTarget(f.meters, f.seconds, settings.timeDisplay).main}</b>
                         </td>
-                        <td className="num">{targetPace(f.meters, f.seconds)}</td>
+                        <td className="num">{formatRaceTarget(f.meters, f.seconds, settings.timeDisplay).other}</td>
                         <td>{f.reliable ? "Bonne" : "Ordre de grandeur"}</td>
                       </tr>
                     ))}
@@ -171,7 +179,8 @@ export default async function RunningPage({ searchParams }: { searchParams: Prom
                   <span className="inline-links">
                     <Link href={`/sport/seances/${forecasts.reference.itemId}/fiche`}>sortie du {formatDay(forecasts.reference.day)}</Link>
                   </span>{" "}
-                  ({formatDistance(forecasts.reference.distanceM)} en {formatRaceTime(forecasts.reference.durationSeconds)}), la meilleure
+                  ({formatDistance(forecasts.reference.distanceM)} :{" "}
+                  {raceTimeText(forecasts.reference.distanceM, forecasts.reference.durationSeconds, settings.timeDisplay)}), la meilleure
                   des {FORECAST_WINDOW_DAYS} derniers jours, par la formule de Riegel. SYLAS ne connaît que la durée totale d&apos;une
                   sortie : si tu ne cours jamais à fond, tes vrais temps seront meilleurs. Au-delà de 2,5 fois la distance de référence,
                   c&apos;est un ordre de grandeur.
@@ -180,7 +189,7 @@ export default async function RunningPage({ searchParams }: { searchParams: Prom
             )}
           </Panel>
           <Panel id="meilleurs" title="Meilleurs temps" span={12}>
-            <BestEfforts efforts={efforts} />
+            <BestEfforts efforts={efforts} display={settings.timeDisplay} />
           </Panel>
         </>
       )}
@@ -232,7 +241,9 @@ export default async function RunningPage({ searchParams }: { searchParams: Prom
 }
 
 /** Le meilleur temps par distance, chacun relié à la sortie qui l'a fait. */
-function BestEfforts({ efforts }: { efforts: ReturnType<typeof bestEfforts> }) {
+const metersOf = (id: RunDistanceId) => RUN_DISTANCES.find((d) => d.id === id)!.meters;
+
+function BestEfforts({ efforts, display }: { efforts: ReturnType<typeof bestEfforts>; display: "pace" | "total" }) {
   if (efforts.length === 0)
     return (
       <Empty>
@@ -244,7 +255,7 @@ function BestEfforts({ efforts }: { efforts: ReturnType<typeof bestEfforts> }) {
       {efforts.map((e) => (
         <li key={e.id} className="row" style={{ flexWrap: "wrap", gap: 8 }}>
           <span>
-            <b>{e.label}</b> <span className="mono">{formatRaceTime(e.seconds)}</span>
+            <b>{e.label}</b> <span className="mono">{raceTimeText(metersOf(e.id), e.seconds, display)}</span>
           </span>
           <span className="inline-links tiny">
             <Link href={`/sport/seances/${e.itemId}/fiche`}>sortie du {formatDay(e.day)}</Link>
