@@ -1,4 +1,4 @@
-# Sport : la page Treks — une couleur par trek, une année à la fois, l'import d'un tracé
+# Sport : la page Treks — couleurs, années, import d'un tracé, et le prochain trek préparé dans Voyages
 
 - **Date** : 31 décembre 2026
 - **Branche** : `claude/sport-treks-carte`, partie de `main` à `ca1d9ef8`
@@ -15,16 +15,26 @@ La page Treks avait ses totaux, la carte de toutes les traces (survol, clic), la
 - **Kilomètres par jour de marche**, à côté de la distance.
 - **Bouton « Importer un tracé »**, vers l'import de fichiers (GPX, TCX, FIT), où l'on choisit « Randonnée ».
 
+## Préparer un trek : dans Voyages (décision d'Alex du 31/12)
+
+À la question « où construire la préparation d'un trek ? », Alex a choisi Voyages : un trek à venir est un voyage, pas un objet de Sport. Pas de doublon.
+
+- **Un voyage peut être un trek** : une case « C'est un trek » à la création et dans « Modifier le voyage ».
+- **Liste de sac** : pour un trek, la checklist type reçoit huit lignes « Sac : … » (couchage, chaussures, pluie, eau, nourriture, frontale, premiers secours, tracé hors ligne). Ce sont des tâches comme les autres : on en retire, on en ajoute, on les coche. Rejouer la checklist ne double rien.
+- **Sport › Treks, « Prochain trek »** : le voyage marqué « trek » en cours ou à venir le plus proche — dates, compte à rebours, préparation (lignes de la checklist faites), sac (lignes « Sac » faites, et ce qui reste), entraînement (sorties longues des huit dernières semaines : randonnée d'au moins 10 km, course d'au moins 12 km), et un lien vers sa checklist dans Voyages. Sport ne garde rien : il lit.
+
 ## Ce qui n'est pas fait
 
-- « Préparer un trek », « À préparer », « Listes de sac » et le suivi de l'entraînement avant un trek, qui sont dans la maquette : ce sont des fonctions nouvelles (un trek à venir, un sac, des objets), pas un habillage. À décider par Alex : les faire ici, ou s'appuyer sur la préparation des voyages (#360) et l'inventaire.
+- Une liste de sac reliée à l'inventaire (des objets, leur poids) : la liste est faite de tâches.
 - « Le plus haut » (altitude maximale) dans les totaux.
 
 ## Comment c'est fait
 
-- Aucune migration, aucune écriture. `trekYears`, `averageDayKm` (`src/domains/sport/treks.ts`) ; `TrekMap` lit la couleur de chaque trace ; `treks-view.tsx`, page `sport/treks`.
+- `trekYears`, `averageDayKm` (`src/domains/sport/treks.ts`) ; `TrekMap` lit la couleur de chaque trace ; `treks-view.tsx`, page `sport/treks`.
+- Migration `202612311948_voyages_trek` : colonne `trips.trek` (faux par défaut). `tripInputSchema` et `tripPatchSchema` portent `trek` ; `addChecklist` ajoute `TREK_PACK_TEMPLATE` (`src/domains/travel/format.ts`) ; `src/domains/sport/next-trek.ts` (`nextTrek`, `trekTraining`). Les écritures passent par les actions existantes `travel.trip.create` et `travel.trip.update`, qui émettent déjà leur événement.
 
 ## Tests
 
-- Unitaires : `tests/unit/treks.test.ts` (2 cas de plus).
+- Unitaires : `tests/unit/treks.test.ts` (4 cas de plus).
+- Intégration : `tests/integration/sport-prochain-trek.integration.ts` (5).
 - Bout en bout : `tests/e2e/lot-05.spec.ts`, parcours « Treks : deux étapes… ».

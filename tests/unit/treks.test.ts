@@ -1,4 +1,6 @@
 import { gzipSync } from "node:zlib";
+import { trekTraining } from "@/domains/sport/next-trek";
+import { isPackLine, TREK_PACK_TEMPLATE } from "@/domains/travel/format";
 import { describe, expect, it } from "vitest";
 import { parseHealthExport } from "@/domains/sport/health-export";
 import { parseActivitiesCsv, parseCsv, parseStravaDate } from "@/domains/sport/strava-archive";
@@ -269,5 +271,38 @@ describe("page Treks : années et moyenne par jour", () => {
   it("donne les kilomètres par jour de marche, et rien sans jour", () => {
     expect(averageDayKm({ days: 6, distanceM: 116_000 })).toBe(19.3);
     expect(averageDayKm({ days: 0, distanceM: 0 })).toBeNull();
+  });
+});
+
+describe("prochain trek : entraînement et liste de sac", () => {
+  const fact = (day: string, sport: "hiking" | "running" | "cycling", km: number) => ({
+    itemId: `${day}-${sport}`,
+    day,
+    sport,
+    durationSeconds: 3600,
+    distanceM: km * 1000,
+    elevationGainM: null,
+    gym: false,
+  });
+
+  it("compte les sorties longues des huit dernières semaines : randonnée d'au moins 10 km, course d'au moins 12 km", () => {
+    const training = trekTraining(
+      [
+        fact("2026-12-20", "hiking", 14),
+        fact("2026-12-10", "hiking", 9.9),
+        fact("2026-12-05", "running", 12),
+        fact("2026-12-01", "running", 11),
+        fact("2026-12-02", "cycling", 60),
+        fact("2026-10-01", "hiking", 25),
+      ],
+      "2026-12-31",
+    );
+    expect(training).toEqual({ longOutings: 2, longestHikeKm: 14, hikes: 2 });
+    expect(trekTraining([], "2026-12-31")).toEqual({ longOutings: 0, longestHikeKm: null, hikes: 0 });
+  });
+
+  it("reconnaît une ligne de sac à son préfixe", () => {
+    expect(TREK_PACK_TEMPLATE.every((line) => isPackLine(line.title))).toBe(true);
+    expect(isPackLine("Faire le sac — GR fictif")).toBe(false);
   });
 });

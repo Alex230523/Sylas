@@ -28,6 +28,7 @@ import { nextRoutine } from "../../src/domains/sport/rotation";
 import { createExercise, setRoutineExercises } from "../../src/domains/sport/plan";
 import { saveTrack } from "../../src/domains/sport/treks";
 import { createItem } from "../../src/lib/items/items";
+import { createTrip, removeTrip } from "../../src/domains/travel/trips";
 import { syncCalendarList } from "../../src/domains/calendar/calendars";
 
 /**
@@ -353,6 +354,37 @@ test("Treks : deux étapes envoyées avec leur route, reliées en un trek d'une 
   await page.goto("/sport/treks?annee=1999");
   await expect(page.getByRole("region", { name: /Tous les treks/ })).toBeVisible();
   await page.goto("/sport/treks");
+  // Un trek à venir est un voyage marqué « trek » : Sport montre sa préparation et sa liste de sac (31/12/2026).
+  const soon = page.getByRole("region", { name: /^Prochain trek/ });
+  await expect(soon.getByText(/Aucun trek à venir/)).toBeVisible();
+  const trekTrip = await createTrip(
+    pool,
+    {
+      title: "GR fictif e2e",
+      destination: "Massif Exemple",
+      startsOn: addDays(localDate(), 20),
+      endsOn: addDays(localDate(), 23),
+      checklist: true,
+      trek: true,
+    },
+    "owner",
+  );
+  try {
+    await page.reload();
+    await expect(soon.getByText("GR fictif e2e")).toBeVisible();
+    await expect(soon.getByText("dans 20 jours")).toBeVisible();
+    await expect(soon.getByText("0 sur 14")).toBeVisible();
+    await expect(soon.getByText("0 sur 8")).toBeVisible();
+    await expectNoA11yViolations(page);
+    if (process.env.SYLAS_E2E_CAPTURES) await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/sport-prochain-trek.png` });
+    await soon.getByRole("link", { name: "Voir la préparation dans Voyages" }).click();
+    await expect(page.getByRole("heading", { name: "GR fictif e2e", level: 1 })).toBeVisible();
+    await expect(page.getByRole("region", { name: /^Checklist/ }).getByText(/^Sac : frontale/)).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: /C'est un trek/ })).toBeChecked();
+    await page.goto("/sport/treks");
+  } finally {
+    await removeTrip(pool, trekTrip, "owner");
+  }
 
   await list
     .getByRole("button", { name: /^Détails/ })

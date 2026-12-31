@@ -8,7 +8,7 @@ import { linkItems, unlinkItems } from "../../lib/items/links";
 import { isLocalDate, localDate } from "../../lib/time";
 import { spendingBetween, transactionsByIds, type TransactionRow } from "../finances/overview";
 import { createTaskLinkedTo, getTask, type Task } from "../tasks/tasks";
-import { CHECKLIST_TEMPLATE, checklistDueOn, tripStatus, type TripStatus } from "./format";
+import { CHECKLIST_TEMPLATE, checklistDueOn, TREK_PACK_TEMPLATE, tripStatus, type TripStatus } from "./format";
 import { createPlace, notePlaceVisit, personalContextId, placeInputSchema } from "./places";
 import type { PlaceKind } from "./format";
 
@@ -45,6 +45,8 @@ export type Trip = {
   /** Pays des étapes et des photos (codes ISO), par ordre alphabétique. */
   countries: string[];
   createdAt: Date;
+  /** Ce voyage est un trek : sa checklist reçoit une liste de sac, et Sport › Treks le montre (31/12/2026). */
+  trek: boolean;
 };
 
 export type TripStop = {
@@ -85,11 +87,12 @@ type TripRow = {
   stops: number;
   countries: string[];
   created_at: Date;
+  trek: boolean;
 };
 
 const selectTrip = (extra = "") => `
   SELECT ${extra} t.item_id, i.title, i.context_id, t.destination, t.starts_on::text, t.ends_on::text, t.budget_cents::text, t.currency, t.fx_rate::text, t.fx_on::text,
-         t.journal_source, t.journal_at, t.cover_asset_id, t.photos_synced_at, t.edge_photos_before, t.edge_photos_after, i.created_at,
+         t.journal_source, t.journal_at, t.cover_asset_id, t.photos_synced_at, t.edge_photos_before, t.edge_photos_after, i.created_at, t.trek,
          (SELECT count(*)::int FROM trip_photos ph WHERE ph.trip_id = t.item_id) AS photos,
          (SELECT count(*)::int FROM trip_stops s WHERE s.trip_id = t.item_id) AS stops,
          coalesce((SELECT array_agg(c ORDER BY c) FROM (
@@ -122,6 +125,7 @@ function toTrip(r: TripRow, today: string): Trip {
     stops: r.stops,
     countries: r.countries,
     createdAt: r.created_at,
+    trek: r.trek,
   };
 }
 
@@ -245,6 +249,8 @@ export const tripInputSchema = z
     currency,
     /** Ajoute la checklist type (tâches reliées au voyage) à un voyage daté et à venir. */
     checklist: z.boolean().default(false),
+    /** Ce voyage est un trek : la checklist type reçoit aussi la liste de sac. */
+    trek: z.boolean().default(false),
   })
   .refine(datesTogether, { message: "un voyage daté a un premier et un dernier jour", path: ["endsOn"] })
   .refine(datesInOrder, { message: "le dernier jour suit le premier", path: ["endsOn"] });
@@ -264,6 +270,7 @@ export const tripPatchSchema = z
     rate: z.number().positive().max(1_000_000).nullable().optional(),
     /** Jour du taux ; sans lui, le jour où le taux est noté. */
     rateOn: date.nullable().optional(),
+    trek: z.boolean().optional(),
   })
   .refine((t) => (t.startsOn === undefined) === (t.endsOn === undefined), {
     message: "les deux jours se changent ensemble",
@@ -295,8 +302,8 @@ export async function createTrip(
       actor,
     );
     await client.query(
-      `INSERT INTO trips (item_id, destination, starts_on, ends_on, budget_cents, currency) VALUES ($1, $2, $3, $4, $5, $6)`,
-      [item.id, data.destination, data.startsOn ?? null, data.endsOn ?? null, cents(data.budget), data.currency],
+      `INSERT INTO trips (item_id, destination, starts_on, ends_on, budget_cents, currency, trek) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [item.id, data.destination, data.startsOn ?? null, data.endsOn ?? null, cents(data.budget), data.currency, data.trek],
     );
     if (data.checklist && data.startsOn && data.startsOn >= today) await addChecklist(client, item.id, actor, today);
     return item.id;
@@ -321,8 +328,9 @@ export async function updateTrip(
         currency: string;
         fx_rate: string | null;
         fx_on: string | null;
+        trek: boolean;
       }>(
-        `SELECT t.destination, t.starts_on::text, t.ends_on::text, t.budget_cents::text, t.currency, t.fx_rate::text, t.fx_on::text
+        `SELECT t.destination, t.starts_on::text, t.ends_on::text, t.budget_cents::text, t.currency, t.fx_rate::text, t.fx_on::text, t.trek
            FROM trips t JOIN items i ON i.id = t.item_id WHERE t.item_id = $1 AND i.archived_at IS NULL FOR UPDATE OF t`,
         [id],
       )
@@ -334,6 +342,7 @@ export async function updateTrip(
       endsOn: data.endsOn === undefined ? current.ends_on : data.endsOn,
       budgetCents: data.budget === undefined ? (current.budget_cents === null ? null : Number(current.budget_cents)) : cents(data.budget),
       currency: data.currency ?? current.currency,
+      trek: data.trek ?? current.trek,
     };
     const currentRate = current.fx_rate === null ? null : Number(current.fx_rate);
     if (next.currency === "EUR" && data.rate) throw new AppError("INVALID_INPUT", "Un budget en euros n'a pas de taux de change.");
@@ -356,14 +365,15 @@ export async function updateTrip(
     if (next.budgetCents !== (current.budget_cents === null ? null : Number(current.budget_cents))) changed.push("budget");
     if (next.currency !== current.currency) changed.push("currency");
     if (rate !== currentRate || rateOn !== current.fx_on) changed.push("rate");
+    if (next.trek !== current.trek) changed.push("trek");
     if (!changed.length) return changed;
     await client.query(
-      `UPDATE trips SET destination = $2, starts_on = $3, ends_on = $4, budget_cents = $5, currency = $6, fx_rate = $8, fx_on = $9::date,
+      `UPDATE trips SET destination = $2, starts_on = $3, ends_on = $4, budget_cents = $5, currency = $6, fx_rate = $8, fx_on = $9::date, trek = $10,
               photos_synced_at = CASE WHEN $7 THEN NULL ELSE photos_synced_at END,
               edge_photos_before = CASE WHEN $7 THEN 0 ELSE edge_photos_before END,
               edge_photos_after = CASE WHEN $7 THEN 0 ELSE edge_photos_after END
         WHERE item_id = $1`,
-      [id, next.destination, next.startsOn, next.endsOn, next.budgetCents, next.currency, datesChanged, rate, rateOn],
+      [id, next.destination, next.startsOn, next.endsOn, next.budgetCents, next.currency, datesChanged, rate, rateOn, next.trek],
     );
     // D'autres jours : d'autres photos. Celles d'avant ne correspondent plus.
     if (datesChanged) await client.query(`DELETE FROM trip_photos WHERE trip_id = $1`, [id]);
@@ -403,10 +413,10 @@ export const stopPatchSchema = z
   .object({ arriveOn: date.nullable().optional(), leaveOn: date.nullable().optional(), notes: optionalText(2000).optional() })
   .refine((s) => Object.keys(s).length > 0, "rien à modifier");
 
-async function lockTrip(db: Queryable, tripId: string): Promise<{ starts_on: string | null; ends_on: string | null }> {
+async function lockTrip(db: Queryable, tripId: string): Promise<{ starts_on: string | null; ends_on: string | null; trek: boolean }> {
   const trip = (
-    await db.query<{ starts_on: string | null; ends_on: string | null }>(
-      `SELECT t.starts_on::text, t.ends_on::text FROM trips t JOIN items i ON i.id = t.item_id
+    await db.query<{ starts_on: string | null; ends_on: string | null; trek: boolean }>(
+      `SELECT t.starts_on::text, t.ends_on::text, t.trek FROM trips t JOIN items i ON i.id = t.item_id
         WHERE t.item_id = $1 AND i.archived_at IS NULL FOR UPDATE OF t`,
       [tripId],
     )
@@ -640,7 +650,8 @@ export async function addChecklist(db: Queryable, tripId: string, actor: Actor, 
     const existing = new Set((await tripChecklist(client, tripId)).map((t) => t.title));
     const contextId = await personalContextId(client);
     let created = 0;
-    for (const line of CHECKLIST_TEMPLATE) {
+    // Un trek : la checklist type, puis sa liste de sac.
+    for (const line of trip.trek ? [...CHECKLIST_TEMPLATE, ...TREK_PACK_TEMPLATE] : CHECKLIST_TEMPLATE) {
       const taskTitle = `${line.title} — ${title}`.slice(0, 500);
       if (existing.has(taskTitle)) continue;
       await createTaskLinkedTo(
