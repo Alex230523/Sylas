@@ -470,6 +470,11 @@ export const EVENT_SCHEMAS = {
   // Importer des courses (29/12/2026) : ce qu'un fichier déposé a donné, jamais son nom ni un lieu.
   "sport.activity_file_imported": z.object({ outcome: z.enum(["created", "merged", "updated"]), sport: z.string(), track: z.boolean() }),
   "sport.trek_changed": z.object({ days: count }),
+  "sport.advice_decided": z.object({
+    source: z.enum(["rule", "ai"]),
+    kind: z.enum(["text", "add", "move", "cancel", "load"]),
+    decision: z.enum(["accepted", "refused"]),
+  }),
   "sport.plan_changed": z.object({
     what: z.enum(["routine", "exercise", "run_template", "session"]),
     verb: z.enum(["created", "updated", "duplicated", "archived", "cancelled", "starred", "unstarred", "moved"]),
@@ -872,6 +877,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "sport.strava_archive_imported": "Sport : archive Strava importée",
   "sport.activity_file_imported": "Sport : fichier d'activité importé",
   "sport.trek_changed": "Sport : trek regroupé",
+  "sport.advice_decided": "Sport : conseil accepté ou refusé",
   "sport.plan_changed": "Sport : plan d'entraînement modifié",
   "sport.maintenance_done": "Sport : entretien fait",
   "health.metrics_received": "Santé : mesures reçues",

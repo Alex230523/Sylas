@@ -128,7 +128,7 @@ export function weekAdvice(input: { entries: readonly WeekEntry[]; today: string
     if (e.state === "missed" && daysBetween(e.day, today) <= 6)
       push({ kind: "missed", entry: e, days: [e.day], shiftTo: freeAfter(today) });
 
-  // 2. Forme basse ce matin et séance dure prévue aujourd'hui : décaler plutôt qu'alléger.
+  // 2. Forme basse ce matin et séance dure prévue aujourd'hui : décaler, ou alléger (les deux, choix d'Alex du 31/12).
   if (readiness === "low")
     for (const e of entries)
       if (e.state === "planned" && e.day === today && e.hard)
@@ -178,7 +178,7 @@ export function adviceText(a: WeekAdvice): { title: string; reason: string } {
       };
     case "low_readiness":
       return {
-        title: `Forme basse ce matin : décale ${name} plutôt que de l'alléger.`,
+        title: `Forme basse ce matin : décale ${name}, ou fais sa version allégée.`,
         reason: "Ta forme du jour est basse (sommeil, variabilité cardiaque ou pouls au repos).",
       };
     case "hard_runs":

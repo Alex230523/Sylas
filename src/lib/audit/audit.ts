@@ -146,6 +146,8 @@ export const AUDIT_ACTIONS = [
   // Conseil sport par IA (ADR 0079) : qu'un conseil a été demandé et à quel fournisseur ; jamais son texte.
   "sport.ai_advice_generated",
   "sport.ai_advice_cleared",
+  // Historique du conseiller : qu'il a été effacé, jamais ce qu'il contenait.
+  "sport.advice_history_cleared",
   "sport.routine_created",
   "sport.routine_updated",
   "sport.routine_archived",

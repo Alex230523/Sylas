@@ -1,6 +1,8 @@
 import Link from "@/components/link";
 import { Panel } from "@/components/hud";
-import { WeekAdviceList, WeekFigures, WeekGrid } from "@/components/sport/week-plan";
+import { WeekAdvisorBlock } from "@/components/sport/week-advisor";
+import { WeekFigures, WeekGrid } from "@/components/sport/week-plan";
+import { weekAdvisor } from "@/domains/sport/advisor";
 import { dayLabel } from "@/domains/sport/coach";
 import { READINESS_LABELS } from "@/domains/sport/readiness";
 import { loadWeekPlan } from "@/domains/sport/week-plan-store";
@@ -9,7 +11,7 @@ import { SportOverviewTabs } from "@/components/sport/sub-tabs";
 import { ExerciseLibrary } from "@/components/sport/exercise-library";
 import { RoutineEditor, SkillsEditor, TrainingSettings } from "@/components/sport/plan-editor";
 import { listExercises, listRoutines, listSkills, getSportSettings } from "@/domains/sport/plan";
-import { getPool } from "@/server/runtime";
+import { getKeyring, getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Plan d'entraînement" };
@@ -28,8 +30,9 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const today = localDate();
   const asked = (await searchParams).semaine;
   const weekStart = startOfWeek(asked && isLocalDate(asked) ? asked : today);
-  const [plan, routines, skills, settings, library] = await Promise.all([
+  const [plan, advisor, routines, skills, settings, library] = await Promise.all([
     loadWeekPlan(pool, weekStart, today),
+    weekAdvisor(pool, getKeyring(), today),
     listRoutines(pool),
     listSkills(pool),
     getSportSettings(pool),
@@ -77,19 +80,19 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         </Panel>
         <Panel
           id="conseils-semaine"
-          title="Conseils, d'après ce que tu as fait"
+          title="Conseil de la semaine"
           span={12}
           aside={
-            plan.readiness && plan.readiness !== "unknown" ? (
-              <span className="tiny">Forme du jour : {READINESS_LABELS[plan.readiness].toLowerCase()}</span>
+            advisor.readiness && advisor.readiness !== "unknown" ? (
+              <span className="tiny">Forme du jour : {READINESS_LABELS[advisor.readiness].toLowerCase()}</span>
             ) : undefined
           }
         >
           <div className="stack">
-            <WeekAdviceList advice={plan.advice} hasSessions={plan.week.stats.total > 0} />
+            <WeekAdvisorBlock advisor={advisor} />
             <p className="tiny soft" style={{ margin: 0 }}>
-              Règles calculées dans SYLAS, à partir des séances faites, prévues et de la forme du jour. Décaler plutôt qu&apos;alléger : tu
-              choisis d&apos;un clic, rien ne bouge seul. Ce n&apos;est pas un avis médical.
+              Un seul conseiller : les règles calculées dans SYLAS (séances faites, prévues, forme du jour) et, si tu en as demandé un, le
+              conseil de l&apos;IA. Forme basse : décaler ou alléger, tu choisis. Rien ne bouge seul. Ce n&apos;est pas un avis médical.
             </p>
           </div>
         </Panel>

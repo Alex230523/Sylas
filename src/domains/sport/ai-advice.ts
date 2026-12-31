@@ -30,6 +30,8 @@ import { listGoals } from "./goals";
 import { formatSet } from "./performance";
 import { getSportSettings, listRoutines } from "./plan";
 import { planSession, upcomingPlanned } from "./planning";
+import type { AdviceScope } from "./advice-labels";
+import { recordAdvice } from "./advice-log";
 import { formatRaceTime, targetPace } from "./progress";
 import { READINESS_LABELS, READINESS_REASON_LABELS } from "./readiness";
 import { getReadiness } from "./readiness-store";
@@ -440,6 +442,21 @@ export async function refreshAdvice(pool: Pool, ai: AiDeps, actor: Actor, today 
       `${SPORT_ADVICE_PROMPT_VERSION}+${SPORT_ADVICE_FACTS_REVISION}`,
     ],
   );
+  // L'historique garde ce que le conseiller a dit (chiffré), pour le relire plus tard.
+  const stamp = row.rows[0]!.generated_at;
+  const said: [AdviceScope, string, string][] = [
+    ["week", result.value.overview.headline, [result.value.overview.text, result.value.week.text].filter(Boolean).join(" ")],
+    ["gym", "Bilan de la dernière séance de salle", result.value.gym.review],
+    ["run", "Où tu en es en course", result.value.run.gap],
+  ];
+  for (const [scope, title, why] of said)
+    if (why.trim())
+      await recordAdvice(
+        pool,
+        ai.keyring,
+        { source: "ai", scope, kind: "text", dedupeKey: `ai:text:${scope}:${stamp.toISOString()}`, body: { title: title || "Avis", why } },
+        stamp,
+      );
   // L'audit note qu'un conseil a été demandé et à qui ; jamais son texte ni un chiffre.
   await audit(pool, { actor, action: "sport.ai_advice_generated", details: { provider: result.provider } });
   return { ...payload, plan, generatedAt: row.rows[0]!.generated_at, factsDay: today, provider: result.provider, newSessions: 0 };
