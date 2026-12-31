@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { generateKey, parseKeyring } from "@/lib/crypto/field-encryption";
+import { loadCompare } from "@/domains/sport/compare";
 import { recentRunRoutes } from "@/domains/sport/run-routes";
 import { saveTrack } from "@/domains/sport/treks";
 import { loadWorkoutSheet } from "@/domains/sport/workout-sheet";
@@ -88,5 +89,25 @@ describe("carte des parcours de course", () => {
   it("passe une trace illisible sans faire tomber la carte", async () => {
     const other = parseKeyring(`test:${generateKey()}`);
     expect(await recentRunRoutes(db.pool, other)).toEqual([]);
+  });
+});
+
+describe("comparer deux séances au choix", () => {
+  it("rend les deux séances et propose les autres du même sport, sans la séance elle-même ni la salle", async () => {
+    const data = (await loadCompare(db.pool, second, first))!;
+    expect([data.a.id, data.b?.id]).toEqual([second, first]);
+    const ids = data.choices.map((c) => c.id);
+    expect(ids).toContain(first);
+    expect(ids).not.toContain(second);
+    expect(ids).not.toContain(gym);
+  });
+
+  it("sans seconde séance, avec elle-même ou avec un identifiant illisible : pas de comparaison, mais les choix", async () => {
+    for (const b of [null, second, "pas-un-identifiant"]) {
+      const data = (await loadCompare(db.pool, second, b))!;
+      expect(data.b).toBeNull();
+      expect(data.choices.length).toBeGreaterThan(0);
+    }
+    expect(await loadCompare(db.pool, "pas-un-identifiant", first)).toBeNull();
   });
 });
