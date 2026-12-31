@@ -39,7 +39,15 @@ import { createGiftTasks, notifyBirthdays, notifyDueContacts, prepareMeetings } 
 import { createVaccineTasks, handleLowStock, notifyDueSlots } from "./health-reminders";
 import { createRenewalTasks, tidyDocumentImports } from "./document-reminders";
 import { createConsentTasks, createFiscalTasks, createMonthlyReviewTask } from "./finance-reminders";
-import { afterWorkoutRecorded, autoHabits, checkReadiness, eveningJournal, maintenanceTasks, remindUnkeptRuns } from "./sport-reminders";
+import {
+  adviceAfterWorkout,
+  afterWorkoutRecorded,
+  autoHabits,
+  checkReadiness,
+  eveningJournal,
+  maintenanceTasks,
+  remindUnkeptRuns,
+} from "./sport-reminders";
 import {
   monthlyIdea,
   queueBookingFromEvent,
@@ -894,6 +902,17 @@ export const BUILTIN_HANDLERS: Record<string, BuiltinHandler> = {
       return parts.length
         ? { summary: parts.join(", "), itemIds: [event.itemId, ...outcome.goals] }
         : { status: "skipped", summary: "séance notée, rien de nouveau à fêter", itemIds: [event.itemId] };
+    },
+  },
+
+  "conseil-apres-seance": {
+    async onEvent(ctx) {
+      const { event } = ctx;
+      if (event.type !== "sport.workout_recorded" || !event.itemId) return null;
+      const outcome = await adviceAfterWorkout(ctx.pool, ctx.deps.ai, event.itemId, ctx.actor, ctx.now, ctx.dryRun);
+      // Le journal dit seulement si le conseil a été réécrit : jamais son texte ni un chiffre de la séance.
+      if (!outcome.written) return { status: "skipped", summary: outcome.reason ?? "rien à réécrire", itemIds: [event.itemId] };
+      return { summary: ctx.dryRun ? "réécrirait le conseil par IA" : "conseil par IA réécrit", itemIds: [event.itemId] };
     },
   },
 

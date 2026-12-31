@@ -18,6 +18,9 @@ import { getSportSettings } from "../domains/sport/plan";
 import { listStravaActivities, STRAVA_NOTIFICATION_SOURCE } from "../domains/sport/strava";
 import { isStravaRun, leavingSoon, recentRunStarts, unkeptActivities } from "../domains/sport/strava-kept";
 import { getWorkout, listWorkouts, rotationState, workoutFacts } from "../domains/sport/workouts";
+import type { AiDeps } from "../ai/gateway";
+import { AppError } from "../lib/errors";
+import { adviceAvailability, readAdvice, refreshAdvice } from "../domains/sport/ai-advice";
 
 /**
  * Automatisations du lot 5 (catalogue : catalog.ts ; câblage : builtin.ts).
@@ -262,4 +265,42 @@ export async function eveningJournal(
     push: true,
   });
   return { captured: true, notified: Boolean(sent) };
+}
+
+/** Une séance plus vieille que ça (import d'un historique) ne fait pas réécrire le conseil. */
+export const ADVICE_RECENT_DAYS = 3;
+
+export type AdviceAfterWorkout = { written: boolean; reason?: string };
+
+/**
+ * « Conseil réécrit après chaque séance » (31/12/2026, ADR 0083, « oui » d'Alex) : quand une séance récente
+ * arrive, le conseil par IA se réécrit seul. Rien ne part si la catégorie « Sport et forme » n'est pas cochée.
+ * Un envoi de plusieurs séances d'un coup ne fait qu'un appel : la première réécrit le conseil, qui connaît
+ * alors les autres. Pas de plafond propre ; le budget général de l'IA (Réglages › IA) reste la limite.
+ */
+export async function adviceAfterWorkout(
+  pool: Pool,
+  ai: AiDeps,
+  itemId: string,
+  actor: Actor,
+  now: Date,
+  dryRun: boolean,
+): Promise<AdviceAfterWorkout> {
+  const workout = await getWorkout(pool, itemId);
+  if (!workout || workout.status !== "done") return { written: false, reason: "séance pas encore faite" };
+  if (workout.startedAt.getTime() < now.getTime() - ADVICE_RECENT_DAYS * 86_400_000) return { written: false, reason: "séance ancienne" };
+  const availability = await adviceAvailability(pool);
+  if (!availability.available) return { written: false, reason: "conseil par IA pas activé" };
+  const stored = await readAdvice(pool, ai.keyring);
+  if (stored && stored.newSessions === 0) return { written: false, reason: "le conseil connaît déjà cette séance" };
+  if (dryRun) return { written: true };
+  try {
+    await refreshAdvice(pool, ai, actor, localDate(now));
+    return { written: true };
+  } catch (error) {
+    // Pas de clé, budget atteint, réponse illisible, rien à analyser : pas une panne de la règle.
+    if (error instanceof AppError && (error.code === "UNAVAILABLE" || error.code === "INVALID_INPUT"))
+      return { written: false, reason: "l'IA n'a pas pu écrire le conseil" };
+    throw error;
+  }
 }
