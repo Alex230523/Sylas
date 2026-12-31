@@ -503,6 +503,7 @@ const ACTIONS = {
   "sport.maintenance.update": sport.updateMaintenanceAction,
   "sport.maintenance.archive": sport.archiveMaintenanceAction,
   "sport.activity.import_file": sport.importActivityFileAction,
+  "sport.strava_archive.import": sport.importArchiveBatchAction,
   "sport.goal.create": sport.createGoalAction,
   "sport.goal.update": sport.updateGoalAction,
   "sport.goal.confirm": sport.confirmGoalAction,
