@@ -92,6 +92,11 @@ export function WorkoutSheet({ data, titleId, mapInstalled }: { data: WorkoutShe
         <Link className="btn" href={`/sport/seances/${w.id}`}>
           Corriger ou relier la séance
         </Link>
+        {w.status === "done" && (
+          <Link className="btn" href={`/sport/comparer?a=${w.id}`}>
+            Comparer avec une autre séance
+          </Link>
+        )}
       </p>
     </div>
   );

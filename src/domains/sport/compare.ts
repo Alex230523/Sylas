@@ -1,0 +1,149 @@
+import type { Queryable } from "../../lib/db";
+import { localDate } from "../../lib/time";
+import { feelingLabel, formatDistance, formatDuration, formatPace, sportLabel } from "./format";
+import { paceSecondsPerKm } from "./workout-sheet";
+import { getWorkout, type Workout } from "./workouts";
+
+/**
+ * Comparer deux séances au choix (refonte des écrans Sport, idée retenue par Alex le 30/12/2026) : les mêmes
+ * chiffres côte à côte, avec leur écart. Aucun jugement : « mieux » n'est dit que pour l'allure, et seulement
+ * entre deux séances du même sport. Fonctions pures, sauf le chargement.
+ */
+export type CompareRow = {
+  label: string;
+  a: string;
+  b: string;
+  /** L'écart de A par rapport à B, écrit (« 12 s de moins au km », « + 1,2 km ») ; vide quand il n'y en a pas. */
+  delta: string;
+};
+
+const signed = (n: number, unit: string, digits = 0) =>
+  n === 0 ? "=" : `${n > 0 ? "+" : "−"} ${Math.abs(n).toLocaleString("fr-BE", { maximumFractionDigits: digits })} ${unit}`;
+
+function durationDelta(a: number, b: number): string {
+  const d = Math.round((a - b) / 60);
+  return d === 0 ? "=" : `${d > 0 ? "+" : "−"} ${formatDuration(Math.abs(d) * 60)}`;
+}
+
+/** Les lignes de la comparaison ; une mesure absente des deux côtés n'a pas de ligne. */
+export function compareRows(a: Workout, b: Workout): CompareRow[] {
+  const rows: CompareRow[] = [];
+  const dash = "—";
+  const push = (label: string, av: string | null, bv: string | null, delta: string) => {
+    if (av === null && bv === null) return;
+    rows.push({ label, a: av ?? dash, b: bv ?? dash, delta });
+  };
+  push(
+    "Distance",
+    a.distanceM ? formatDistance(a.distanceM) : null,
+    b.distanceM ? formatDistance(b.distanceM) : null,
+    a.distanceM && b.distanceM ? signed(Math.round((a.distanceM - b.distanceM) / 100) / 10, "km", 1) : "",
+  );
+  push(
+    "Temps",
+    a.durationSeconds ? formatDuration(a.durationSeconds) : null,
+    b.durationSeconds ? formatDuration(b.durationSeconds) : null,
+    a.durationSeconds && b.durationSeconds ? durationDelta(a.durationSeconds, b.durationSeconds) : "",
+  );
+  const pa = paceSecondsPerKm(a.durationSeconds, a.distanceM);
+  const pb = paceSecondsPerKm(b.durationSeconds, b.distanceM);
+  const paceDelta = pa !== null && pb !== null ? Math.round(pa - pb) : null;
+  push(
+    "Allure",
+    formatPace(a.sport, a.durationSeconds, a.distanceM),
+    formatPace(b.sport, b.durationSeconds, b.distanceM),
+    paceDelta === null || a.sport !== b.sport
+      ? ""
+      : Math.abs(paceDelta) < 3
+        ? "même allure"
+        : `${Math.abs(paceDelta)} s ${paceDelta < 0 ? "de moins" : "de plus"} au km`,
+  );
+  push(
+    "Cardio moyen",
+    a.avgHr ? `${a.avgHr} bpm` : null,
+    b.avgHr ? `${b.avgHr} bpm` : null,
+    a.avgHr && b.avgHr ? signed(a.avgHr - b.avgHr, "bpm") : "",
+  );
+  push(
+    "Cardio maximal",
+    a.maxHr ? `${a.maxHr} bpm` : null,
+    b.maxHr ? `${b.maxHr} bpm` : null,
+    a.maxHr && b.maxHr ? signed(a.maxHr - b.maxHr, "bpm") : "",
+  );
+  push(
+    "Dénivelé",
+    a.elevationGainM ? `+ ${a.elevationGainM} m` : null,
+    b.elevationGainM ? `+ ${b.elevationGainM} m` : null,
+    a.elevationGainM && b.elevationGainM ? signed(a.elevationGainM - b.elevationGainM, "m") : "",
+  );
+  push(
+    "Énergie",
+    a.activeKcal ? `${a.activeKcal} kcal` : null,
+    b.activeKcal ? `${b.activeKcal} kcal` : null,
+    a.activeKcal && b.activeKcal ? signed(a.activeKcal - b.activeKcal, "kcal") : "",
+  );
+  push("Ressenti", feelingLabel(a.feeling), feelingLabel(b.feeling), "");
+  return rows;
+}
+
+/** La phrase du haut : ce qui change entre les deux, en une ligne ; null quand rien n'est comparable. */
+export function compareSentence(a: Workout, b: Workout): string | null {
+  if (a.sport !== b.sport) return "Deux sports différents : les chiffres sont côte à côte, sans écart d'allure.";
+  const pa = paceSecondsPerKm(a.durationSeconds, a.distanceM);
+  const pb = paceSecondsPerKm(b.durationSeconds, b.distanceM);
+  const parts: string[] = [];
+  if (pa !== null && pb !== null) {
+    const d = Math.round(pa - pb);
+    parts.push(Math.abs(d) < 3 ? "même allure" : `${Math.abs(d)} s ${d < 0 ? "de moins" : "de plus"} au kilomètre`);
+  }
+  if (a.avgHr && b.avgHr) {
+    const d = a.avgHr - b.avgHr;
+    parts.push(Math.abs(d) < 2 ? "même fréquence cardiaque" : `${Math.abs(d)} battements ${d < 0 ? "de moins" : "de plus"} par minute`);
+  }
+  return parts.length ? `La première, face à la seconde : ${parts.join(", ")}.` : null;
+}
+
+export type CompareChoice = {
+  id: string;
+  title: string;
+  day: string;
+  sport: string;
+  distanceM: number | null;
+  durationSeconds: number | null;
+};
+
+/** Les séances proposées pour la comparaison : les vingt dernières du même sport, sauf celle-ci. */
+export async function compareChoices(db: Queryable, workout: Workout, limit = 20): Promise<CompareChoice[]> {
+  const { rows } = await db.query<{
+    id: string;
+    title: string;
+    started_at: Date;
+    sport: Workout["sport"];
+    distance_m: string | null;
+    duration_seconds: number | null;
+  }>(
+    `SELECT w.item_id AS id, i.title, w.started_at, w.sport, w.distance_m, w.duration_seconds
+       FROM workouts w JOIN items i ON i.id = w.item_id
+      WHERE i.archived_at IS NULL AND w.status = 'done' AND w.sport = $2 AND w.item_id <> $1
+      ORDER BY w.started_at DESC LIMIT $3`,
+    [workout.id, workout.sport, limit],
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    day: localDate(r.started_at),
+    sport: sportLabel(r.sport),
+    distanceM: r.distance_m === null ? null : Number(r.distance_m),
+    durationSeconds: r.duration_seconds,
+  }));
+}
+
+export type CompareData = { a: Workout; b: Workout | null; choices: CompareChoice[] };
+
+/** Les deux séances (faites) et les choix possibles pour la seconde ; null si la première n'existe pas. */
+export async function loadCompare(db: Queryable, aId: string, bId: string | null): Promise<CompareData | null> {
+  const a = await getWorkout(db, aId);
+  if (!a || a.status !== "done") return null;
+  const [b, choices] = await Promise.all([bId && bId !== aId ? getWorkout(db, bId) : null, compareChoices(db, a)]);
+  return { a, b: b && b.status === "done" ? b : null, choices };
+}

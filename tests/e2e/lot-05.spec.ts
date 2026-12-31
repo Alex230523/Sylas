@@ -2069,6 +2069,20 @@ test("course : sous-onglets, meilleurs temps, prévisions par distance, et la fi
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(page.getByLabel("Ta note sur cette séance")).toHaveValue("Note fictive : bonnes jambes.");
     await expectNoA11yViolations(page);
+
+    // Comparer avec une séance au choix : la liste des autres sorties, puis les chiffres côte à côte.
+    await page.getByRole("link", { name: "Comparer avec une autre séance" }).click();
+    await expect(page.getByRole("heading", { name: "Comparer deux séances", level: 1 })).toBeVisible();
+    await page.getByRole("list", { name: "Séances à comparer" }).locator(`a[href="/sport/comparer?a=${last}&b=${before}"]`).click();
+    const compared = page.getByRole("region", { name: "Comparaison des deux séances" });
+    await expect(compared.getByRole("row", { name: /^Allure/ })).toContainText(/\d+ s de moins au km/);
+    await expect(compared.getByRole("row", { name: /^Distance/ })).toContainText("+ 0,2 km");
+    await expect(page.getByText(/^La première, face à la seconde : \d+ s de moins au kilomètre/)).toBeVisible();
+    await expectNoA11yViolations(page);
+    if (process.env.SYLAS_E2E_CAPTURES)
+      await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/sport-comparer.png`, fullPage: true });
+    await page.getByRole("link", { name: "Inverser" }).click();
+    await expect(compared.getByRole("row", { name: /^Allure/ })).toContainText(/\d+ s de plus au km/);
   } finally {
     // Rien de cet essai ne doit rester pour les parcours suivants (volumes, records).
     await pool.query(`UPDATE items SET archived_at = now() WHERE id = ANY($1::uuid[])`, [[before, last]]);
