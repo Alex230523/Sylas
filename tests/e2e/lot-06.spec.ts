@@ -98,6 +98,19 @@ test("voyage : préparé avec sa checklist, son itinéraire et son carnet", asyn
   await expect(page.getByText("Carnet enregistré.")).toBeVisible();
   await expect(page.getByRole("region", { name: /Carnet de voyage/ }).getByText("Écrit")).toBeVisible();
   await expectNoA11yViolations(page);
+
+  // Maquette Voyages (31/12/2026) : la barre de préparation du voyage, et « à préparer » pour le prochain départ.
+  await page.goto("/voyages");
+  const upcomingTrips = page.getByRole("region", { name: /^À venir/ });
+  await expect(upcomingTrips.getByRole("img", { name: "Préparation de Porto (e2e) : 0 sur 6" })).toBeVisible();
+  await expect(upcomingTrips.getByText("0 / 6 prêt")).toBeVisible();
+  const toPrepare = page.getByRole("region", { name: /^Porto \(e2e\) · à préparer/ });
+  await expect(toPrepare.getByRole("listitem")).toHaveCount(6);
+  await expect(toPrepare.getByText("Vérifier la validité des papiers d'identité — Porto (e2e)")).toBeVisible();
+  await expect(toPrepare.getByRole("link", { name: "Ouvrir" })).toHaveAttribute("href", `${tripUrl}#checklist`);
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/voyages-preparation.png`, fullPage: true });
 });
 
 test("billets, bucket list et trophées", async () => {

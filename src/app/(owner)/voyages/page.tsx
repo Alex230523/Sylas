@@ -3,11 +3,12 @@ import { Suspense } from "react";
 import { Empty, Panel } from "@/components/hud";
 import { TripForm } from "@/components/memory/trip-forms";
 import { FicheButton, FicheHost } from "@/components/today/fiche-dialog";
+import { formatDue } from "@/components/format";
 import { localDate } from "@/lib/time";
 import { countryName } from "@/domains/travel/countries";
 import { countdown, formatDateRange, nightsBetween, TRIP_STATUS_LABELS } from "@/domains/travel/format";
 import { mapData } from "@/domains/travel/map";
-import { listTrips, type Trip } from "@/domains/travel/trips";
+import { listTrips, tripsPreparation, type Trip, type TripPreparation } from "@/domains/travel/trips";
 import { immichStatus } from "@/connectors/photos-accounts";
 import { getHomeStation, listTrainRoutes, trainBoards } from "@/domains/travel/trains";
 import { AwaitAddTrainRoute, AwaitHomeStation, AwaitTrainBoards } from "@/components/travel/train-board";
@@ -16,7 +17,7 @@ import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Voyages" };
 
-function TripLine({ trip, today }: { trip: Trip; today: string }) {
+function TripLine({ trip, today, preparation }: { trip: Trip; today: string; preparation?: TripPreparation }) {
   const dates = trip.startsOn && trip.endsOn ? formatDateRange(trip.startsOn, trip.endsOn) : "pas encore de dates";
   const details = [
     trip.startsOn && trip.endsOn
@@ -28,6 +29,11 @@ function TripLine({ trip, today }: { trip: Trip; today: string }) {
   ].filter(Boolean);
   return (
     <li className="stack" style={{ gap: 2 }}>
+      {/* Maquette Voyages 1 (31/12/2026) : la photo de couverture, quand le voyage en a une. */}
+      {trip.coverAssetId && (
+        // eslint-disable-next-line @next/next/no-img-element -- l'image vient d'Immich par une route privée : next/image n'apporte rien ici
+        <img className="cover trip-line-cover" src={`/api/voyages/photos/${trip.coverAssetId}?taille=apercu`} alt="" loading="lazy" />
+      )}
       <div className="row">
         <Link href={`/voyages/${trip.id}`}>{trip.title}</Link>
         {/* Plan unique 19 : la fenêtre du départ, dans Vacances seulement (Aujourd'hui n'en montre que le créneau). */}
@@ -45,6 +51,22 @@ function TripLine({ trip, today }: { trip: Trip; today: string }) {
         {dates}
         {details.length ? ` · ${details.join(" · ")}` : ""}
       </p>
+      {/* … et sa barre de préparation : les lignes de la checklist faites, sur le total. */}
+      {preparation && preparation.total > 0 && (
+        <div className="row" style={{ gap: 8, alignItems: "center" }}>
+          <div
+            className="bar"
+            style={{ flex: "1 1 auto" }}
+            role="img"
+            aria-label={`Préparation de ${trip.title} : ${preparation.done} sur ${preparation.total}`}
+          >
+            <span style={{ ["--value" as string]: `${Math.round((preparation.done / preparation.total) * 100)}%` }} />
+          </div>
+          <span className="mono tiny">
+            {preparation.done} / {preparation.total} prêt{preparation.done > 1 ? "s" : ""}
+          </span>
+        </div>
+      )}
     </li>
   );
 }
@@ -62,6 +84,13 @@ export default async function TravelPage() {
   const upcoming = trips.filter((t) => t.status === "upcoming");
   const ideas = trips.filter((t) => t.status === "idea");
   const past = trips.filter((t) => t.status === "past");
+  // La préparation ne se montre que pour ce qui est devant soi ; « À préparer » porte sur le prochain départ.
+  const preparation = await tripsPreparation(
+    pool,
+    [...ongoing, ...upcoming].map((t) => t.id),
+  );
+  const next = [...upcoming].sort((a, b) => (a.startsOn ?? "9999").localeCompare(b.startsOn ?? "9999"))[0] ?? null;
+  const toPrepare = next ? (preparation.get(next.id)?.open ?? []) : [];
   const visited = map.pins.filter((p) => p.status === "visited" || p.status === "confirmed").length;
   const toConfirm = map.pins.filter((p) => p.status === "to_confirm").length;
   const planned = map.pins.filter((p) => p.status === "planned").length;
@@ -92,7 +121,7 @@ export default async function TravelPage() {
           <Panel id="en-cours" title="En cours" span={12}>
             <ul className="list" style={{ gap: 10 }}>
               {ongoing.map((t) => (
-                <TripLine key={t.id} trip={t} today={today} />
+                <TripLine key={t.id} trip={t} today={today} preparation={preparation.get(t.id)} />
               ))}
             </ul>
           </Panel>
@@ -103,11 +132,48 @@ export default async function TravelPage() {
           ) : (
             <ul className="list" style={{ gap: 10 }}>
               {upcoming.map((t) => (
-                <TripLine key={t.id} trip={t} today={today} />
+                <TripLine key={t.id} trip={t} today={today} preparation={preparation.get(t.id)} />
               ))}
             </ul>
           )}
         </Panel>
+        {next && toPrepare.length > 0 && (
+          <Panel
+            id="a-preparer"
+            title={`${next.title} · à préparer`}
+            aside={
+              <span className="cluster">
+                <b>{toPrepare.length}</b>
+                <Link href={`/voyages/${next.id}#checklist`}>Ouvrir</Link>
+              </span>
+            }
+            span={12}
+          >
+            <ul className="list" aria-label={`À préparer pour ${next.title}`}>
+              {toPrepare.slice(0, 8).map((line) => {
+                const due = line.dueOn ? formatDue(line.dueOn, null, today) : null;
+                return (
+                  <li key={line.id} className="row">
+                    <span>{line.title}</span>
+                    {due && (
+                      <span
+                        className="mono tiny"
+                        data-tone={due.tone === "late" ? "critical" : due.tone === "later" ? undefined : "warning"}
+                      >
+                        {due.tone === "late" || due.tone === "today" || due.tone === "soon" ? due.label : `avant le ${due.label}`}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            {toPrepare.length > 8 && (
+              <p className="tiny soft">
+                Et {toPrepare.length - 8} autre{toPrepare.length - 8 > 1 ? "s" : ""} dans la checklist du voyage.
+              </p>
+            )}
+          </Panel>
+        )}
         <Panel id="idees" title="Idées" aside={<b>{ideas.length}</b>} span={6}>
           {ideas.length === 0 ? (
             <Empty>Pas d&apos;idée de voyage en attente. Un voyage sans dates reste une idée.</Empty>

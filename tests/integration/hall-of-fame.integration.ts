@@ -27,7 +27,8 @@ import { createTicket, listTickets, removeTicket, ticketCountsBetween, updateTic
 import { lifeTimeline } from "@/domains/halloffame/timeline";
 import { awardTrophy, createTrophy, listTrophies, removeTrophy } from "@/domains/halloffame/trophies";
 import { createPlace } from "@/domains/travel/places";
-import { addStop, createTrip, getTrip, listTrips, tripChecklist } from "@/domains/travel/trips";
+import { updateTask } from "@/domains/tasks/tasks";
+import { addStop, createTrip, getTrip, listTrips, tripChecklist, tripsPreparation } from "@/domains/travel/trips";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 import { FakeAnthropic, reply } from "../support/fake-anthropic";
 
@@ -351,7 +352,24 @@ describe("réservation → tout se range", () => {
     const trip = (await listTrips(db.pool, today)).find((t) => t.title === "Voyage à Lisbonne")!;
     expect(trip).toMatchObject({ startsOn: departure, endsOn: back, destination: "Lisbonne" });
     expect(ticket.tripId).toBe(trip.id);
-    expect((await tripChecklist(db.pool, trip.id)).length).toBe(6);
+    const lines = await tripChecklist(db.pool, trip.id);
+    expect(lines.length).toBe(6);
+    // Préparation du voyage (31/12/2026) : faites sur le total ; une ligne annulée ne compte plus ; le reste, par échéance.
+    expect((await tripsPreparation(db.pool, [trip.id])).get(trip.id)).toMatchObject({ done: 0, total: 6 });
+    await updateTask(db.pool, lines[0]!.id, { status: "done" }, "owner");
+    await updateTask(db.pool, lines[1]!.id, { status: "cancelled" }, "owner");
+    const preparation = (await tripsPreparation(db.pool, [trip.id, "00000000-0000-4000-8000-000000000000"])).get(trip.id)!;
+    expect(preparation).toMatchObject({ done: 1, total: 5 });
+    expect(preparation.open.map((l) => l.id).sort()).toEqual(
+      lines
+        .slice(2)
+        .map((l) => l.id)
+        .sort(),
+    );
+    expect(preparation.open.map((l) => l.dueOn)).toEqual([...preparation.open.map((l) => l.dueOn)].sort());
+    expect(await tripsPreparation(db.pool, [])).toEqual(new Map());
+    await updateTask(db.pool, lines[0]!.id, { status: "todo" }, "owner");
+    await updateTask(db.pool, lines[1]!.id, { status: "todo" }, "owner");
     expect(ticket.eventItemId).not.toBeNull();
     expect(
       await count(`SELECT count(*)::int AS n FROM calendar_outbox WHERE event_item_id = $1 AND operation = 'create'`, [ticket.eventItemId]),
