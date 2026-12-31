@@ -224,6 +224,7 @@ const ACTIONS = {
   "engagements.commitment.restore": engagements.commitmentRestoreAction,
   "engagements.change": engagements.changeAction,
   "engagements.decision": engagements.decisionAction,
+  "engagements.meeting": engagements.meetingAction,
   "mail.followup.start": mail.startFollowupAction,
   "mail.followup.update": mail.updateFollowupAction,
   "mail.followup.close": mail.closeFollowupAction,

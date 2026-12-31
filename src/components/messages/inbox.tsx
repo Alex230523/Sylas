@@ -24,6 +24,7 @@ import { Avatar } from "../hud";
 import { SplitPane, type PaneFormat } from "../split-pane";
 import styles from "./inbox.module.css";
 import { PersonCardButton } from "../crm/person-card";
+import { MeetingProposalBubble } from "../engagements/meeting-proposal";
 import { WithPerson } from "./person-panel";
 import { ThreadConversation } from "./thread-conversation";
 import { MessageRecap, type RecapView } from "./recap";
@@ -454,6 +455,10 @@ export function MessageInbox({
                       </a>
                     )}
                   </div>
+                )}
+                {active.threadId && !active.privateMode && (
+                  // Relue quand la conversation reçoit un message : la clé suit sa révision.
+                  <MeetingProposalBubble key={"rdv/" + active.threadId + "/" + active.revision} threadId={active.threadId} />
                 )}
                 {/* MSG9 : la réponse se rédige juste sous le fil, avant les liens et les actions de la conversation. */}
                 <MessageComposer

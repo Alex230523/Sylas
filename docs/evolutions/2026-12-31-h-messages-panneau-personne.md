@@ -1,4 +1,4 @@
-# Messages : le panneau de la personne à côté de la conversation
+# Messages : le panneau de la personne et « SYLAS propose » un rendez-vous
 
 - **Date** : 31 décembre 2026
 - **Branche** : `claude/messages-suite`, partie de `main` à `ca1d9ef8`
@@ -22,7 +22,21 @@
 - Intégration : `tests/integration/messages-panneau-personne.integration.ts` (3).
 - Bout en bout : `tests/e2e/v7-fiche-flottante.spec.ts` (bandeau à 1440 px, panneau à droite à 1920 px menu replié, axe dans les deux cas).
 
+## « SYLAS propose » un rendez-vous (nouveauté 1, même branche)
+
+- Quand un message de la conversation dit un jour précis et une heure (« Dîner d'anniversaire demain à 19h »), une bulle sous le fil propose de l'ajouter à l'agenda. « Ajouter » crée un événement d'une heure, relié à la personne dans une conversation à deux, et donne son lien. « Ignorer » ne le repropose plus.
+- Des règles, sans IA (`src/domains/engagements/meeting-detect.ts`) : il faut un jour précis ET une heure. « La semaine prochaine », un changement ou une annulation d'un rendez-vous existant ne proposent rien (ils ont déjà l'écran « Promesses et changements »).
+- Rien pour une conversation privée ou exclue, pour un rendez-vous passé, ni si l'agenda a déjà un événement à cette heure. Messages relus : les 14 derniers jours. Une seule proposition à la fois, la plus récente.
+- Le navigateur n'envoie que l'empreinte de la proposition : SYLAS relit la conversation avant de créer (`src/domains/engagements/meetings.ts`, action `engagements.meeting`, fermée aux agents).
+- Migration `202612311814_messages_rendez_vous_proposes` : table `message_meeting_answers` (la réponse d'Alex et une empreinte, jamais la phrase).
+- Tests : `tests/unit/meeting-detect.test.ts` (4), `tests/integration/messages-rendez-vous-proposes.integration.ts` (4), `tests/e2e/messages-rendez-vous.spec.ts` (3).
+
+## Limites connues
+
+- La durée est toujours d'une heure et le lieu n'est pas repris : ils se corrigent sur l'événement.
+- Les règles lisent surtout le français. Une phrase comme « le train part demain à 19h » est proposée aussi : « Ignorer » sert à cela.
+- Il faut un calendrier modifiable (Apple Calendar) ; sinon « Ajouter » affiche l'erreur de l'agenda.
+
 ## Reste à faire
 
-- Nouveauté 1 de la même maquette : la bulle « SYLAS propose » (un rendez-vous repéré dans la conversation, ajouté à l'agenda en un clic). Rien n'est codé.
 - Le lien de parenté (« Sœur ») ne s'affiche que s'il est noté comme relation sur la fiche.

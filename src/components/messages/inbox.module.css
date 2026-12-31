@@ -168,6 +168,22 @@
 .detail .back {
   display: none;
 }
+/* « SYLAS propose » : une bulle discrète sous le fil, à gauche comme un message reçu. */
+.proposal {
+  align-self: flex-start;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--accent-soft, var(--bg));
+}
+.proposal p {
+  margin: 0;
+}
 /* Le panneau de la personne (31/12/2026) : un bandeau au-dessus de la conversation, une colonne à sa droite
    quand il y a la place (WithPerson mesure la colonne). */
 .withPerson,
