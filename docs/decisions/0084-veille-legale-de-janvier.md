@@ -18,7 +18,7 @@ Le 1er janvier 2027, la fenêtre Tigerstorm ne comptait plus rien : les plafonds
 ## Conséquences
 
 - SYLAS ne fait aucune requête externe de plus et ne dépense rien : le budget de 10 € par mois n'est pas touché.
-- Le contrôle dépend de Claude et, pour écrire dans SYLAS, du Mac allumé avec l'application Claude ouverte. Mac éteint, le compte rendu arrive par la notification seule.
+- Le contrôle dépend de Claude et du Mac allumé avec l'application Claude ouverte : la tâche est liée au Mac. Mac éteint, le passage peut attendre ou ne pas tourner ; il se relance à la main depuis la page de la tâche.
 - Le contenu lu sur le web est une donnée : la tâche n'exécute aucune instruction trouvée dans une page.
 
 ## Options écartées

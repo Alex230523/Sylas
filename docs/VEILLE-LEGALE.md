@@ -8,7 +8,7 @@ Décision d'Alex (1er janvier 2027) : « pour tous les points qui sont légaux, 
 - **Ce qu'elle fait** : pour chaque ligne du registre ci-dessous, elle cherche la valeur de l'année sur la source officielle et la compare à ce que SYLAS porte.
 - **Ce qu'Alex reçoit** : une tâche dans SYLAS « Veille légale de janvier AAAA », qui range chaque repère dans « à valider », « pas encore publié », « rien ne change » ou « non vérifié », et une notification de Claude sur son téléphone.
 - **Ce qui change dans SYLAS** : rien sans Alex. Un repère gardé en base devient une **proposition « À valider »** (action de la couche d'actions, « sur validation »). Un repère écrit dans le code devient une **pull request**.
-- **Si le Mac est éteint** ce jour-là, la tâche ne peut pas écrire dans SYLAS : le résultat arrive quand même par la notification de Claude, et les propositions sont à redéposer.
+- **Si le Mac est éteint** ce jour-là : la tâche est liée au Mac (c'est par lui qu'elle écrit dans SYLAS). Elle peut attendre son retour ou ne pas tourner ; la page de la tâche, dans Claude, liste chaque passage. Sans tâche « Veille légale de janvier AAAA » dans SYLAS fin janvier, la relancer à la main.
 
 Ce sont des repères à vérifier avec un comptable ou un juriste, pas un conseil. Une valeur introuvable sur une source officielle n'est ni devinée ni calculée : elle est dite « pas encore publiée ».
 
