@@ -119,6 +119,11 @@ export default async function ImportRunsPage() {
             <p className="tiny">
               <Link href="/reglages/sport">Réglages › Sport</Link> : les derniers envois en détail.
             </p>
+            <div className="cluster">
+              <Link className="btn small" href="/sante/mesures/import#t-apple">
+                Importer tout l&apos;historique de l&apos;app Santé
+              </Link>
+            </div>
           </div>
         </Panel>
 

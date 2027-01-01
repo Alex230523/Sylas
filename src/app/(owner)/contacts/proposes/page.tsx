@@ -1,6 +1,5 @@
-import Link from "@/components/link";
 import { formatAgo } from "@/components/format";
-import { Empty } from "@/components/hud";
+import { Empty, LinkButton } from "@/components/hud";
 import { ContactProposals } from "@/components/crm/proposals";
 import { writableAddressBookFor } from "@/domains/crm/address-books";
 import { listContactProposals } from "@/domains/crm/proposals";
@@ -21,11 +20,9 @@ export default async function ContactProposalsPage() {
   return (
     <div className="stack">
       <div>
-        <p className="tiny">
-          <Link className="lnk" href="/contacts">
-            ← Contacts
-          </Link>
-        </p>
+        <LinkButton href="/contacts" icon="back">
+          Contacts
+        </LinkButton>
         <h1 className="page-title">Fiches proposées</h1>
         <p className="page-intro">
           Les personnes avec qui tu échanges et qui n&apos;ont pas encore de fiche : celles qui t&apos;ont écrit et à qui tu as répondu par
