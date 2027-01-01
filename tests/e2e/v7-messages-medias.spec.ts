@@ -14,6 +14,7 @@ import { createCaptureToken, revokeCaptureToken } from "../../src/domains/tasks/
 import { createPool, type Pool } from "../../src/lib/db";
 import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
+import { moreAction } from "../support/messages-actions";
 
 /**
  * Communication V7, étape 12A : une photo, un vocal et un fichier demandés dans SYLAS, apportés par le vrai programme du
@@ -264,7 +265,7 @@ test("le vocal demandé devient un texte, avec ses passages incertains et ses in
   await expectNoA11yViolations(page);
 
   // « Rattraper » lit le vocal comme un message, et dit d'où cela vient.
-  await page.getByRole("button", { name: /^Rattraper/ }).click();
+  await moreAction(page, "Rattraper");
   const report = page.getByRole("dialog", { name: "Rattraper la conversation" });
   await report.getByRole("combobox", { name: "Période" }).selectOption({ label: "Depuis ma dernière réponse" });
   const demand = report.getByRole("listitem").filter({ hasText: "Tu peux m'attendre devant la gare fictive ?" });
@@ -282,7 +283,7 @@ test("le vocal demandé devient un texte, avec ses passages incertains et ses in
   await page.goto(`/messages?fil=${threadId}`);
   await expect(text).toContainText("Tu peux m'attendre devant la gare fictive ?");
   await expect(log().getByRole("button", { name: /^Écouter : Vocal · 0:20/ })).toBeVisible();
-  await page.getByRole("button", { name: "Galerie" }).click();
+  await moreAction(page, "Galerie");
   const box = page.getByRole("dialog", { name: "Galerie" });
   await box.getByRole("tab", { name: "Vocaux" }).click();
   await box.getByLabel("Chercher").fill("gare fictive");
@@ -317,7 +318,7 @@ test("un fichier que la messagerie n'a plus se dit, et se redemande", async () =
 });
 
 test("la galerie : onglets, filtre, document téléchargé, retour au message ancien", async () => {
-  await page.getByRole("button", { name: "Galerie" }).click();
+  await moreAction(page, "Galerie");
   const box = page.getByRole("dialog", { name: "Galerie" });
   await expect(box.getByRole("listitem")).toHaveCount(2);
   await expect(box.getByRole("img", { name: /^Image de Lou Fictive/ })).toBeVisible();
@@ -359,7 +360,7 @@ test("sur un téléphone, en sombre : la galerie tient dans l'écran", async () 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto(`/messages?fil=${threadId}`);
-  await page.getByRole("button", { name: "Galerie" }).click();
+  await moreAction(page, "Galerie");
   await expect(page.getByRole("dialog", { name: "Galerie" }).getByRole("listitem")).toHaveCount(2);
   await capture("telephone-sombre");
   await expectNoA11yViolations(page);

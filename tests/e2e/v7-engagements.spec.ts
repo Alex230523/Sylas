@@ -8,6 +8,7 @@ import { createItem } from "../../src/lib/items/items";
 import { addDays, localDate, localTime } from "../../src/lib/time";
 import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
+import { moreAction } from "../support/messages-actions";
 
 /**
  * Communication V7, étape 12C : une promesse dite dans deux canaux, un changement de programme jusqu'à l'agenda, et les
@@ -206,7 +207,7 @@ test("un changement d'heure et de salle : ancienne et nouvelle valeur, puis l'ag
 
 test("Infos → Décisions : l'historique, une correction, et le message retrouvé", async () => {
   await page.goto(`/messages?fil=${threadId}`);
-  await page.getByRole("button", { name: "Infos" }).click();
+  await moreAction(page, "Infos");
   await page.getByRole("tab", { name: "Décisions" }).click();
   const panel = page.getByRole("tabpanel");
   await expect(panel.getByRole("listitem")).toHaveCount(2);

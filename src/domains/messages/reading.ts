@@ -181,13 +181,15 @@ export async function recordReadMarkResults(db: Queryable, input: z.input<typeof
 
 export const threadFlagInput = z.strictObject({
   threadId: z.uuid(),
-  flag: z.enum(["favorite", "pinned", "archived", "translate"]),
+  flag: z.enum(["favorite", "pinned", "archived", "translate", "muted"]),
   value: z.boolean(),
 });
 
 export async function setThreadFlag(db: Queryable, input: z.input<typeof threadFlagInput>, actor: Actor) {
   const data = threadFlagInput.parse(input);
-  const column = { favorite: "favorite_at", pinned: "pinned_at", archived: "archived_at", translate: "translate_at" }[data.flag];
+  const column = { favorite: "favorite_at", pinned: "pinned_at", archived: "archived_at", translate: "translate_at", muted: "muted_at" }[
+    data.flag
+  ];
   return withTransaction(db, async (client) => {
     const updated = await client.query(
       `UPDATE message_threads SET ${column} = CASE WHEN $2 THEN coalesce(${column}, now()) END WHERE id = $1`,

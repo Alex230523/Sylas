@@ -13,12 +13,14 @@ Le 1er janvier 2027, la fenêtre Tigerstorm ne comptait plus rien : les plafonds
 - **Un contrôle les 5 et 25 janvier**, fait par une tâche planifiée de Claude, hors de SYLAS : elle relit les sources officielles, compare, et rend compte.
 - **Un compte rendu à chaque passage**, même quand rien ne change : une tâche dans SYLAS et une notification de Claude. Chaque repère y est « à valider », « pas encore publié », « rien ne change » ou « non vérifié ».
 - **Rien n'est modifié sans Alex** : un repère en base passe par une proposition « À valider » ; un repère écrit dans le code passe par une pull request.
+- **SYLAS garde la trace et tend un filet** (question d'Alex : « est-ce que le contrôle est intégré à Sylas ? je pourrais débrancher claude et mettre chat à la place par exemple ? », puis « oui stp » à la proposition) : l'agent note chaque passage (action `tasks.legal_review.record`, table `legal_reviews` : une année et trois comptes, aucun montant) ; SYLAS en fait une notification, et la règle « Veille légale : contrôle de janvier manquant » prévient Alex fin janvier si aucun passage n'est noté. La consigne du contrôle est écrite dans le registre, pour n'importe quel agent.
 - **Aucune valeur devinée** : un montant introuvable sur une source officielle n'est ni estimé ni calculé par règle de trois.
 
 ## Conséquences
 
 - SYLAS ne fait aucune requête externe de plus et ne dépense rien : le budget de 10 € par mois n'est pas touché.
-- Le contrôle dépend de Claude et du Mac allumé avec l'application Claude ouverte : la tâche est liée au Mac. Mac éteint, le passage peut attendre ou ne pas tourner ; il se relance à la main depuis la page de la tâche.
+- Le contrôle dépend d'un agent et, pour écrire dans SYLAS, du Mac allumé. S'il n'a pas lieu, SYLAS le dit lui-même (deux rappels : à partir du 27 janvier et du 10 février).
+- Noter un passage est ouvert aux agents sans validation : cela n'écrit aucun montant. L'action vit dans le module Tâches, parce que toute action du module des fenêtres de projet (l'argent) reste sur validation (ADR 0050).
 - Le contenu lu sur le web est une donnée : la tâche n'exécute aucune instruction trouvée dans une page.
 
 ## Options écartées

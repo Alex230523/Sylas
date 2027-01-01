@@ -3,6 +3,7 @@ import { generateKey, parseKeyring } from "@/lib/crypto/field-encryption";
 import { runAction } from "@/actions/run";
 import { receiveThreads } from "@/domains/messages/bridge";
 import { listThreads, relayBatchInput, setThreadPrivate } from "@/domains/messages/threads";
+import { threadsNeedingReply } from "@/domains/messages/attention";
 import { buildRecap, filterRecap, markRecapRead, markRecapSeen } from "@/domains/messages/recap";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 
@@ -111,6 +112,38 @@ describe("Résumé des derniers messages reçus (MSG6)", () => {
     await send([{ chat: "salle", id: "s7", sent: minutesAgo(0) }]);
     expect(await markRecapRead(db.pool, { entryIds: lot }, owner)).toMatchObject({ conversations: 1, unreadLeft: 1 });
     await expect(runAction(db.pool, agent, "messages.recap.read", { entryIds: lot })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("une carte dit si tout son lot est lu : c'est ce qui la retire de l'écran après « Lu »", async () => {
+    const card = async () => (await buildRecap(db.pool, keyring, { period: "7j" })).cards.find((c) => c.title === "Salle du tournoi")!;
+    // Un message est arrivé après le lot marqué lu au-dessus : la conversation reste dans le résumé.
+    expect((await card()).read).toBe(false);
+    await markRecapRead(db.pool, { entryIds: (await card()).entryIds }, owner);
+    expect((await card()).read).toBe(true);
+  });
+
+  it("une conversation en sourdine n'entre plus dans le résumé ni dans « à répondre », et ne compte plus ; elle en ressort", async () => {
+    const noe = (await listThreads(db.pool, keyring, {})).threads.find((t) => t.kind === "direct")!;
+    await send([{ chat: "sam", id: "sam-sourdine", sent: minutesAgo(0) }]);
+    const titles = async () => (await buildRecap(db.pool, keyring, { period: "7j" })).cards.map((c) => c.title);
+    const waiting = async () => (await threadsNeedingReply(db.pool, keyring)).map((t) => t.id);
+    expect(await titles()).toContain(noe.title);
+    expect(await waiting()).toContain(noe.id);
+    expect(await runAction(db.pool, { kind: "owner" }, "messages.thread.flag", { threadId: noe.id, flag: "muted", value: true })).toEqual({
+      muted: true,
+    });
+    expect((await listThreads(db.pool, keyring, {})).threads.find((t) => t.id === noe.id)!.muted).toBe(true);
+    expect(await titles()).not.toContain(noe.title);
+    expect(await waiting()).not.toContain(noe.id);
+    // L'événement dit le réglage, jamais la conversation.
+    const event = (
+      await db.pool.query<{ payload: unknown }>(
+        "SELECT payload FROM events WHERE type = 'messages.thread_settings_changed' ORDER BY occurred_at DESC LIMIT 1",
+      )
+    ).rows[0]!;
+    expect(event.payload).toEqual({ setting: "muted", value: true });
+    await runAction(db.pool, { kind: "owner" }, "messages.thread.flag", { threadId: noe.id, flag: "muted", value: false });
+    expect(await titles()).toContain(noe.title);
   });
 
   it("une conversation en mode privé n'entre jamais dans le résumé", async () => {

@@ -92,7 +92,7 @@ export function MessageInbox({
   const [filters, setFilters] = useListFilters(offered, contact);
   const [expanded, setExpanded] = useState(false);
   const [selected, setSelected] = useState<string | null>(initialSelected ?? null);
-  const [replyFocus, setReplyFocus] = useState<string | null>(replyFirst ? (initialSelected ?? null) : null);
+  const [replyFocus] = useState<string | null>(replyFirst ? (initialSelected ?? null) : null);
   const composer = useRef<ComposerHandle>(null);
   const [done, setDone] = useState<{ text: string; undo: () => Promise<unknown> } | null>(null);
   const [failure, setFailure] = useState("");
@@ -344,12 +344,21 @@ export function MessageInbox({
                   setSelected(key);
                   return true;
                 }}
-                onReply={(key) => {
-                  if (!items.some((i) => i.key === key)) return false;
-                  recapScroll.current = window.scrollY;
-                  setSelected(key);
-                  setReplyFocus(key);
-                  return true;
+                // La flèche d'une ligne du résumé : le même éditeur que dans la conversation, avec le même brouillon.
+                reply={(key) => {
+                  const row = items.find((i) => i.key === key);
+                  return row ? (
+                    <MessageComposer
+                      key={"resume/" + row.key}
+                      conversationKey={row.key}
+                      title={row.person || row.sender}
+                      app={row.channel}
+                      link={row.link}
+                      precise={row.channel === "Slack"}
+                      autoFocus
+                      translator={translator}
+                    />
+                  ) : null;
                 }}
               />
             </div>
@@ -401,6 +410,8 @@ export function MessageInbox({
                     </span>
                   </div>
                 </header>
+                {/* En haut, en un bouton (1er janvier 2027) : plus besoin de descendre sous la réponse pour relier la fiche. */}
+                <MessageLinks key={active.key + "/" + active.revision} item={active} contacts={contacts} contexts={contexts} />
                 {active.threadId && <OtherThreads current={active} items={items} onSwitch={(key) => setSelected(key)} />}
                 {active.threadId && !active.contextId && !active.privateMode && (
                   <ThreadAssociation key={"projet/" + active.threadId} threadId={active.threadId} />
@@ -425,6 +436,7 @@ export function MessageInbox({
                     otherProjects={active.otherProjects ?? []}
                     projects={projects}
                     archived={Boolean(active.archived)}
+                    muted={Boolean(active.muted)}
                     translate={translator ? (active.translate ? "fil" : "sur-demande") : "absent"}
                     privateMode={Boolean(active.privateMode)}
                     alert={alerts[active.threadId] ?? "default"}
@@ -473,7 +485,6 @@ export function MessageInbox({
                   translator={translator}
                   handle={composer}
                 />
-                <MessageLinks key={active.key + "/" + active.revision} item={active} contacts={contacts} contexts={contexts} />
                 {(active.channel !== "Slack" || (active.threadId && !active.waiting)) && (
                   <div className="cluster">
                     <a className="btn" href={active.link} target="_blank" rel="noopener noreferrer">
