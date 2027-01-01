@@ -2,6 +2,7 @@ import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import type { CSSProperties } from "react";
 import { formatDay, formatDayLong, formatDue } from "@/components/format";
+import { AddMenu, DialogButton } from "@/components/add-menu";
 import { Empty, Panel } from "@/components/hud";
 import {
   ChecklistButton,
@@ -104,30 +105,85 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
 
   return (
     <div className="stack">
-      <div>
-        <p className="mono tiny muted">
-          <Link href="/voyages">Voyages</Link> / {TRIP_STATUS_LABELS[trip.status]}
-        </p>
-        <h1 className="page-title detail-title">{trip.title}</h1>
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div>
+          <p className="mono tiny muted">
+            <Link href="/voyages">Voyages</Link> / {TRIP_STATUS_LABELS[trip.status]}
+          </p>
+          <h1 className="page-title detail-title">{trip.title}</h1>
+          <div className="cluster">
+            <span className="chip">{TRIP_STATUS_LABELS[trip.status]}</span>
+            {dated && (
+              <span className="chip">
+                {formatDateRange(trip.startsOn!, trip.endsOn!)} · {nights} nuit{nights > 1 ? "s" : ""}
+              </span>
+            )}
+            {trip.status === "upcoming" && trip.startsOn && <span className="chip">Départ {countdown(today, trip.startsOn)}</span>}
+            {(trip.status === "upcoming" || trip.status === "ongoing") && trip.startsOn && (
+              <FicheButton fiche={`voyage:${trip.id}`} className="btn small">
+                Fiche du départ
+              </FicheButton>
+            )}
+            {trip.destination && <span className="chip">{trip.destination}</span>}
+            {trip.trek && <span className="chip">Trek</span>}
+            {trip.countries.map((c) => (
+              <span key={c} className="chip">
+                {countryName(c)}
+              </span>
+            ))}
+          </div>
+        </div>
         <div className="cluster">
-          <span className="chip">{TRIP_STATUS_LABELS[trip.status]}</span>
-          {dated && (
-            <span className="chip">
-              {formatDateRange(trip.startsOn!, trip.endsOn!)} · {nights} nuit{nights > 1 ? "s" : ""}
-            </span>
-          )}
-          {trip.status === "upcoming" && trip.startsOn && <span className="chip">Départ {countdown(today, trip.startsOn)}</span>}
-          {(trip.status === "upcoming" || trip.status === "ongoing") && trip.startsOn && (
-            <FicheButton fiche={`voyage:${trip.id}`} className="btn small">
-              Fiche du départ
-            </FicheButton>
-          )}
-          {trip.destination && <span className="chip">{trip.destination}</span>}
-          {trip.countries.map((c) => (
-            <span key={c} className="chip">
-              {countryName(c)}
-            </span>
-          ))}
+          <DialogButton label="Modifier le voyage" title="Modifier le voyage" subtitle={trip.title} wide>
+            <TripEditForm
+              trip={{
+                id: trip.id,
+                title: trip.title,
+                destination: trip.destination,
+                startsOn: trip.startsOn,
+                endsOn: trip.endsOn,
+                budgetCents: trip.budgetCents,
+                currency: trip.currency,
+                fxRate: trip.fxRate,
+                fxOn: trip.fxOn,
+                trek: trip.trek,
+              }}
+              today={today}
+            />
+          </DialogButton>
+          <AddMenu
+            entries={[
+              {
+                id: "ajouter-etape",
+                label: "Une étape",
+                title: "Ajouter une étape",
+                wide: true,
+                content: (
+                  <StopForm
+                    tripId={trip.id}
+                    places={places.map((p) => ({ id: p.id, label: `${p.name}${p.countryCode ? ` (${countryName(p.countryCode)})` : ""}` }))}
+                    countries={countries}
+                  />
+                ),
+              },
+              ...(companions
+                ? [
+                    {
+                      id: "ajouter-accompagnant",
+                      label: "Un accompagnant",
+                      title: "Noter un accompagnant",
+                      content: (
+                        <CompanionForm
+                          tripId={trip.id}
+                          people={companions.people}
+                          stops={trip.itinerary.map((stop) => ({ id: stop.id, name: stop.name }))}
+                        />
+                      ),
+                    },
+                  ]
+                : []),
+            ]}
+          />
         </div>
       </div>
       {trip.coverAssetId && (
@@ -185,16 +241,6 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
               .
             </p>
           )}
-          <details style={{ marginTop: 12 }}>
-            <summary className="lnk">Ajouter une étape</summary>
-            <div style={{ marginTop: 8 }}>
-              <StopForm
-                tripId={trip.id}
-                places={places.map((p) => ({ id: p.id, label: `${p.name}${p.countryCode ? ` (${countryName(p.countryCode)})` : ""}` }))}
-                countries={countries}
-              />
-            </div>
-          </details>
         </Panel>
 
         <Panel id="billets" title="Billets et réservations" aside={<b>{tickets.length}</b>} span={5}>
@@ -237,16 +283,6 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
                 ))}
               </ul>
             )}
-            <details style={{ marginTop: 12 }}>
-              <summary className="lnk">Noter un accompagnant</summary>
-              <div style={{ marginTop: 8 }}>
-                <CompanionForm
-                  tripId={trip.id}
-                  people={companions.people}
-                  stops={trip.itinerary.map((stop) => ({ id: stop.id, name: stop.name }))}
-                />
-              </div>
-            </details>
           </Panel>
         )}
 
@@ -533,24 +569,6 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
             Le voyage se lit avec les seuls exports ; chaque autre source l&apos;enrichit quand elle est branchée. Les mails et
             l&apos;agenda ne sont lus ici que par les billets déjà rangés.
           </p>
-        </Panel>
-
-        <Panel id="modifier" title="Modifier le voyage" span={12}>
-          <TripEditForm
-            trip={{
-              id: trip.id,
-              title: trip.title,
-              destination: trip.destination,
-              startsOn: trip.startsOn,
-              endsOn: trip.endsOn,
-              budgetCents: trip.budgetCents,
-              currency: trip.currency,
-              fxRate: trip.fxRate,
-              fxOn: trip.fxOn,
-              trek: trip.trek,
-            }}
-            today={today}
-          />
         </Panel>
       </div>
       <FicheHost kinds={["voyage"]} />
