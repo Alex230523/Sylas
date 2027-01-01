@@ -229,6 +229,7 @@ export function LinkButton({
   external,
   id,
   label,
+  scroll,
 }: {
   href: string;
   children: ReactNode;
@@ -240,6 +241,8 @@ export function LinkButton({
   id?: string;
   /** Le nom lu par un lecteur d'écran, quand le libellé visible ne suffit pas. */
   label?: string;
+  /** `false` : la page ne remonte pas en haut après le clic (un filtre qu'on retire). */
+  scroll?: boolean;
 }) {
   const drawing = icon && (
     <svg className="btn-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 20 20">
@@ -267,7 +270,7 @@ export function LinkButton({
     );
   }
   return (
-    <Link className="btn small" id={id} href={href} aria-current={current ? "page" : undefined} aria-label={label}>
+    <Link className="btn small" id={id} href={href} scroll={scroll} aria-current={current ? "page" : undefined} aria-label={label}>
       {content}
     </Link>
   );

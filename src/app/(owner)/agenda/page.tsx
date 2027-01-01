@@ -1,4 +1,5 @@
 import Link from "@/components/link";
+import { LinkButton } from "@/components/hud";
 import type { CSSProperties } from "react";
 import { formatAgo, formatDay, formatDayLong } from "@/components/format";
 import { MonthGrid } from "@/components/calendar/month-grid";
@@ -237,9 +238,9 @@ export default async function AgendaPage({
             );
           })}
           {hidden.length > 0 && (
-            <Link className="lnk tiny" href={agendaHref(view, range.isCurrent ? null : range.anchor)} scroll={false}>
+            <LinkButton href={agendaHref(view, range.isCurrent ? null : range.anchor)} scroll={false}>
               Tout afficher
-            </Link>
+            </LinkButton>
           )}
         </nav>
       )}

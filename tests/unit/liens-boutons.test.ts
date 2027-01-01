@@ -12,8 +12,8 @@ import { describe, expect, it } from "vitest";
  * baisser le plafond dans la même pull request, jusqu'à zéro.
  */
 /** Mesurés le 1er janvier 2027, après la conversion de Contacts, Réglages, Documents, Finances, Aujourd'hui, Santé, Sport, Mails, Journal, Inventaire et Hub. */
-const TEXT_LINKS_MAX = 34;
-const ARROW_LABELS_MAX = 15;
+const TEXT_LINKS_MAX = 33;
+const ARROW_LABELS_MAX = 14;
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
@@ -53,6 +53,6 @@ describe("boutons-liens", () => {
 
   it("le bouton-lien reste le petit bouton de toujours", () => {
     const hud = readFileSync("src/components/hud.tsx", "utf8");
-    expect(hud).toContain('<Link className="btn small" id={id} href={href}');
+    expect(hud).toContain('<Link className="btn small" id={id} href={href} scroll={scroll}');
   });
 });
