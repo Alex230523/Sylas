@@ -1,3 +1,4 @@
+import { AddMenu } from "@/components/add-menu";
 import type { CSSProperties } from "react";
 import { SportOverviewTabs } from "@/components/sport/sub-tabs";
 import Link from "@/components/link";
@@ -41,12 +42,25 @@ export default async function EquipmentPage() {
 
   return (
     <div className="stack">
-      <div>
-        <h1 className="page-title">Matériel</h1>
-        <p className="page-intro">
-          Les kilomètres se comptent sur tes séances (le vélo par défaut reçoit les sorties à vélo, les chaussures par défaut les courses).
-          Quand un entretien arrive à son intervalle, une tâche te le rappelle ; la cocher remet le compteur à zéro.
-        </p>
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div>
+          <h1 className="page-title">Matériel</h1>
+          <p className="page-intro">
+            Les kilomètres se comptent sur tes séances (le vélo par défaut reçoit les sorties à vélo, les chaussures par défaut les
+            courses). Quand un entretien arrive à son intervalle, une tâche te le rappelle ; la cocher remet le compteur à zéro.
+          </p>
+        </div>
+        <AddMenu
+          entries={[
+            {
+              id: "ajouter",
+              label: "Ajouter du matériel",
+              title: "Ajouter du matériel",
+              wide: true,
+              content: <EquipmentForm stravaGear={gearOptions} />,
+            },
+          ]}
+        />
       </div>
       <SportOverviewTabs current="materiel" />
       <div className="g">
@@ -152,9 +166,6 @@ export default async function EquipmentPage() {
             </ul>
           </Panel>
         )}
-        <Panel id="ajouter" title="Ajouter du matériel" span={12}>
-          <EquipmentForm stravaGear={gearOptions} />
-        </Panel>
       </div>
     </div>
   );

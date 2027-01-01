@@ -26,9 +26,6 @@ export default async function MapSetupPage() {
   return (
     <div className="stack">
       <div>
-        <p className="mono tiny muted">
-          <Link href="/reglages">Réglages</Link> / fond de carte
-        </p>
         <h1 className="page-title">Fond de carte</h1>
         <p className="page-intro">
           La carte des Voyages ne demande rien à Internet : son fond est un fichier posé sur ta machine (le Mac suffit, pas besoin du NAS),

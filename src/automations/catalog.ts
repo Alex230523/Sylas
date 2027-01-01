@@ -378,6 +378,16 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = [
     defaultEnabled: true,
   },
   {
+    id: "veille-legale-manquante",
+    name: "Veille légale : contrôle de janvier manquant",
+    description:
+      "Les plafonds et repères qui viennent de la loi sont relus chaque janvier par ton agent (Claude ou un autre). Si aucun contrôle n'est noté, SYLAS te prévient à partir du 27 janvier, puis une seconde fois à partir du 10 février. SYLAS ne va rien chercher lui-même.",
+    lot: 14,
+    modules: ["taches"],
+    schedule: { kind: "daily", at: "09:00" },
+    defaultEnabled: true,
+  },
+  {
     id: "habitudes-automatiques",
     name: "Habitudes cochées seules",
     description:

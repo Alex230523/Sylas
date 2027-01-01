@@ -68,6 +68,21 @@ export function AddMenu({ entries, label = "Ajouter" }: { entries: AddEntry[]; l
     return () => document.removeEventListener("mousedown", outside);
   }, [menu]);
 
+  // Un lien d'une autre page visait le formulaire par son ancre (« /voyages#nouveau ») : maintenant que le
+  // formulaire est dans une fenêtre, l'ancre ouvre la fenêtre. Si la page a gardé un bloc de ce nom, c'est lui
+  // que le lien vise, et rien ne s'ouvre.
+  const ids = entries.filter((entry) => "content" in entry).map((entry) => entry.id);
+  const anchors = ids.join(" ");
+  useEffect(() => {
+    const fromAnchor = () => {
+      const id = decodeURIComponent(window.location.hash.slice(1));
+      if (id && anchors.split(" ").includes(id) && !document.getElementById(id)) setActive(id);
+    };
+    fromAnchor();
+    window.addEventListener("hashchange", fromAnchor);
+    return () => window.removeEventListener("hashchange", fromAnchor);
+  }, [anchors]);
+
   const move = (event: KeyboardEvent<HTMLDivElement>) => {
     const items = [...(list.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
     const at = items.indexOf(document.activeElement as HTMLElement);

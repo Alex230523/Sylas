@@ -14,6 +14,7 @@ import { createCaptureToken, revokeCaptureToken } from "../../src/domains/tasks/
 import { createPool, type Pool } from "../../src/lib/db";
 import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
+import { moreAction } from "../support/messages-actions";
 
 /**
  * Communication V7, étape 12A : une photo, un vocal et un fichier demandés dans SYLAS, apportés par le vrai programme du
@@ -178,16 +179,18 @@ test.afterAll(async () => {
   await page?.context().close();
 });
 
-test("une photo ne vient que demandée, puis s'affiche dans la bulle", async () => {
+test("les photos récentes viennent sans appui ; un vocal et un document attendent d'être demandés", async () => {
+  expect(served).toEqual([]);
   await page.goto(`/messages?fil=${threadId}`);
   await expect(log()).toContainText("terrain.png");
-  expect(served).toEqual([]);
-  await log()
-    .getByRole("button", { name: /^Afficher la photo : Image · terrain\.png/ })
-    .click();
-  await expect(log().getByText("Le Mac va le chercher…")).toBeVisible();
+  // Plus de bouton « Afficher la photo » : la conversation ouverte demande ses photos elle-même.
+  await expect(log().getByText("Le Mac va le chercher…").first()).toBeVisible();
+  await expect(log().getByRole("button", { name: /^Afficher la photo/ })).toHaveCount(0);
+  await expect(log().getByRole("button", { name: /^Écouter/ })).toBeVisible();
+  await expect.poll(async () => (await pool.query("SELECT 1 FROM message_media_files WHERE status = 'pending'")).rowCount).toBe(2);
   await relay();
-  expect(served).toEqual(["mxc://e2e/photo"]);
+  // Beeper ne s'est vu demander que les deux photos : ni le vocal, ni le document.
+  expect([...served].sort()).toEqual(["mxc://e2e/perdue", "mxc://e2e/photo"]);
   const image = log().getByRole("img", { name: /^Image de Lou Fictive/ });
   await expect(image).toBeVisible();
   await expect.poll(() => image.evaluate((n: HTMLImageElement) => n.naturalWidth)).toBe(240);
@@ -264,7 +267,7 @@ test("le vocal demandé devient un texte, avec ses passages incertains et ses in
   await expectNoA11yViolations(page);
 
   // « Rattraper » lit le vocal comme un message, et dit d'où cela vient.
-  await page.getByRole("button", { name: /^Rattraper/ }).click();
+  await moreAction(page, "Rattraper");
   const report = page.getByRole("dialog", { name: "Rattraper la conversation" });
   await report.getByRole("combobox", { name: "Période" }).selectOption({ label: "Depuis ma dernière réponse" });
   const demand = report.getByRole("listitem").filter({ hasText: "Tu peux m'attendre devant la gare fictive ?" });
@@ -282,7 +285,7 @@ test("le vocal demandé devient un texte, avec ses passages incertains et ses in
   await page.goto(`/messages?fil=${threadId}`);
   await expect(text).toContainText("Tu peux m'attendre devant la gare fictive ?");
   await expect(log().getByRole("button", { name: /^Écouter : Vocal · 0:20/ })).toBeVisible();
-  await page.getByRole("button", { name: "Galerie" }).click();
+  await moreAction(page, "Galerie");
   const box = page.getByRole("dialog", { name: "Galerie" });
   await box.getByRole("tab", { name: "Vocaux" }).click();
   await box.getByLabel("Chercher").fill("gare fictive");
@@ -307,17 +310,18 @@ test("les réglages disent où en est la transcription, en nombres seulement", a
   await page.goto(`/messages?fil=${threadId}`);
 });
 
-test("un fichier que la messagerie n'a plus se dit, et se redemande", async () => {
-  await log()
-    .getByRole("button", { name: /^Afficher la photo : Image · perdue\.png/ })
-    .click();
-  await relay();
+test("un fichier que la messagerie n'a plus se dit, et se redemande ; il n'est pas redemandé d'office", async () => {
   await expect(log().getByRole("alert")).toContainText("WhatsApp n'a plus ce fichier");
   await expect(log().getByRole("button", { name: /^Réessayer : Image · perdue\.png/ })).toBeVisible();
+  const before = served.length;
+  await page.reload();
+  await expect(log().getByRole("button", { name: /^Réessayer : Image · perdue\.png/ })).toBeVisible();
+  await relay();
+  expect(served.length).toBe(before);
 });
 
 test("la galerie : onglets, filtre, document téléchargé, retour au message ancien", async () => {
-  await page.getByRole("button", { name: "Galerie" }).click();
+  await moreAction(page, "Galerie");
   const box = page.getByRole("dialog", { name: "Galerie" });
   await expect(box.getByRole("listitem")).toHaveCount(2);
   await expect(box.getByRole("img", { name: /^Image de Lou Fictive/ })).toBeVisible();
@@ -341,7 +345,7 @@ test("la galerie : onglets, filtre, document téléchargé, retour au message an
   await box.getByRole("button", { name: /^Voir dans la conversation/ }).click();
   await expect(box).toHaveCount(0);
   await expect(log().getByText("Le plan du terrain", { exact: false })).toBeInViewport();
-  expect(served).toEqual(["mxc://e2e/photo", "mxc://e2e/vocal", "mxc://e2e/perdue", "mxc://e2e/plan"]);
+  expect([...served].sort()).toEqual(["mxc://e2e/perdue", "mxc://e2e/photo", "mxc://e2e/plan", "mxc://e2e/vocal"]);
 });
 
 test("un son se sert par morceaux, et rien ne se lit sans session", async ({ playwright }) => {
@@ -359,7 +363,7 @@ test("sur un téléphone, en sombre : la galerie tient dans l'écran", async () 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto(`/messages?fil=${threadId}`);
-  await page.getByRole("button", { name: "Galerie" }).click();
+  await moreAction(page, "Galerie");
   await expect(page.getByRole("dialog", { name: "Galerie" }).getByRole("listitem")).toHaveCount(2);
   await capture("telephone-sombre");
   await expectNoA11yViolations(page);

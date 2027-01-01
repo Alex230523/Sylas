@@ -20,9 +20,6 @@ export default async function StreameoSettingsPage() {
   return (
     <div className="stack">
       <div>
-        <p className="mono tiny muted">
-          <Link href="/reglages">Réglages</Link> / streameo
-        </p>
         <h1 className="page-title">Streameo</h1>
         <p className="page-intro">Streameo envoie ses lectures à SYLAS ; SYLAS en tire la reprise, l&apos;historique et les trophées.</p>
       </div>

@@ -4,6 +4,7 @@ import { createPool, type Pool } from "../../src/lib/db";
 import { addDays, localDate } from "../../src/lib/time";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
+import { moreAction } from "../support/messages-actions";
 
 /**
  * Communication V7, étape 17A (MSG6) : à partir de dix non-lus, « Résumer les messages non lus » au séparateur ;
@@ -121,7 +122,7 @@ test("onze non-lus : la proposition au séparateur, les quatre rubriques, retour
 });
 
 test("période au choix ; un message arrivé pendant la lecture se signale sans entrer dans le lot", async () => {
-  await page.getByRole("button", { name: "Rattraper", exact: true }).click();
+  await moreAction(page, "Rattraper");
   await dialog().getByRole("combobox", { name: "Période" }).selectOption({ label: "Entre deux dates" });
   await expect(dialog()).toContainText("Choisis deux dates");
   await dialog().getByLabel("Du", { exact: true }).fill("2020-01-01");

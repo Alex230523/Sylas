@@ -5,7 +5,7 @@ import { createPerson } from "../../src/domains/crm/people";
 import { listProperties, removeProperty } from "../../src/domains/finances/properties";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
-import { openAdd } from "./fenetres";
+import { openAdd, openOnly } from "./fenetres";
 
 /**
  * Finances › Biens immobiliers (ADR 0068) : un bien ajouté depuis la liste, sa
@@ -49,6 +49,7 @@ test("un bien : ajout, fiche, bail avec un contact, charge, montants de l'année
   await expect(page.getByRole("navigation").getByRole("link", { name: "Biens immobiliers" }).first()).toBeVisible();
   await expectNoA11yViolations(page);
 
+  await openOnly(page, "Ajouter un bien");
   const add = page.getByRole("form", { name: "Ajouter un bien" });
   await add.getByLabel("Nom du bien").fill(NAME);
   await add.getByLabel("Où en est-il ?").selectOption("actif");
@@ -111,6 +112,7 @@ test("un bien : ajout, fiche, bail avec un contact, charge, montants de l'année
 
 test("un projet : le simulateur calcule sans rien écrire, puis garde le prêt ; la liste compare les projets", async () => {
   await page.goto("/finances/biens");
+  await openOnly(page, "Ajouter un bien");
   const add = page.getByRole("form", { name: "Ajouter un bien" });
   await add.getByLabel("Nom du bien").fill(PROJECT);
   await add.getByRole("button", { name: "Ajouter le bien" }).click();

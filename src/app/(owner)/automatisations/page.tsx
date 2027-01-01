@@ -1,14 +1,17 @@
 import Link from "@/components/link";
+import { LegalReviewButton } from "@/components/automations/legal-review";
 import { CustomRuleForm, RuleControls, ScheduleEditor } from "@/components/automations/rule-controls";
 import { Empty } from "@/components/hud";
-import { formatAgo, formatDateTime } from "@/components/format";
+import { formatAgo, formatDateTime, formatDayLong } from "@/components/format";
 import { listContexts } from "@/lib/contexts/contexts";
 import { listModules } from "@/lib/modules/settings";
+import { localDate } from "@/lib/time";
 import { purposeLabel } from "@/ai/models";
 import { OTHER_AUTOMATIONS } from "@/automations/catalog";
 import { ruleSentence } from "@/automations/engine";
 import { describeSchedule } from "@/automations/schedule";
 import { listRuleRuns, listRules, type AutomationRun } from "@/automations/store";
+import { lastLegalReview } from "@/domains/tasks/legal-review";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -30,11 +33,14 @@ const TRIGGER: Record<AutomationRun["trigger"], string> = {
 export default async function AutomationsPage() {
   await requireOwnerPage();
   const pool = getPool();
-  const [rules, runs, contexts, modules] = await Promise.all([
+  // Veille légale (ADR 0084) : l'année en cours à Bruxelles, et son dernier contrôle noté.
+  const legalYear = Number(localDate().slice(0, 4));
+  const [rules, runs, contexts, modules, legalReview] = await Promise.all([
     listRules(pool),
     listRuleRuns(pool, { limit: 200 }),
     listContexts(pool),
     listModules(pool),
+    lastLegalReview(pool, legalYear),
   ]);
   const moduleOn = new Map(modules.map((m) => [m.id, m.enabled]));
   const moduleLabel = new Map(modules.map((m) => [m.id, m.label]));
@@ -64,6 +70,24 @@ export default async function AutomationsPage() {
           {missing.length > 0 && `En pause : module ${missing.map((m) => moduleLabel.get(m) ?? m).join(", ")} coupé. `}
         </p>
         {rule.catalog?.outbound && <p className="tiny warn">Agit hors de SYLAS : {rule.catalog.outbound}</p>}
+        {rule.id === "veille-legale-manquante" &&
+          (legalReview ? (
+            <p>
+              Contrôle de {legalYear} noté le {formatDayLong(legalReview.reviewedOn)}
+              {legalReview.proposals > 0
+                ? ` : ${legalReview.proposals} modification${legalReview.proposals > 1 ? "s" : ""} proposée${legalReview.proposals > 1 ? "s" : ""}`
+                : ""}
+              {legalReview.pending > 0
+                ? ` · ${legalReview.pending} repère${legalReview.pending > 1 ? "s" : ""} pas encore publié${legalReview.pending > 1 ? "s" : ""}`
+                : ""}
+              .
+            </p>
+          ) : (
+            <>
+              <p>Aucun contrôle noté pour {legalYear}.</p>
+              <LegalReviewButton year={legalYear} />
+            </>
+          ))}
         <RuleControls id={rule.id} name={rule.name} enabled={rule.enabled} runnable={Boolean(rule.schedule)} custom={!rule.builtin} />
         {rule.schedule && rule.catalog?.schedule && (
           <details>

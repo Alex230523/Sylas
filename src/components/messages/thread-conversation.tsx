@@ -19,6 +19,8 @@ import styles from "./catch-up.module.css";
 import { ThreadFilter } from "./thread-filter";
 import { ThreadProjects } from "./thread-projects";
 import { MediaGallery } from "./media-gallery";
+import { autoMediaKeys, MEDIA_MAX_BYTES } from "@/domains/messages/media-format";
+import { ToolButton } from "./tool-icons";
 import { mediaLabel, MediaPiece, type Media } from "./media-piece";
 import { SWIPE_DISTANCE, useGestures } from "./gestures";
 import { BubbleText } from "./translation";
@@ -107,6 +109,7 @@ export function ThreadConversation({
   otherProjects,
   projects,
   archived,
+  muted,
   translate,
   privateMode,
   alert,
@@ -136,6 +139,7 @@ export function ThreadConversation({
   otherProjects: string[];
   projects: { id: string; label: string }[];
   archived: boolean;
+  muted: boolean;
   /** Le traducteur local (17D) : pas installé, installé, ou « Traduire ce fil ». */
   translate: "absent" | "sur-demande" | "fil";
   privateMode: boolean;
@@ -156,6 +160,18 @@ export function ThreadConversation({
   const [query, setQuery] = useState("");
   const [hit, setHit] = useState(0);
   const [infos, setInfos] = useState(false);
+  const [more, setMore] = useState(false);
+  // Une fenêtre ouverte depuis « Plus d'actions » : celle-ci se ferme d'abord et rend le focus à son bouton, qui
+  // devient ainsi le point de retour de la fenêtre suivante (Échap ramène sur « Plus d'actions », pas dans le vide).
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const afterMore = (open: () => void) => {
+    setMore(false);
+    window.setTimeout(() => {
+      moreButton.current?.focus();
+      open();
+    }, 0);
+  };
+  const [searching, setSearching] = useState(false);
   const [gallery, setGallery] = useState(false);
   const [filtering, setFiltering] = useState(false);
   const [catching, setCatching] = useState(false);
@@ -173,6 +189,11 @@ export function ThreadConversation({
   const { busy, error, notice, run } = useAction();
   const router = useRouter();
   const translations = useTranslations(threadId, entries, translate === "fil");
+  // Les dernières photos et vidéos se demandent d'elles-mêmes ; Slack ne donne pas ses fichiers.
+  const autoMedia = useMemo(
+    () => (platform === "Slack" ? new Set<string>() : autoMediaKeys(entries, MEDIA_MAX_BYTES)),
+    [entries, platform],
+  );
 
   const fetchPage = useCallback(
     (before?: Entry) =>
@@ -368,118 +389,155 @@ export function ThreadConversation({
   return (
     <div className="thread-conv">
       <div className="thread-conv-tools">
-        <label className="field thread-conv-search">
-          <span className="sr">Chercher dans la conversation</span>
-          <input
-            className="input"
-            type="search"
-            placeholder="Chercher dans la conversation"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setHit(0);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") goTo(e.shiftKey ? hit - 1 : hit + 1);
-              if (e.key === "Escape") clearSearch();
-            }}
-          />
-        </label>
-        {query && (
-          <span className="cluster" role="status">
-            <span className="tiny">{matches.length ? `${hit + 1} sur ${matches.length}` : "Aucun résultat dans les messages chargés"}</span>
-            <button type="button" className="btn small" disabled={!matches.length} onClick={() => goTo(hit - 1)}>
-              Précédent
-            </button>
-            <button type="button" className="btn small" disabled={!matches.length} onClick={() => goTo(hit + 1)}>
-              Suivant
-            </button>
-            <button type="button" className="btn small" onClick={clearSearch}>
-              Fermer la recherche
-            </button>
-          </span>
-        )}
-        <span className="cluster">
-          <button
-            type="button"
-            className="btn small"
-            aria-pressed={favorite}
+        {/* Les gestes de tous les jours en icônes ; le reste derrière « ⋯ » (maquette « Messages simplifiés »). */}
+        <span className="cluster thread-conv-icons" role="toolbar" aria-label="Actions de la conversation">
+          <ToolButton
+            icon="star"
+            label="Favori"
+            pressed={favorite}
             disabled={busy}
             onClick={() => void run(() => api("/api/messages/fils/classement", { body: { threadId, flag: "favorite", value: !favorite } }))}
-          >
-            {favorite ? "★ Favori" : "☆ Favori"}
-          </button>
-          <button
-            type="button"
-            className="btn small"
-            aria-pressed={pinned}
+          />
+          <ToolButton
+            icon="search"
+            label="Chercher dans la conversation"
+            pressed={searching}
+            onClick={() => {
+              if (searching) clearSearch();
+              setSearching(!searching);
+            }}
+          />
+          <ToolButton
+            icon="pin"
+            label="Épingler"
+            pressed={pinned}
             disabled={busy}
             onClick={() => void run(() => api("/api/messages/fils/classement", { body: { threadId, flag: "pinned", value: !pinned } }))}
-          >
-            {pinned ? "Désépingler" : "Épingler"}
-          </button>
-          <button
-            type="button"
-            className="btn small"
+          />
+          <ToolButton
+            icon="check"
+            label="Marquer tout le fil lu"
             disabled={busy || unread === 0}
             onClick={() => void run(() => api("/api/messages/fils/lecture", { body: { threadId, read: true, origin: "geste" } }))}
-          >
-            Marquer tout le fil lu
-          </button>
-          <button
-            type="button"
-            className="btn small"
+          />
+          <ToolButton
+            icon="mute"
+            label="Sourdine"
+            pressed={muted}
             disabled={busy}
             onClick={() =>
               void run(
-                () => api("/api/messages/fils/lecture", { body: { threadId, read: false, origin: "geste" } }),
-                "Non lu dans SYLAS seulement : la source ne sait pas le reproduire.",
+                () => api("/api/messages/fils/classement", { body: { threadId, flag: "muted", value: !muted } }),
+                muted
+                  ? "Sourdine retirée."
+                  : "En sourdine : plus dans les résumés, Aujourd'hui, les alertes ni les compteurs. À retrouver sous « En sourdine ».",
               )
             }
-          >
-            Marquer non lu
-          </button>
-          <button
-            type="button"
-            className="btn small"
-            disabled={busy}
-            onClick={() =>
-              void run(() => api("/api/messages/fils/classement", { body: { threadId, flag: "archived", value: !archived } })).then(
-                (ok) => ok && onArchived(),
-              )
-            }
-          >
-            {archived ? "Sortir des archives" : "Archiver"}
-          </button>
-          {translate !== "absent" && (
+          />
+          <ToolButton icon="more" label="Plus d'actions" popup buttonRef={moreButton} onClick={() => setMore(true)} />
+        </span>
+        {searching && (
+          <>
+            <label className="field thread-conv-search">
+              <span className="sr">Chercher dans la conversation</span>
+              <input
+                className="input"
+                type="search"
+                autoFocus
+                placeholder="Chercher dans la conversation"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setHit(0);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") goTo(e.shiftKey ? hit - 1 : hit + 1);
+                  if (e.key === "Escape") clearSearch();
+                }}
+              />
+            </label>
+            {query && (
+              <span className="cluster" role="status">
+                <span className="tiny">
+                  {matches.length ? `${hit + 1} sur ${matches.length}` : "Aucun résultat dans les messages chargés"}
+                </span>
+                <button type="button" className="btn small" disabled={!matches.length} onClick={() => goTo(hit - 1)}>
+                  Précédent
+                </button>
+                <button type="button" className="btn small" disabled={!matches.length} onClick={() => goTo(hit + 1)}>
+                  Suivant
+                </button>
+                <button type="button" className="btn small" onClick={clearSearch}>
+                  Fermer la recherche
+                </button>
+              </span>
+            )}
+          </>
+        )}
+      </div>
+      {more && (
+        <Dialog open onClose={() => setMore(false)} title="Plus d'actions">
+          <div className="cluster">
             <button
               type="button"
-              className={`btn small ${translationStyles.choice}`}
-              aria-pressed={translate === "fil"}
+              className="btn"
               disabled={busy}
-              onClick={() =>
-                void run(() => api("/api/messages/fils/classement", { body: { threadId, flag: "translate", value: translate !== "fil" } }))
-              }
+              onClick={() => {
+                setMore(false);
+                void run(
+                  () => api("/api/messages/fils/lecture", { body: { threadId, read: false, origin: "geste" } }),
+                  "Non lu dans SYLAS seulement : la source ne sait pas le reproduire.",
+                );
+              }}
             >
-              Traduire ce fil
+              Marquer non lu
             </button>
-          )}
-          <button type="button" className="btn small" onClick={() => setCatching(true)} aria-haspopup="dialog">
-            Rattraper
-          </button>
-          {group && (
-            <button type="button" className="btn small" onClick={() => setFiltering(true)} aria-haspopup="dialog">
-              Filtrer
+            <button
+              type="button"
+              className="btn"
+              disabled={busy}
+              onClick={() => {
+                setMore(false);
+                void run(() => api("/api/messages/fils/classement", { body: { threadId, flag: "archived", value: !archived } })).then(
+                  (ok) => ok && onArchived(),
+                );
+              }}
+            >
+              {archived ? "Sortir des archives" : "Archiver"}
             </button>
-          )}
-          <button type="button" className="btn small" onClick={() => setGallery(true)} aria-haspopup="dialog">
-            Galerie
-          </button>
-          <button type="button" className="btn small" onClick={() => setInfos(true)} aria-haspopup="dialog">
-            Infos
-          </button>
-        </span>
-      </div>
+            {translate !== "absent" && (
+              <button
+                type="button"
+                className={`btn ${translationStyles.choice}`}
+                aria-pressed={translate === "fil"}
+                disabled={busy}
+                onClick={() => {
+                  setMore(false);
+                  void run(() =>
+                    api("/api/messages/fils/classement", { body: { threadId, flag: "translate", value: translate !== "fil" } }),
+                  );
+                }}
+              >
+                Traduire ce fil
+              </button>
+            )}
+            <button type="button" className="btn" onClick={() => afterMore(() => setCatching(true))}>
+              Rattraper
+            </button>
+            {group && (
+              <button type="button" className="btn" onClick={() => afterMore(() => setFiltering(true))}>
+                Filtrer
+              </button>
+            )}
+            <button type="button" className="btn" onClick={() => afterMore(() => setGallery(true))}>
+              Galerie
+            </button>
+            <button type="button" className="btn" onClick={() => afterMore(() => setInfos(true))}>
+              Infos
+            </button>
+          </div>
+        </Dialog>
+      )}
       <Feedback error={error} notice={notice} />
       {translations.failed && (
         <p className="tiny" role="alert">
@@ -581,6 +639,7 @@ export function ThreadConversation({
                           text={e.text}
                           translation={translations.of(e.id)}
                           links={withLinks}
+                          offer={translate !== "absent" && e.direction === "in"}
                           onToggle={() => translations.toggle(e.id)}
                           onChoose={(from) => translations.translate(e, from)}
                         />
@@ -596,6 +655,7 @@ export function ThreadConversation({
                           platform={platform}
                           about={`de ${e.direction === "out" ? "vous" : (e.author ?? title)}, ${time.format(new Date(e.sentAt))}`}
                           available={platform !== "Slack"}
+                          auto={autoMedia.has(`${e.id}:${j}`)}
                         />
                       ))}
                       {e.truncated && (

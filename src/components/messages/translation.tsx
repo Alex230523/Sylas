@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import type { ForeignLanguage, ReplyTranslation } from "@/domains/messages/translations";
-import { LANGUAGE_NAMES } from "@/domains/messages/language";
+import { detectLanguage, LANGUAGE_NAMES } from "@/domains/messages/language";
 import type { Missing } from "@/domains/messages/translate-text";
 import { api } from "../use-api";
 import type { Shown } from "./use-translations";
@@ -22,11 +22,14 @@ export function BubbleText({
   text,
   translation: t,
   links,
+  offer,
   onToggle,
   onChoose,
 }: {
   text: string;
   translation: Shown | undefined;
+  /** Message reçu, traducteur installé : une langue étrangère reconnue se traduit d'un appui, sous la bulle. */
+  offer?: boolean;
   /** Rend cliquables les liens de l'original, et eux seuls : le moteur pourrait en abîmer un. */
   links: (text: string, allowed: string) => ReactNode;
   onToggle: () => void;
@@ -34,6 +37,8 @@ export function BubbleText({
 }) {
   const current = t?.source === text ? t : undefined;
   const translated = current?.state === "traduit" && !current.original;
+  // Seulement quand la langue est sûre : un message court ou mêlé garde « Traduire » dans ses actions.
+  const foreign = offer && !current ? detectLanguage(text) : null;
   return (
     <>
       <span className="msg-text" lang={current?.from && !translated ? current.from : undefined}>
@@ -51,6 +56,13 @@ export function BubbleText({
             </button>
           </p>
         </>
+      )}
+      {foreign && foreign !== "fr" && (
+        <p className={styles.foot}>
+          <button type="button" onClick={() => onChoose()}>
+            Traduire<span className="sr"> ce message du {LANGUAGE_NAMES[foreign]}</span>
+          </button>
+        </p>
       )}
       {current?.asked && current.state !== "traduit" && (
         <div className={styles.foot} role="status">
