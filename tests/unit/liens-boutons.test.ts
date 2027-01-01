@@ -12,8 +12,8 @@ import { describe, expect, it } from "vitest";
  * baisser le plafond dans la même pull request, jusqu'à zéro.
  */
 /** Mesurés le 1er janvier 2027, après la conversion de Contacts, Réglages, Documents, Finances, Aujourd'hui, Santé, Sport, Mails, Journal, Inventaire et Hub. */
-const TEXT_LINKS_MAX = 33;
-const ARROW_LABELS_MAX = 14;
+const TEXT_LINKS_MAX = 32;
+const ARROW_LABELS_MAX = 13;
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {

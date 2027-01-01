@@ -6,7 +6,8 @@ Suite de #387 et #394 (des boutons à la place des liens texte).
 
 - **Agenda** : « Tout afficher » (les calendriers masqués) est un bouton. `LinkButton` accepte `scroll={false}` : la page ne remonte pas en haut après le clic, comme avant.
 - **Fiche d'un contact** : « Retour à l'annuaire » est un bouton avec le chevron de retour.
-- Plafonds de `tests/unit/liens-boutons.test.ts` : 33 liens `lnk`, 14 libellés à flèche (départ : 110 et 96).
+- **Messages enregistrés** : le retour vers Messages est un bouton.
+- Plafonds de `tests/unit/liens-boutons.test.ts` : 32 liens `lnk`, 13 libellés à flèche (départ : 110 et 96).
 
 ## Pas touché, exprès
 
