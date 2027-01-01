@@ -20,6 +20,7 @@ import { listStyles, styleScopes } from "@/domains/writing/style";
 import { listSignatures } from "@/domains/mail/signatures";
 import { isProjectContext } from "@/lib/contexts/projects";
 import { getPool } from "@/server/runtime";
+import { SettingsAdvanced, SettingsStage } from "@/components/settings/stages";
 import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Réglages des mails" };
@@ -77,7 +78,78 @@ export default async function MailSettingsPage({
         </p>
       )}
       {erreur && reconfirmer && <ReconfirmIdentity label="Reconfirmer mon identité" />}
-      <div className="g">
+      <SettingsStage stage="etat">
+        <section className="panel s12" aria-labelledby="boites">
+          <h2 id="boites" className="lbl">
+            <span>Boîtes branchées</span>
+            <span>{accounts.length}</span>
+          </h2>
+          {accounts.length === 0 ? (
+            <p className="empty">Aucune boîte pour l&apos;instant.</p>
+          ) : (
+            <div className="stack" style={{ gap: 20 }}>
+              {accounts.map((a) => (
+                <MailAccountCard
+                  key={a.id}
+                  contexts={activeContexts}
+                  account={{
+                    id: a.id,
+                    label: a.label,
+                    provider: a.provider,
+                    address: a.address,
+                    contextId: a.contextId,
+                    enabled: a.enabled,
+                    status: a.status,
+                    lastSuccessAt: a.lastSuccessAt?.toISOString() ?? null,
+                    lastError: a.lastError,
+                    triage: a.triage,
+                    archiveSinceMonths: a.archiveSinceMonths,
+                    messages: a.messages,
+                  }}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+      </SettingsStage>
+      <SettingsStage stage="branchements">
+        <Panel id="brancher" title="Brancher une boîte" span={12}>
+          {ready.google || ready.microsoft ? (
+            <ConnectMailbox ready={ready} contexts={activeContexts} />
+          ) : (
+            <p className="soft">Enregistre d&apos;abord l&apos;application Google ou Microsoft, plus bas dans « Avancé ».</p>
+          )}
+        </Panel>
+      </SettingsStage>
+      <SettingsStage stage="comportement">
+        <Panel id="signatures" title="Signatures" span={12}>
+          <MailSignatures
+            accounts={accounts.map((a) => ({ id: a.id, label: a.label, address: a.address }))}
+            projects={projects}
+            signatures={signatures}
+          />
+        </Panel>
+        <Panel id="style" title="Mon style personnel" span={12}>
+          <WritingStyles styles={styles.map((s) => ({ ...s, learnedAt: s.learnedAt.toISOString() }))} scopes={scopes} projects={projects} />
+        </Panel>
+        <Panel id="regles" title="Règles de classement" span={12} aside={<b>{rules.length}</b>}>
+          <MailRules rules={rules} />
+        </Panel>
+        <Panel id="expediteurs" title="Expéditeurs reliés à une casquette" span={12} aside={<b>{senders.length}</b>}>
+          <SenderContextList
+            contexts={activeContexts}
+            links={senders.map((l) => ({ sender: l.sender, contextLabel: l.contextLabel, mails: l.mails }))}
+          />
+        </Panel>
+        <Panel id="bloques" title="Expéditeurs bloqués" span={12} aside={<b>{blocked.length}</b>}>
+          <BlockedSenders blocked={blocked.map((b) => ({ ...b, since: formatDateTime(b.since) }))} />
+        </Panel>
+      </SettingsStage>
+      {/* Sans application enregistrée, rien ne se branche : l'étage s'ouvre de lui-même. */}
+      <SettingsAdvanced
+        open={!ready.google && !ready.microsoft}
+        summary={`Applications Google et Microsoft, mails anciens${old.count ? ` (${old.count})` : ""}`}
+      >
         {apps.map((app) => (
           <Panel key={app.provider} id={`app-${app.provider}`} title={`Application ${app.label}`} span={6}>
             <OAuthAppForm
@@ -95,78 +167,17 @@ export default async function MailSettingsPage({
             </p>
           </Panel>
         ))}
-      </div>
-      <Panel id="brancher" title="Brancher une boîte" span={12}>
-        {ready.google || ready.microsoft ? (
-          <ConnectMailbox ready={ready} contexts={activeContexts} />
-        ) : (
-          <p className="soft">Enregistre d&apos;abord l&apos;application Google ou Microsoft ci-dessus.</p>
-        )}
-      </Panel>
-      <section className="panel" aria-labelledby="boites">
-        <h2 id="boites" className="lbl">
-          <span>Boîtes branchées</span>
-          <span>{accounts.length}</span>
-        </h2>
-        {accounts.length === 0 ? (
-          <p className="empty">Aucune boîte pour l&apos;instant.</p>
-        ) : (
-          <div className="stack" style={{ gap: 20 }}>
-            {accounts.map((a) => (
-              <MailAccountCard
-                key={a.id}
-                contexts={activeContexts}
-                account={{
-                  id: a.id,
-                  label: a.label,
-                  provider: a.provider,
-                  address: a.address,
-                  contextId: a.contextId,
-                  enabled: a.enabled,
-                  status: a.status,
-                  lastSuccessAt: a.lastSuccessAt?.toISOString() ?? null,
-                  lastError: a.lastError,
-                  triage: a.triage,
-                  archiveSinceMonths: a.archiveSinceMonths,
-                  messages: a.messages,
-                }}
-              />
-            ))}
-          </div>
-        )}
-      </section>
-      <Panel id="signatures" title="Signatures" span={12}>
-        <MailSignatures
-          accounts={accounts.map((a) => ({ id: a.id, label: a.label, address: a.address }))}
-          projects={projects}
-          signatures={signatures}
-        />
-      </Panel>
-      <Panel id="style" title="Mon style personnel" span={12}>
-        <WritingStyles styles={styles.map((s) => ({ ...s, learnedAt: s.learnedAt.toISOString() }))} scopes={scopes} projects={projects} />
-      </Panel>
-      <Panel id="expediteurs" title="Expéditeurs reliés à une casquette" span={12} aside={<b>{senders.length}</b>}>
-        <SenderContextList
-          contexts={activeContexts}
-          links={senders.map((l) => ({ sender: l.sender, contextLabel: l.contextLabel, mails: l.mails }))}
-        />
-      </Panel>
-      <Panel id="regles" title="Règles de classement" span={12} aside={<b>{rules.length}</b>}>
-        <MailRules rules={rules} />
-      </Panel>
-      <Panel id="bloques" title="Expéditeurs bloqués" span={12} aside={<b>{blocked.length}</b>}>
-        <BlockedSenders blocked={blocked.map((b) => ({ ...b, since: formatDateTime(b.since) }))} />
-      </Panel>
-      <Panel id="anciens" title="Mails anciens" span={12} aside={old.count ? <b>{old.count}</b> : undefined}>
-        <OldMails
-          days={old.days}
-          count={old.count}
-          oldest={old.oldest ? formatDateTime(old.oldest) : null}
-          lastCleanup={
-            old.lastCleanup && { at: formatDateTime(old.lastCleanup.at), mails: old.lastCleanup.mails, days: old.lastCleanup.days }
-          }
-        />
-      </Panel>
+        <Panel id="anciens" title="Mails anciens" span={12} aside={old.count ? <b>{old.count}</b> : undefined}>
+          <OldMails
+            days={old.days}
+            count={old.count}
+            oldest={old.oldest ? formatDateTime(old.oldest) : null}
+            lastCleanup={
+              old.lastCleanup && { at: formatDateTime(old.lastCleanup.at), mails: old.lastCleanup.mails, days: old.lastCleanup.days }
+            }
+          />
+        </Panel>
+      </SettingsAdvanced>
       <LinkButton href="/reglages/messages" id="slack">
         Slack est dans les réglages des messages
       </LinkButton>

@@ -113,7 +113,9 @@ Un lien qui est **seul** se dessine en bouton, le même partout : `LinkButton`, 
 
 Restent des liens texte : le nom d'une ligne qui ouvre sa fiche (une tâche, une personne) et un mot dans une phrase. Les flèches qui ne sont pas des boutons (un trajet « A → B », une marche à suivre) ne changent pas.
 
-`tests/unit/liens-boutons.test.ts` compte les liens `lnk` et les libellés à flèche qui restent : les plafonds ne font que baisser, module après module.
+Un bloc qui se déplie (« Ajouter une étape », « Changer l'horaire ») porte `<summary className="btn small">`. Un vrai `<button>` prend son icône avec `ButtonIcon`.
+
+`tests/unit/liens-boutons.test.ts` refuse toute flèche dans un libellé et nomme, un par un, les liens texte voulus avec leur raison.
 
 ## Casquettes (lot 14B)
 
@@ -299,6 +301,7 @@ Ces effets vivent sur un calque décoratif (`aria-hidden`, sans clic) et ne dise
 - Palette ⌘K : motif combobox + listbox de l'ARIA APG, entièrement au clavier.
 - Les états ne reposent jamais sur la couleur seule : texte ou icône à côté.
 - Les tests de bout en bout passent axe (règles WCAG 2.0/2.1/2.2 A et AA) sur l'installation, la connexion, le cockpit et la fiche d'un élément. axe ne remplace pas un essai avec VoiceOver.
+- Un tableau qui défile dans son cadre (`.table-wrap`) s'atteint au clavier : s'il ne contient ni lien ni champ, le cadre porte `tabIndex={0}`, `role="group"` et `aria-label="Tableau : …"`. `tests/unit/tableaux-clavier.test.ts` le vérifie.
 
 ## À venir
 

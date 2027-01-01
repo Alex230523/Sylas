@@ -1,5 +1,5 @@
 "use client";
-import Link from "@/components/link";
+import { LinkButton } from "@/components/hud";
 import { useState } from "react";
 import type { Conversation } from "@/domains/messages/inbox";
 import { api } from "../use-api";
@@ -76,9 +76,9 @@ export function MessageLinks({ item, contacts, contexts }: { item: Conversation;
             </select>
           </label>
           {chosen && (
-            <Link className="lnk" target="_blank" rel="noopener" href={`/contacts/${encodeURIComponent(chosen.id)}`}>
-              Vérifier la fiche ↗
-            </Link>
+            <LinkButton href={`/contacts/${encodeURIComponent(chosen.id)}`} external>
+              Vérifier la fiche
+            </LinkButton>
           )}
           <label className="field">
             Projet ou contexte

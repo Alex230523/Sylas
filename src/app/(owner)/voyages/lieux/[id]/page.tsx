@@ -192,7 +192,7 @@ export default async function PlacePage({
           {place.presence && !dated && <PlacePresenceActions id={place.id} name={place.name} presence={place.presence} />}
           {located && (
             <details style={{ marginTop: 8 }}>
-              <summary className="lnk">Ouvrir ailleurs</summary>
+              <summary className="btn small">Ouvrir ailleurs</summary>
               <p className="tiny soft" style={{ margin: "4px 0" }}>
                 Ces liens envoient la position de ce lieu au service choisi, seulement si tu cliques.
               </p>
@@ -250,7 +250,7 @@ export default async function PlacePage({
             </p>
           )}
           <details style={{ marginTop: 8 }}>
-            <summary className="lnk">Ajouter une visite à la main</summary>
+            <summary className="btn small">Ajouter une visite à la main</summary>
             <PlaceVisitForm id={place.id} today={today} />
           </details>
         </Panel>

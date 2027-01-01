@@ -61,6 +61,35 @@ test("réglages : sept groupes, la recherche filtre, une ligne mène à sa page"
   await trail.getByRole("link", { name: "Réglages" }).click();
   await expect(page.getByRole("heading", { name: "Réglages", level: 1 })).toBeVisible();
   await expect(trail).toHaveCount(0);
+  // Les quatre étages (règle 7) : Système garde son état en haut et replie le reste ; Mails ouvre « Avancé » de
+  // lui-même tant qu'aucune application n'est enregistrée, puisque rien ne se branche sans elle.
+  await page.goto("/reglages/systeme");
+  await expect(page.getByRole("group", { name: /^1 · État/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: /Version servie/ })).toBeVisible();
+  const advanced = page.locator("details.settings-advanced");
+  await expect(advanced.locator("summary")).toContainText("4 · Avancé");
+  if ((await advanced.getAttribute("open")) === null) await advanced.locator("summary").click();
+  await expect(page.getByRole("region", { name: /Feuille de route/ })).toBeVisible();
+  await expectNoA11yViolations(page);
+  if (folder) await page.screenshot({ path: `${folder}/reglages-systeme-etages.png`, fullPage: true });
+  await page.goto("/reglages/mails");
+  for (const stage of ["1 · État", "2 · Branchements", "3 · Comportement"])
+    await expect(page.getByRole("group", { name: new RegExp(`^${stage}`) })).toBeVisible();
+  // Ouvert d'office tant qu'aucune application n'est enregistrée ; un autre parcours a pu en enregistrer une.
+  if ((await advanced.getAttribute("open")) === null) await advanced.locator("summary").click();
+  await expect(page.getByRole("region", { name: /Application Google/ })).toBeVisible();
+  await expectNoA11yViolations(page);
+  if (folder) await page.screenshot({ path: `${folder}/reglages-mails-etages.png`, fullPage: true });
+  // Un lien qui vise un panneau replié le déplie, sur tous les navigateurs.
+  await advanced.locator("summary").click();
+  await expect(page.locator("#anciens")).toBeHidden();
+  await page.evaluate(() => {
+    window.location.hash = "#anciens";
+  });
+  await expect(page.locator("#anciens")).toBeVisible();
+  // … et à l'arrivée sur la page aussi, même quand l'étage est fermé d'office.
+  await page.goto("/reglages/messages#conversations");
+  await expect(page.getByRole("region", { name: "Conversations relevées" })).toBeVisible();
 
   // De retour : la page ouverte est proposée en tête, et les lignes sans connecteur disent aussi leur état.
   await page.goto("/reglages");

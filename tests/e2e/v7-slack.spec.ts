@@ -186,7 +186,7 @@ test("répondue dans Slack, elle reste dans Messages sans plus rien attendre ; t
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/messages");
-  await page.getByRole("button", { name: "← Conversations" }).click();
+  await page.getByRole("button", { name: "Conversations", exact: true }).click();
   await row().click();
   await expect(log()).toContainText("Oui, elle est belle");
   await expect(page.getByRole("button", { name: `En faire une tâche : ${ZOE}` })).toHaveCount(0);

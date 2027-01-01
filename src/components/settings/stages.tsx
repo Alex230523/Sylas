@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { AdvancedFold } from "./advanced-fold";
 
 /**
  * Les quatre étages d'une page de réglage (01/01/2027, règle 7 des Réglages) : État, Branchements, Comportement,
@@ -31,20 +32,24 @@ export function SettingsStage({ stage, children }: { stage: Exclude<SettingStage
 
 /**
  * L'étage « Avancé » : replié, pour ne pas allonger la page de ce qui sert rarement. `open` le déplie d'office quand
- * il a quelque chose à signaler ; le navigateur le déplie aussi quand un lien vise un panneau qu'il contient. Rien n'y
+ * il a quelque chose à signaler ; un lien qui vise un panneau qu'il contient le déplie aussi (`OpenOnHash`). Rien n'y
  * est retiré : tout reste dans la page, à un appui.
  */
 export function SettingsAdvanced({ summary, open = false, children }: { summary: string; open?: boolean; children: ReactNode }) {
   const { step, label } = SETTING_STAGES.avance;
   return (
-    <details className="settings-stage settings-advanced" open={open}>
-      <summary className="settings-stage-title">
-        <b>
-          {step} · {label}
-        </b>
-        <span className="tiny soft">{summary}</span>
-      </summary>
-      <div className="g">{children}</div>
-    </details>
+    <AdvancedFold
+      open={open}
+      title={
+        <>
+          <b>
+            {step} · {label}
+          </b>
+          <span className="tiny soft">{summary}</span>
+        </>
+      }
+    >
+      {children}
+    </AdvancedFold>
   );
 }

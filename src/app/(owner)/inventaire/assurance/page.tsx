@@ -54,7 +54,7 @@ export default async function InsurancePage() {
             <h2 className="mono tiny" style={{ letterSpacing: "0.08em" }}>
               {room.room} · {formatCents(room.valueCents)}
             </h2>
-            <div className="table-wrap">
+            <div className="table-wrap" tabIndex={0} role="group" aria-label={`Tableau : Objets de la pièce « ${room.room} »`}>
               {/* Mêmes largeurs de colonnes pour chaque pièce : la liste imprimée se lit d'un seul coup d'œil. */}
               <table className="table" style={{ tableLayout: "fixed" }}>
                 <caption className="sr">Objets de la pièce « {room.room} »</caption>

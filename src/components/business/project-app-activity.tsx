@@ -196,7 +196,12 @@ function RevenueChart({ activity }: { activity: ProjectActivity }) {
           </p>
           <details className="pw-fold-table">
             <summary className="tiny">Voir en tableau</summary>
-            <div className="table-wrap">
+            <div
+              className="table-wrap"
+              tabIndex={0}
+              role="group"
+              aria-label={`Tableau : Revenus de la société par trimestre, ${revenue.year}`}
+            >
               <table className="table">
                 <caption className="sr">Revenus de la société par trimestre, {revenue.year}</caption>
                 <thead>

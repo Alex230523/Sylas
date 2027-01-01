@@ -137,6 +137,14 @@ test("Messages : le menu est replié d'office, s'ouvre par son bouton et se refe
   await noSideScroll();
 });
 
+test("Aujourd'hui : le tableau de la semaine s'atteint au clavier", async () => {
+  await page.goto("/");
+  const week = page.getByRole("group", { name: "Tableau : Ma semaine" });
+  await week.focus();
+  await expect(week).toBeFocused();
+  await expectNoA11yViolations(page);
+});
+
 test("Contacts : les raccourcis de l'en-tête sur une ligne", async () => {
   await page.goto("/contacts");
   const links = page.locator(".quick-links");

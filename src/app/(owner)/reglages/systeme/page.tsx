@@ -16,6 +16,7 @@ import { listConnectors } from "@/connectors/store";
 import { getPool } from "@/server/runtime";
 import { slowJournal } from "@/server/slow-requests";
 import { KIND_LABELS, likelyCause } from "@/lib/diagnostics/slow-requests";
+import { SettingsAdvanced, SettingsStage } from "@/components/settings/stages";
 import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Système" };
@@ -65,7 +66,7 @@ export default async function SystemPage() {
   return (
     <div className="stack">
       <h1 className="page-title">Système</h1>
-      <div className="g">
+      <SettingsStage stage="etat">
         <Panel
           id="systeme"
           title="Système"
@@ -91,7 +92,6 @@ export default async function SystemPage() {
             ))}
           </ul>
         </Panel>
-
         <Panel id="version" title="Version servie" aside={<b>{gaps ? `${gaps} écart${gaps > 1 ? "s" : ""}` : "aucun écart"}</b>} span={8}>
           {/* Sur téléphone le tableau défile : il doit se rejoindre au clavier. */}
           <div className="table-wrap" tabIndex={0} role="region" aria-label="Tableau des versions">
@@ -123,7 +123,69 @@ export default async function SystemPage() {
             Le main de GitHub et l&apos;image réellement lancée se lisent sur la machine : deploy/diagnostic-version.sh (lecture seule).
           </p>
         </Panel>
-
+        <Panel id="navigateur" title="Ce navigateur" aside="Safari, privé, application" span={4}>
+          <BrowserCheck />
+        </Panel>
+        <Panel id="connecteurs" title="Connecteurs" aside={`${activeConnectors} actif${activeConnectors > 1 ? "s" : ""}`}>
+          {connectors.length === 0 ? (
+            <Empty>
+              Aucun connecteur branché pour l&apos;instant ({CONNECTOR_CATALOG.length} prévus). Commence par Apple Calendar :{" "}
+              <Link href="/reglages/agenda">Réglages › Agenda</Link>.
+            </Empty>
+          ) : (
+            <ul className="list" style={{ gap: 10 }}>
+              {connectors.map((c) => (
+                <li key={c.id} className="row">
+                  <span>{c.label}</span>
+                  <StatusDot
+                    status={
+                      c.status === "ok" ? "ok" : c.status === "never" ? "unknown" : c.status === "needs_auth" ? "warning" : "critical"
+                    }
+                    label={formatAgo(c.last_success_at)}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+          <LinkButton href="/connecteurs">Centre des connecteurs</LinkButton>
+        </Panel>
+        <Panel id="securite" title="Sécurité" aside={<b>Passkey + TOTP</b>}>
+          <ul className="list" style={{ gap: 10 }}>
+            <li className="row">
+              <span>Passkeys</span>
+              <span className="mono">{session.security.passkeys}</span>
+            </li>
+            <li className="row">
+              <span>Second facteur (TOTP)</span>
+              <StatusDot
+                status={session.security.twoFactorEnabled ? "ok" : "critical"}
+                label={session.security.twoFactorEnabled ? "Actif" : "Inactif"}
+              />
+            </li>
+            <li className="row">
+              <span>Session ouverte</span>
+              <span className="mono tiny">{formatAgo(session.sessionCreatedAt)}</span>
+            </li>
+            <li className="row">
+              <span>Expire sans activité à</span>
+              <span className="mono tiny">{formatTime(session.sessionExpiresAt)}</span>
+            </li>
+          </ul>
+          <LinkButton href="/reglages/securite">Passkeys et sessions</LinkButton>
+        </Panel>
+        <Panel id="contextes" title="Contextes" aside={`${totalItems} élément${totalItems > 1 ? "s" : ""}`} span={3}>
+          <ul className="list" style={{ gap: 10 }}>
+            {contexts.map((c) => (
+              <li key={c.id} className="row">
+                <ContextChip label={c.label} color={c.color} />
+                <span className="mono">{counts.get(c.id) ?? 0}</span>
+              </li>
+            ))}
+          </ul>
+          <LinkButton href="/reglages/contextes">Gérer les contextes</LinkButton>
+        </Panel>
+      </SettingsStage>
+      <SettingsAdvanced open={slow.slow > 0} summary={`Pages lentes (${slow.slow}), journal d'événements, feuille de route`}>
         <Panel id="lenteurs" title="Pages lentes" aside={<b>{slow.slow ? `${slow.slow} depuis le démarrage` : "aucune"}</b>} span={12}>
           <p className="muted tiny">
             {slow.served} réponse{slow.served > 1 ? "s" : ""} mesurée{slow.served > 1 ? "s" : ""} depuis le démarrage du serveur (
@@ -193,11 +255,6 @@ export default async function SystemPage() {
             durée). « Serveur bloqué » : le plus long moment où le serveur n&apos;a rien pu traiter d&apos;autre pendant cette réponse.
           </p>
         </Panel>
-
-        <Panel id="navigateur" title="Ce navigateur" aside="Safari, privé, application" span={4}>
-          <BrowserCheck />
-        </Panel>
-
         <Panel id="evenements" title="Événements" aside="Journal de SYLAS" span={5}>
           {events.length === 0 ? (
             <Empty>Le journal est vide. Chaque élément créé, lien ajouté ou synchronisation y laissera une ligne.</Empty>
@@ -214,46 +271,8 @@ export default async function SystemPage() {
           )}
           <LinkButton href="/reglages/journaux">Tout le journal</LinkButton>
         </Panel>
-
-        <Panel id="contextes" title="Contextes" aside={`${totalItems} élément${totalItems > 1 ? "s" : ""}`} span={3}>
-          <ul className="list" style={{ gap: 10 }}>
-            {contexts.map((c) => (
-              <li key={c.id} className="row">
-                <ContextChip label={c.label} color={c.color} />
-                <span className="mono">{counts.get(c.id) ?? 0}</span>
-              </li>
-            ))}
-          </ul>
-          <LinkButton href="/reglages/contextes">Gérer les contextes</LinkButton>
-        </Panel>
-
-        <Panel id="securite" title="Sécurité" aside={<b>Passkey + TOTP</b>}>
-          <ul className="list" style={{ gap: 10 }}>
-            <li className="row">
-              <span>Passkeys</span>
-              <span className="mono">{session.security.passkeys}</span>
-            </li>
-            <li className="row">
-              <span>Second facteur (TOTP)</span>
-              <StatusDot
-                status={session.security.twoFactorEnabled ? "ok" : "critical"}
-                label={session.security.twoFactorEnabled ? "Actif" : "Inactif"}
-              />
-            </li>
-            <li className="row">
-              <span>Session ouverte</span>
-              <span className="mono tiny">{formatAgo(session.sessionCreatedAt)}</span>
-            </li>
-            <li className="row">
-              <span>Expire sans activité à</span>
-              <span className="mono tiny">{formatTime(session.sessionExpiresAt)}</span>
-            </li>
-          </ul>
-          <LinkButton href="/reglages/securite">Passkeys et sessions</LinkButton>
-        </Panel>
-
         <Panel id="feuille-de-route" title="Feuille de route" aside={`${modules.length} modules`} span={8}>
-          <div className="table-wrap">
+          <div className="table-wrap" tabIndex={0} role="group" aria-label="Tableau : Modules de SYLAS par lot">
             <table className="table">
               <caption className="sr">Modules de SYLAS par lot</caption>
               <thead>
@@ -284,31 +303,7 @@ export default async function SystemPage() {
           </div>
           <LinkButton href="/reglages/modules">Les 20 modules</LinkButton>
         </Panel>
-
-        <Panel id="connecteurs" title="Connecteurs" aside={`${activeConnectors} actif${activeConnectors > 1 ? "s" : ""}`}>
-          {connectors.length === 0 ? (
-            <Empty>
-              Aucun connecteur branché pour l&apos;instant ({CONNECTOR_CATALOG.length} prévus). Commence par Apple Calendar :{" "}
-              <Link href="/reglages/agenda">Réglages › Agenda</Link>.
-            </Empty>
-          ) : (
-            <ul className="list" style={{ gap: 10 }}>
-              {connectors.map((c) => (
-                <li key={c.id} className="row">
-                  <span>{c.label}</span>
-                  <StatusDot
-                    status={
-                      c.status === "ok" ? "ok" : c.status === "never" ? "unknown" : c.status === "needs_auth" ? "warning" : "critical"
-                    }
-                    label={formatAgo(c.last_success_at)}
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-          <LinkButton href="/connecteurs">Centre des connecteurs</LinkButton>
-        </Panel>
-      </div>
+      </SettingsAdvanced>
     </div>
   );
 }

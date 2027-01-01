@@ -108,7 +108,7 @@ export function ToolPanel({
       {edit.tool === "place" && (
         <p className="tiny">
           Clique sur le terrain pour poser : <b>{PART_KINDS[edit.kind].label}</b>.{" "}
-          <button type="button" className="lnk" onClick={() => setEdit({ tool: "select" })}>
+          <button type="button" className="btn small" onClick={() => setEdit({ tool: "select" })}>
             Annuler
           </button>
         </p>

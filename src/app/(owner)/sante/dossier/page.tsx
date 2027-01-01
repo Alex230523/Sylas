@@ -262,7 +262,13 @@ export default async function MedicalRecordPage() {
                     <summary className="tiny" style={{ cursor: "pointer" }}>
                       Valeurs<span className="sr"> du {formatDay(r.takenOn)}</span>
                     </summary>
-                    <div className="table-wrap" style={{ marginTop: 6 }}>
+                    <div
+                      className="table-wrap"
+                      tabIndex={0}
+                      role="group"
+                      aria-label={`Tableau : Prise de sang du ${formatDay(r.takenOn)}`}
+                      style={{ marginTop: 6 }}
+                    >
                       <table className="table">
                         <caption className="sr">Prise de sang du {formatDay(r.takenOn)}</caption>
                         <thead>

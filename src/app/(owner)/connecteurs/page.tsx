@@ -125,7 +125,7 @@ export default async function ConnectorsPage() {
           <span>Envoient à SYLAS</span>
           <b>{inbound.length}</b>
         </h2>
-        <div className="table-wrap">
+        <div className="table-wrap" tabIndex={0} role="group" aria-label="Tableau : Sources qui envoient à SYLAS avec un jeton">
           <table className="table">
             <caption className="sr">Sources qui envoient à SYLAS avec un jeton</caption>
             <thead>
@@ -168,7 +168,7 @@ export default async function ConnectorsPage() {
           <span>Prévus par le plan directeur</span>
           <b>{planned.length}</b>
         </h2>
-        <div className="table-wrap">
+        <div className="table-wrap" tabIndex={0} role="group" aria-label="Tableau : Connecteurs prévus">
           <table className="table">
             <caption className="sr">Connecteurs prévus</caption>
             <thead>

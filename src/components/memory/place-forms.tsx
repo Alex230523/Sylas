@@ -133,7 +133,7 @@ export function PlaceActions({ place, countries }: { place: PlaceEdit; countries
   const { busy, error, notice, run } = useAction();
   return (
     <details>
-      <summary className="lnk">
+      <summary className="btn small">
         Modifier<span className="sr"> « {place.name} »</span>
       </summary>
       <form

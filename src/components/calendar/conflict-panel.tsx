@@ -46,7 +46,7 @@ export function ConflictPanel({
           : "Tu as modifié cet événement dans SYLAS pendant qu'il était modifié dans Apple Calendar. La version d'Apple Calendar est affichée ; la tienne attend ici."}
       </p>
       {operation === "update" && (
-        <div className="table-wrap">
+        <div className="table-wrap" tabIndex={0} role="group" aria-label="Tableau : Les deux versions de l'événement">
           <table className="table conflict-table">
             <caption className="sr">Les deux versions de l&apos;événement</caption>
             <thead>

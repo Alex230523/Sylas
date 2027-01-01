@@ -377,7 +377,7 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
             )}
             {spending.suggestions.length > 0 && (
               <details>
-                <summary className="lnk">
+                <summary className="btn small">
                   {spending.suggestions.length} dépense{spending.suggestions.length > 1 ? "s" : ""} pendant le voyage, à relier ?
                 </summary>
                 <ul className="list" style={{ gap: 6, marginTop: 8 }}>

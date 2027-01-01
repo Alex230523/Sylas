@@ -414,7 +414,7 @@ export function ProjectDescription({ contextId, description: initial }: { contex
     return (
       <p className="pw-desc">
         {description ? <span>{description}</span> : null}
-        <button type="button" className="lnk-btn" onClick={() => setEditing(true)}>
+        <button type="button" className="btn small" onClick={() => setEditing(true)}>
           {description ? "Modifier la description" : "Ajouter une description"}
         </button>
         <Feedback error={error} notice={notice} />

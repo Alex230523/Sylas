@@ -178,7 +178,7 @@ export function ConnectMailbox({ ready, contexts }: { ready: { google: boolean; 
           {busy ? "Ouverture de la page du fournisseur…" : provider === "google" ? "Brancher Gmail" : "Brancher Outlook"}
         </button>
         {!ready.google && !ready.microsoft && (
-          <span className="tiny soft">Enregistre d&apos;abord l&apos;application Google ou Microsoft ci-dessus.</span>
+          <span className="tiny soft">Enregistre d&apos;abord l&apos;application Google ou Microsoft, dans « Avancé ».</span>
         )}
         <Feedback error={error} code={errorCode} />
         <LeaveFallback url={leavingTo} provider={PROVIDER_NAMES[provider]} />

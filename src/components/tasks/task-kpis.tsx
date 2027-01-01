@@ -37,7 +37,12 @@ export function TaskKpisPanel({ kpis }: { kpis: TaskKpis }) {
       {kpis.projects.length > 0 && (
         <details className="kpis-projects">
           <summary>Par projet</summary>
-          <div className="table-wrap">
+          <div
+            className="table-wrap"
+            tabIndex={0}
+            role="group"
+            aria-label="Tableau : Tâches et temps par projet (30 derniers jours pour ce qui est fait)"
+          >
             <table className="table">
               <caption className="sr">Tâches et temps par projet (30 derniers jours pour ce qui est fait)</caption>
               <thead>

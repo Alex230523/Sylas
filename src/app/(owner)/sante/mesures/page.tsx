@@ -941,7 +941,7 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
           {days.length === 0 ? (
             <Empty>Aucune mesure reçue ces 30 derniers jours.</Empty>
           ) : (
-            <div className="table-wrap">
+            <div className="table-wrap" tabIndex={0} role="group" aria-label="Tableau : Mesures des 30 derniers jours">
               <table className="table">
                 <caption className="sr">Mesures des 30 derniers jours</caption>
                 <thead>
