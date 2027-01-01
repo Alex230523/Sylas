@@ -633,6 +633,7 @@ export function ThreadConversation({
                           text={e.text}
                           translation={translations.of(e.id)}
                           links={withLinks}
+                          offer={translate !== "absent" && e.direction === "in"}
                           onToggle={() => translations.toggle(e.id)}
                           onChoose={(from) => translations.translate(e, from)}
                         />

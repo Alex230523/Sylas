@@ -104,10 +104,9 @@ const whole = () => page.getByRole("button", { name: "Traduire ce fil" });
 test("un message : sa traduction, sa langue, l'original à un appui ; une langue inconnue se choisit", async () => {
   await page.goto(`/messages?fil=${threadId}`);
   await expect(row(NL)).toBeVisible();
-  await row(NL)
-    .getByRole("button", { name: /^Actions du message/ })
-    .click();
-  await page.getByRole("dialog", { name: "Actions du message" }).getByRole("button", { name: "Traduire", exact: true }).click();
+  // Une langue étrangère reconnue se traduit d'un appui sous la bulle ; une langue incertaine passe par les actions.
+  await expect(row("Sebiet!").getByRole("button", { name: /^Traduire/ })).toHaveCount(0);
+  await row(NL).getByRole("button", { name: "Traduire ce message du néerlandais" }).click();
   await expect(row(FR)).toContainText("Traduit du néerlandais");
   await expect(log().getByText(NL)).toHaveCount(0);
   await row(FR).getByRole("button", { name: "Voir l'original" }).click();
