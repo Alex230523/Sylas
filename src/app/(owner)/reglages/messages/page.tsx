@@ -1,5 +1,5 @@
 import Link from "@/components/link";
-import { Panel, StatusDot, LinkButton } from "@/components/hud";
+import { Panel, StatusDot } from "@/components/hud";
 import { SlackChannels, SlackConnectForm } from "@/components/settings/slack-settings";
 import { formatAgo } from "@/components/format";
 import { slackConfigSchema } from "@/connectors/slack";
@@ -96,9 +96,6 @@ export default async function MessageSettings() {
   }));
   return (
     <div className="stack">
-      <LinkButton href="/messages" icon="back">
-        Messages
-      </LinkButton>
       <h1 className="page-title">Réglages des messages</h1>
       <p className="page-intro">
         Slack relève les messages privés et mentions sans réponse toutes les dix minutes. Après le premier relevé, SYLAS regroupe les
