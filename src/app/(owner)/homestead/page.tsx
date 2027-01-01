@@ -1,4 +1,5 @@
 import Link from "@/components/link";
+import { AddMenu } from "@/components/add-menu";
 import { Empty, Panel } from "@/components/hud";
 import { spaceChoices, elementStatuses } from "@/components/homestead/choices";
 import { ElementForm, SpaceForm } from "@/components/homestead/forms";
@@ -54,9 +55,29 @@ export default async function HomesteadPage() {
 
   return (
     <div className="stack">
-      <div>
-        <h1 className="page-title">Homestead</h1>
-        <p className="page-intro">Le projet d&apos;autonomie : chaque espace, ses systèmes, sa phase et son budget.</p>
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div>
+          <h1 className="page-title">Homestead</h1>
+          <p className="page-intro">Le projet d&apos;autonomie : chaque espace, ses systèmes, sa phase et son budget.</p>
+        </div>
+        <AddMenu
+          entries={[
+            {
+              id: "nouvel-espace",
+              label: "Un espace",
+              title: "Ajouter un espace",
+              wide: true,
+              content: <SpaceForm choices={spaceChoices} />,
+            },
+            {
+              id: "nouvel-element",
+              label: "Un élément à prévoir",
+              title: "Ajouter un élément",
+              wide: true,
+              content: <ElementForm spaces={spaceOptions} statuses={elementStatuses} />,
+            },
+          ]}
+        />
       </div>
       <QuickAddFind />
       <p className="tiny">
@@ -135,7 +156,7 @@ export default async function HomesteadPage() {
             <PlanPreview preview={preview} />
           )}
         </Panel>
-        <Panel id="espaces" title="Espaces par phase" aside={<b>{spaces.length}</b>} span={8}>
+        <Panel id="espaces" title="Espaces par phase" aside={<b>{spaces.length}</b>} span={12}>
           {spaces.length === 0 ? (
             <Empty>Ajoute le premier espace (poulailler, potager, atelier…), ou importe la base « Rooms » de Notion.</Empty>
           ) : (
@@ -164,10 +185,7 @@ export default async function HomesteadPage() {
             </div>
           )}
         </Panel>
-        <Panel id="nouvel-espace" title="Ajouter un espace" span={4}>
-          <SpaceForm choices={spaceChoices} />
-        </Panel>
-        <Panel id="elements" title="Éléments à prévoir" aside={<b>{elements.length}</b>} span={8}>
+        <Panel id="elements" title="Éléments à prévoir" aside={<b>{elements.length}</b>} span={12}>
           {elements.length === 0 ? (
             <Empty>Aucun élément : une citerne, des panneaux, un composteur…</Empty>
           ) : (
@@ -199,9 +217,6 @@ export default async function HomesteadPage() {
               ))}
             </ul>
           )}
-        </Panel>
-        <Panel id="nouvel-element" title="Ajouter un élément" span={4}>
-          <ElementForm spaces={spaceOptions} statuses={elementStatuses} />
         </Panel>
       </div>
     </div>
