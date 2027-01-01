@@ -5,6 +5,7 @@ import { getMediaSettings, listProfiles } from "@/domains/streameo/watch";
 import { publicUrl } from "@/lib/env";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { SettingsStage } from "@/components/settings/stages";
 
 export const metadata = { title: "Réglages · Streameo" };
 
@@ -23,7 +24,7 @@ export default async function StreameoSettingsPage() {
         <h1 className="page-title">Streameo</h1>
         <p className="page-intro">Streameo envoie ses lectures à SYLAS ; SYLAS en tire la reprise, l&apos;historique et les trophées.</p>
       </div>
-      <div className="g">
+      <SettingsStage stage="branchements">
         <Panel id="adresse" title="Adresse" span={6}>
           <StreameoSettings baseUrl={settings.baseUrl} />
         </Panel>
@@ -48,7 +49,7 @@ export default async function StreameoSettingsPage() {
             </li>
           </ul>
         </Panel>
-      </div>
+      </SettingsStage>
     </div>
   );
 }

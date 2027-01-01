@@ -18,6 +18,7 @@ import { getFinanceSettings } from "@/domains/finances/settings";
 import { ACTUAL_API_VERSION } from "@/connectors/finance-accounts";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { SettingsStage } from "@/components/settings/stages";
 
 export const metadata = { title: "Finances — réglages" };
 
@@ -53,7 +54,7 @@ export default async function FinanceSettingsPage() {
           SYLAS les lit, propose les catégories et écrit celles que tu choisis. Pas à pas : docs/runbooks/installer-actual-budget.md.
         </p>
       </div>
-      <div className="g">
+      <SettingsStage stage="branchements">
         <Panel id="actual" title="Actual Budget" span={6} aside={<span className="tiny mono">API {ACTUAL_API_VERSION}</span>}>
           {budgets.length > 0 && (
             <ul className="list" style={{ gap: 6, marginBottom: 12 }}>
@@ -84,7 +85,6 @@ export default async function FinanceSettingsPage() {
             </div>
           )}
         </Panel>
-
         <Panel id="mot-de-passe" title="Mot de passe d'Actual" span={6}>
           {budgets.length === 0 ? (
             <Empty>Aucun budget suivi pour l&apos;instant.</Empty>
@@ -102,7 +102,6 @@ export default async function FinanceSettingsPage() {
             </div>
           )}
         </Panel>
-
         <Panel id="budgets" title="Budgets suivis" span={6} aside={<b>{budgets.length}</b>}>
           {budgets.length === 0 ? (
             <Empty>Aucun.</Empty>
@@ -120,7 +119,6 @@ export default async function FinanceSettingsPage() {
             Couper un budget, le synchroniser tout de suite : <Link href="/connecteurs">centre des connecteurs</Link>.
           </p>
         </Panel>
-
         <Panel id="comptes" title="Accès bancaires" span={6} aside={<b>{linked.length}</b>}>
           {linked.length === 0 ? (
             <Empty>
@@ -160,7 +158,8 @@ export default async function FinanceSettingsPage() {
             Une banque donne son accès pour 90 jours au plus : SYLAS crée une tâche 14 jours avant la fin.
           </p>
         </Panel>
-
+      </SettingsStage>
+      <SettingsStage stage="comportement">
         <Panel id="classement" title="Classement par Claude" span={12}>
           <p className="tiny soft" style={{ marginBottom: 12 }}>
             Les transactions qu&apos;Actual n&apos;a pas classées passent par Claude (Haiku) : seulement le bénéficiaire, le libellé, la
@@ -168,7 +167,7 @@ export default async function FinanceSettingsPage() {
           </p>
           <FinanceSettingsForm settings={settings} />
         </Panel>
-      </div>
+      </SettingsStage>
     </div>
   );
 }

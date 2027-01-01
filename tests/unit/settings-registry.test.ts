@@ -54,6 +54,18 @@ describe("registre des réglages", () => {
     expect(own).toEqual([]);
   });
 
+  it("les quatre étages : chaque page de réglage les suit, sauf celles d'un seul bloc", () => {
+    // Une page d'un seul bloc n'a rien à ordonner : un titre d'étage au-dessus d'un bloc unique ne serait que du bruit.
+    // Cette liste ne fait que raccourcir : une page qui gagne un second bloc passe aux étages.
+    const singleBlock = ["apparence", "contextes", "journaux", "modules", "securite"];
+    const without = readdirSync(join(root, "reglages"), { withFileTypes: true })
+      .filter((e) => e.isDirectory() && existsSync(join(root, "reglages", e.name, "page.tsx")))
+      .filter((e) => !/<Settings(Stage|Advanced)\b/.test(readFileSync(join(root, "reglages", e.name, "page.tsx"), "utf8")))
+      .map((e) => e.name)
+      .sort();
+    expect(without).toEqual(singleBlock);
+  });
+
   it("la recherche ignore les accents et la casse, et demande tous les mots", () => {
     expect(searchSettings("securite").map((p) => p.title)).toContain("Sécurité");
     expect(searchSettings("STRAVA").map((p) => p.title)).toEqual(["Sport"]);

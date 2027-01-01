@@ -7,6 +7,7 @@ import { baseMapStatus } from "@/domains/travel/map-files";
 import { immichStatus } from "@/connectors/photos-accounts";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { SettingsStage } from "@/components/settings/stages";
 
 export const metadata = { title: "Réglages · Photos et carte" };
 
@@ -28,7 +29,7 @@ export default async function PhotoSettingsPage() {
           monde est posée sur le NAS : aucune tuile ne vient d&apos;un serveur extérieur.
         </p>
       </div>
-      <div className="g">
+      <SettingsStage stage="branchements">
         <Panel
           id="immich"
           title="Immich"
@@ -78,7 +79,7 @@ export default async function PhotoSettingsPage() {
             faire. La page <Link href="/voyages/carte">Carte</Link> s&apos;en sert dès que les fichiers sont là.
           </p>
         </Panel>
-      </div>
+      </SettingsStage>
     </div>
   );
 }

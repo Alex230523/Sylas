@@ -10,6 +10,7 @@ import { publicUrl } from "@/lib/env";
 import { MODULES } from "@/lib/modules/registry";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { SettingsStage } from "@/components/settings/stages";
 
 export const metadata = { title: "Agents" };
 
@@ -76,10 +77,12 @@ export default async function AgentsSettingsPage() {
           <ReconfirmIdentity />
         </section>
       )}
-      <div className="g">
+      <SettingsStage stage="etat">
         <Panel id="arret" title="Arrêt général" span={12}>
           <PauseAgents paused={paused} />
         </Panel>
+      </SettingsStage>
+      <SettingsStage stage="branchements">
         <Panel id="agents" title={`Agents (${agents.filter((a) => !a.revokedAt).length} actifs)`} span={12}>
           <AgentsSettings agents={rows} modules={modules} apiUrl={apiUrl} />
         </Panel>
@@ -103,7 +106,7 @@ export default async function AgentsSettingsPage() {
             </p>
           </div>
         </Panel>
-      </div>
+      </SettingsStage>
     </div>
   );
 }

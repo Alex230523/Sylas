@@ -68,7 +68,8 @@ test("trouvailles : une idée et un lien en un geste, le partage de l'iPhone, un
   await expect(status("Ce lien est déjà dans tes trouvailles.")).toBeVisible();
 
   // L'iPhone : un jeton « Homestead » et le lien partagé.
-  await page.goto("/reglages/raccourcis");
+  // Le mode d'emploi de chaque raccourci est dans l'étage « Avancé », replié : le lien qui le vise le déplie.
+  await page.goto("/reglages/raccourcis#homestead");
   await expect(page.getByRole("region", { name: /Pour le Homestead/ })).toBeVisible();
   await page.getByLabel("Nom de l'appareil").fill("iPhone e2e (Homestead)");
   await page.getByLabel("Portée").selectOption("homestead");

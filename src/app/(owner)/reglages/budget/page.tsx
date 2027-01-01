@@ -6,6 +6,7 @@ import { FIXED_COST_KIND_LABELS, monthBudget } from "@/domains/budget/budget";
 import { localDate } from "@/lib/time";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { SettingsAdvanced, SettingsStage } from "@/components/settings/stages";
 
 export const metadata = { title: "Budget" };
 
@@ -40,7 +41,7 @@ export default async function BudgetPage() {
           l&apos;arrêt jusqu&apos;à ce que tu baisses un coût ou montes le plafond.
         </p>
       )}
-      <div className="g">
+      <SettingsStage stage="etat">
         <Panel id="mois" title="Ce mois-ci" span={6} aside={<b>{share} %</b>}>
           <p>
             <b>{eur.format(budget.totalEur)}</b> engagés sur {eur.format(settings.monthlyCapEur)}.
@@ -60,55 +61,6 @@ export default async function BudgetPage() {
             <dd>{eur.format(budget.totalForecastEur)}</dd>
           </dl>
         </Panel>
-        <Panel id="plafonds" title="Plafonds" span={6}>
-          <CapsForm settings={settings} />
-          <p className="tiny muted">
-            L&apos;IA reçoit le plus petit de sa part et de ce qui reste après les coûts fixes. L&apos;API est facturée en dollars : un taux
-            de 1 surestime un peu la dépense, par prudence.
-          </p>
-        </Panel>
-      </div>
-      <section className="panel" aria-labelledby="fixes">
-        <h2 id="fixes" className="lbl">
-          <span>Coûts fixes</span>
-          <span>{eur.format(budget.fixedEur)} par mois</span>
-        </h2>
-        {budget.fixedCosts.length === 0 ? (
-          <p className="empty">Aucun coût fixe : ajoute le serveur et le stockage dès qu&apos;ils existent.</p>
-        ) : (
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th scope="col">Nom</th>
-                  <th scope="col">Sorte</th>
-                  <th scope="col" className="num">
-                    Par mois (TTC)
-                  </th>
-                  <th scope="col">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {budget.fixedCosts.map((c) => (
-                  <tr key={c.id} data-inactive={c.active ? undefined : "true"}>
-                    <td>
-                      {c.label}
-                      {c.active ? "" : " (suspendu)"}
-                    </td>
-                    <td>{FIXED_COST_KIND_LABELS[c.kind]}</td>
-                    <td className="num">{eur.format(c.monthlyEur)}</td>
-                    <td>
-                      <FixedCostActions id={c.id} label={c.label} active={c.active} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        <FixedCostForm />
-      </section>
-      <div className="g">
         <Panel id="ia-usages" title="IA par usage" span={6}>
           {budget.usage.byPurpose.length === 0 ? (
             <p className="empty">Aucun appel ce mois-ci.</p>
@@ -137,7 +89,58 @@ export default async function BudgetPage() {
             </table>
           )}
         </Panel>
-        <Panel id="prix" title="Prix des modèles" span={6}>
+      </SettingsStage>
+      <SettingsStage stage="comportement">
+        <Panel id="plafonds" title="Plafonds" span={12}>
+          <CapsForm settings={settings} />
+          <p className="tiny muted">
+            L&apos;IA reçoit le plus petit de sa part et de ce qui reste après les coûts fixes. L&apos;API est facturée en dollars : un taux
+            de 1 surestime un peu la dépense, par prudence.
+          </p>
+        </Panel>
+        <section className="panel s12" aria-labelledby="fixes">
+          <h2 id="fixes" className="lbl">
+            <span>Coûts fixes</span>
+            <span>{eur.format(budget.fixedEur)} par mois</span>
+          </h2>
+          {budget.fixedCosts.length === 0 ? (
+            <p className="empty">Aucun coût fixe : ajoute le serveur et le stockage dès qu&apos;ils existent.</p>
+          ) : (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th scope="col">Nom</th>
+                    <th scope="col">Sorte</th>
+                    <th scope="col" className="num">
+                      Par mois (TTC)
+                    </th>
+                    <th scope="col">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {budget.fixedCosts.map((c) => (
+                    <tr key={c.id} data-inactive={c.active ? undefined : "true"}>
+                      <td>
+                        {c.label}
+                        {c.active ? "" : " (suspendu)"}
+                      </td>
+                      <td>{FIXED_COST_KIND_LABELS[c.kind]}</td>
+                      <td className="num">{eur.format(c.monthlyEur)}</td>
+                      <td>
+                        <FixedCostActions id={c.id} label={c.label} active={c.active} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <FixedCostForm />
+        </section>
+      </SettingsStage>
+      <SettingsAdvanced summary="Les prix publiés par le fournisseur, modèle par modèle.">
+        <Panel id="prix" title="Prix des modèles" span={12}>
           <p className="tiny muted">Dollars US par million de jetons, hors taxes, tels que publiés par le fournisseur.</p>
           {prices.map((p) => (
             <details key={p.model}>
@@ -154,7 +157,7 @@ export default async function BudgetPage() {
             </details>
           ))}
         </Panel>
-      </div>
+      </SettingsAdvanced>
     </div>
   );
 }

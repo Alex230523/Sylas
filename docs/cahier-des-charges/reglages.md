@@ -36,5 +36,5 @@ Les règles 1, 2, 3, 9 et 12 sont tenues par le code depuis le 01/01/2027. Les r
 
 - États encore absents : Apparence, Sécurité, Notifications, Notes, Fond de carte, Imports, Journaux, Système, Automatisations.
 - Lien « Régler » depuis chaque module vers sa page de réglage (l'autre sens de la règle 10).
-- Passage des pages aux quatre étages (`SettingsStage`, `SettingsAdvanced` de `src/components/settings/stages.tsx`) : Messages, Système et Mails sont faites (01/01/2027) ; restent les 24 autres, plus courtes. L'étage « Avancé » garde le choix de la personne et se déplie quand un lien vise un de ses panneaux.
+- Passage des pages aux quatre étages (`SettingsStage`, `SettingsAdvanced` de `src/components/settings/stages.tsx`) : Messages, Système, Mails et dix-neuf pages plus courtes sont faites (01/01/2027). Cinq pages d'un seul bloc n'ont pas d'étages (Apparence, Contextes, Journaux, Modules, Sécurité) : un test tient cette liste, qui ne fait que raccourcir. Un étage sans panneau ne s'affiche pas. L'étage « Avancé » garde le choix de la personne et se déplie quand un lien vise un de ses panneaux.
 - Recherche des réglages depuis ⌘K à partir du registre.
