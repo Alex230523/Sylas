@@ -77,3 +77,21 @@ Ce que l'application d'un appareil n'écrit pas dans Apple Santé (masse muscula
 - Dans « Derniers envois », la colonne **ignoré** compte ce que SYLAS n'a pas gardé : mesure inconnue, unité inconnue, valeur hors bornes, tension sans ses deux chiffres, observation que tu as retirée. Rien n'est deviné.
 - Les noms de ces mesures dans l'envoi n'ont pas encore été vus sur un vrai export. Si une mesure cochée reste absente, ouvrir **Santé › Mesures › Non gardé au dernier envoi** : le nom reçu et la raison y sont écrits (sans aucune valeur). Les transmettre pour corriger l'alias.
 - La graisse et la masse maigre d'une balance sont des **estimations** par impédance : SYLAS les étiquette ainsi et ne les interprète pas.
+
+## Reprendre tout l'historique (export de l'app Santé)
+
+L'envoi de chaque jour ne remonte pas dans le passé. Pour l'historique :
+
+1. Sur l'iPhone : app Santé, ta photo en haut à droite, « Exporter toutes les données de santé ». Envoie `export.zip` sur le Mac (AirDrop).
+2. Dans SYLAS : Santé › Mesures › Importer, bloc « Tout l'historique de l'app Santé d'Apple ». Choisis `export.zip`, ou le dossier `apple_health_export` s'il est déjà décompressé.
+3. L'export est lu sur le Mac (quelques secondes) : rien n'est envoyé avant « Vérifier » ou « Importer ». Coche ce que tu veux garder.
+4. « Vérifier sans rien importer » annonce ce qui serait ajouté. « Importer » ajoute.
+
+À savoir :
+
+- Rejouable : importer deux fois ne double rien.
+- Un jour qui a déjà sa valeur la garde : l'historique ne remplit que les trous.
+- Une séance déjà là (envoi quotidien, archive Strava) n'est pas doublée, elle est complétée.
+- Pas et énergie : quand plusieurs sources se recouvrent un même jour, SYLAS garde la plus complète. Ce n'est pas exactement le total de l'app Santé, qui dédoublonne par priorité de source.
+- Le sommeil n'est pas importé par cette voie (compté seulement). Les sortes que SYLAS ne suit pas sont listées, sans valeur.
+- La page demande une connexion de moins de 30 minutes ; si elle expire en route, reconfirme et relance.

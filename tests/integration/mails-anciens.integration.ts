@@ -65,8 +65,11 @@ describe("limite d'âge dans « À traiter »", () => {
   it("250 jours par défaut : un mail plus vieux n'est plus proposé, et son nombre est dit", async () => {
     expect(await mailMaxAgeDays(db.pool)).toBe(DEFAULT_MAIL_MAX_AGE_DAYS);
     await mail("Récent à répondre", { days: 3, reply: true });
-    await mail("Limite à répondre", { days: 249, reply: true });
-    await mail("Vieux à répondre", { days: 251, reply: true });
+    // Deux jours de marge autour de la limite, pas un. La date du mail se calcule dans le fuseau de la
+    // session PostgreSQL (UTC sur la CI) : un soir d'hiver entre 23 h 05 et minuit à Bruxelles, « il y a
+    // 251 jours » tombe en heure d'été juste après minuit du jour limite, et le mail restait proposé.
+    await mail("Limite à répondre", { days: 248, reply: true });
+    await mail("Vieux à répondre", { days: 252, reply: true });
     await mail("Très vieux urgent", { days: 650, type: "action", urgency: 3 });
     await mail("Vieux sans motif", { days: 400 });
     expect((await shown()).sort()).toEqual(["Limite à répondre", "Récent à répondre"]);

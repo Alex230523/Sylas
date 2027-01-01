@@ -1,6 +1,6 @@
 import Link from "@/components/link";
 import { DirectorySearch } from "@/components/crm/directory-search";
-import { Empty, TabLinks } from "@/components/hud";
+import { Empty, LinkButton, LinkButtons, TabLinks } from "@/components/hud";
 import { PersonForm } from "@/components/crm/person-form";
 import { DirectoryResults } from "@/components/crm/directory-results";
 import { DirectoryControls, FavoritesBand, NewListButton } from "@/components/crm/directory-controls";
@@ -121,33 +121,28 @@ export default async function ContactsPage({
             notes d&apos;échanges et idées cadeaux restent ici.
           </p>
         </div>
-        <div className="cluster quick-links">
-          {/* Plan unique 35 : les doublons se regardent et se fusionnent avec accord, jamais d'office. */}
-          <Link className="lnk" href="/contacts/doublons">
-            {duplicates ? `Doublons possibles (${duplicates}) →` : "Doublons →"}
-          </Link>
+        {/* 01/01/2027 : des boutons, plus des mots à flèche. Ce qu'il y a à traiter d'abord, le réglage au bout. */}
+        <LinkButtons label="Raccourcis des contacts">
           {/* 29/12/2026 : les personnes avec qui Alex échange et qui n'ont pas de fiche. */}
           {proposed > 0 && (
-            <Link className="lnk" href="/contacts/proposes">
-              Fiches proposées ({proposed}) →
-            </Link>
+            <LinkButton href="/contacts/proposes" count={proposed}>
+              Fiches proposées
+            </LinkButton>
           )}
+          {/* Plan unique 35 : les doublons se regardent et se fusionnent avec accord, jamais d'office. */}
+          <LinkButton href="/contacts/doublons" count={duplicates}>
+            Doublons
+          </LinkButton>
           {/* V7 08B : la file commune des questions et de la qualité du carnet. */}
-          <Link className="lnk" href="/contacts/a-completer">
-            À compléter →
-          </Link>
+          <LinkButton href="/contacts/a-completer">À compléter</LinkButton>
           {/* V7 C12 : les rappels choisis, les rythmes proposés, les cadeaux à venir. */}
-          <Link className="lnk" href="/contacts/relations">
-            Relations à entretenir →
-          </Link>
+          <LinkButton href="/contacts/relations">Relations à entretenir</LinkButton>
           {/* « Ma carte » : les liens (toi au centre, tes cercles) et les lieux (adresses actuelles), en deux onglets. */}
-          <Link className="lnk" href="/contacts/reseau">
-            Ma carte →
-          </Link>
-          <Link className="lnk" href="/reglages/contacts">
-            Réglages des contacts →
-          </Link>
-        </div>
+          <LinkButton href="/contacts/reseau">Ma carte</LinkButton>
+          <LinkButton href="/reglages/contacts" icon="settings">
+            Réglages des contacts
+          </LinkButton>
+        </LinkButtons>
       </div>
 
       <DirectorySearch initial={filter.q ?? ""} keep={[...search.entries()].filter(([k]) => k !== "q")} />
@@ -285,9 +280,7 @@ export default async function ContactsPage({
               {a.label} ×
             </Link>
           ))}
-          <Link className="lnk" href={resetHref}>
-            Réinitialiser les filtres
-          </Link>
+          <LinkButton href={resetHref}>Réinitialiser les filtres</LinkButton>
         </div>
       )}
 

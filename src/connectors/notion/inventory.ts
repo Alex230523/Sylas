@@ -207,6 +207,9 @@ export async function buildInventoryPlan(
 /** `refreshed` : envies déjà importées dont la priorité ou les catégories ont été remises au format de Notion. */
 export type InventoryCounts = { books: number; wishes: number; existing: number; refreshed: number };
 
+/** Le même nom, aux majuscules et aux espaces près. */
+const nameKey = (name: string) => name.toLowerCase().replace(/\s+/g, " ").trim();
+
 // Avant le 30/12/2026, l'import ramenait cinq priorités à trois : c'est ce qu'une envie jamais retouchée porte encore.
 const LEGACY_PRIORITY: Partial<Record<WishPriority, WishPriority>> = { work: "high", goal: "medium" };
 
@@ -228,10 +231,23 @@ export async function applyInventoryPlan(pool: Pool, plan: InventoryPlan, actor:
       await createBook(client, input, actor, { externalId, source: "notion" });
       counts.books++;
     }
+    // 01/01/2027 : une envie ajoutée à la main ou par un agent (sans identifiant Notion) qui porte le même nom est la
+    // même envie ; la recréer ferait un doublon dans la wishlist.
+    const byHand = new Set(
+      (
+        await client.query<{ title: string }>(
+          `SELECT i.title FROM wishes w JOIN items i ON i.id = w.item_id WHERE i.external_id IS NULL AND i.archived_at IS NULL`,
+        )
+      ).rows.map((r) => nameKey(r.title)),
+    );
     for (const wish of plan.wishes) {
       if (known.has(pageKey(wish.externalId))) {
         counts.existing++;
         if (await refreshWish(client, wish, actor)) counts.refreshed++;
+        continue;
+      }
+      if (byHand.has(nameKey(wish.name))) {
+        counts.existing++;
         continue;
       }
       const { externalId, ...input } = wish;

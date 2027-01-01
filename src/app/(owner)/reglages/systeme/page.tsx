@@ -1,6 +1,6 @@
 import path from "node:path";
 import Link from "@/components/link";
-import { ContextChip, Empty, Panel, StatusDot, type Status } from "@/components/hud";
+import { ContextChip, Empty, Panel, StatusDot, type Status, LinkButton } from "@/components/hud";
 import { formatAgo, formatDateTime, formatTime } from "@/components/format";
 import { listContexts } from "@/lib/contexts/contexts";
 import { countItemsByContext } from "@/lib/items/items";
@@ -212,9 +212,7 @@ export default async function SystemPage() {
               ))}
             </ol>
           )}
-          <Link className="lnk" href="/reglages/journaux">
-            Tout le journal →
-          </Link>
+          <LinkButton href="/reglages/journaux">Tout le journal</LinkButton>
         </Panel>
 
         <Panel id="contextes" title="Contextes" aside={`${totalItems} élément${totalItems > 1 ? "s" : ""}`} span={3}>
@@ -226,9 +224,7 @@ export default async function SystemPage() {
               </li>
             ))}
           </ul>
-          <Link className="lnk" href="/reglages/contextes">
-            Gérer les contextes →
-          </Link>
+          <LinkButton href="/reglages/contextes">Gérer les contextes</LinkButton>
         </Panel>
 
         <Panel id="securite" title="Sécurité" aside={<b>Passkey + TOTP</b>}>
@@ -253,9 +249,7 @@ export default async function SystemPage() {
               <span className="mono tiny">{formatTime(session.sessionExpiresAt)}</span>
             </li>
           </ul>
-          <Link className="lnk" href="/reglages/securite">
-            Passkeys et sessions →
-          </Link>
+          <LinkButton href="/reglages/securite">Passkeys et sessions</LinkButton>
         </Panel>
 
         <Panel id="feuille-de-route" title="Feuille de route" aside={`${modules.length} modules`} span={8}>
@@ -288,9 +282,7 @@ export default async function SystemPage() {
               </tbody>
             </table>
           </div>
-          <Link className="lnk" href="/reglages/modules">
-            Les 20 modules →
-          </Link>
+          <LinkButton href="/reglages/modules">Les 20 modules</LinkButton>
         </Panel>
 
         <Panel id="connecteurs" title="Connecteurs" aside={`${activeConnectors} actif${activeConnectors > 1 ? "s" : ""}`}>
@@ -314,9 +306,7 @@ export default async function SystemPage() {
               ))}
             </ul>
           )}
-          <Link className="lnk" href="/connecteurs">
-            Centre des connecteurs →
-          </Link>
+          <LinkButton href="/connecteurs">Centre des connecteurs</LinkButton>
         </Panel>
       </div>
     </div>

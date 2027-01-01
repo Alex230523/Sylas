@@ -5,6 +5,7 @@ import { formatDateTime } from "@/components/format";
 import { ContextChip, Panel } from "@/components/hud";
 import { LinkManager } from "@/components/items/link-manager";
 import { TaskList } from "@/components/tasks/task-list";
+import { TaskToEventButton, TaskToEventWindow } from "@/components/calendar/nature-switch";
 import { PlanForm, SubtaskForm, TaskEditor } from "@/components/tasks/task-editor";
 import { toTaskItem } from "@/components/tasks/to-item";
 import { UnplanButton } from "@/components/tasks/unplan-button";
@@ -110,6 +111,18 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
               defaultMinutes={task.estimateMinutes ?? 30}
               calendars={calendars.filter((c) => c.writable && c.syncEnabled).map((c) => ({ id: c.id, label: c.displayName }))}
             />
+            {task.status !== "done" && task.status !== "cancelled" && !task.recurrence && (
+              <>
+                <hr className="divider" />
+                {links.some((link) => link.relation === "planned_in" && link.outgoing) ? (
+                  <TaskToEventButton taskId={task.id} />
+                ) : (
+                  <div className="cluster">
+                    <TaskToEventWindow taskId={task.id} today={task.plannedOn ?? today} estimateMinutes={task.estimateMinutes} />
+                  </div>
+                )}
+              </>
+            )}
           </Panel>
           <Panel id="liens" title="Liens" span={12}>
             <SourceLinks itemId={task.id} only="messages" />

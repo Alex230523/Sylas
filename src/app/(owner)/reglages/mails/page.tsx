@@ -1,6 +1,5 @@
 import { ReconfirmIdentity } from "@/components/auth/reconfirm";
-import Link from "@/components/link";
-import { Panel } from "@/components/hud";
+import { Panel, LinkButton } from "@/components/hud";
 import { ConnectMailbox, MailAccountCard, OAuthAppForm } from "@/components/settings/mail-settings";
 import { listContexts } from "@/lib/contexts/contexts";
 import { publicUrl } from "@/lib/env";
@@ -61,9 +60,9 @@ export default async function MailSettingsPage({
   return (
     <div className="stack">
       <div>
-        <Link className="lnk" href="/reglages">
-          ← Réglages
-        </Link>
+        <LinkButton href="/reglages" icon="back">
+          Réglages
+        </LinkButton>
         <h1 className="page-title">Mails</h1>
         <p className="page-intro">
           SYLAS lit tes boîtes avec ton autorisation (OAuth) et n&apos;envoie rien sans ton clic. Les jetons sont chiffrés ; tu peux les
@@ -171,9 +170,9 @@ export default async function MailSettingsPage({
           }
         />
       </Panel>
-      <Link className="lnk" id="slack" href="/reglages/messages">
-        Slack est dans les réglages des messages →
-      </Link>
+      <LinkButton href="/reglages/messages" id="slack">
+        Slack est dans les réglages des messages
+      </LinkButton>
     </div>
   );
 }
