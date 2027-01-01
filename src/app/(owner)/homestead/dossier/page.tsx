@@ -102,7 +102,7 @@ export default async function HandoverPage() {
         {plants.length === 0 ? (
           <p>Aucune plante.</p>
         ) : (
-          <div className="table-wrap">
+          <div className="table-wrap" tabIndex={0} role="group" aria-label="Tableau : Plantes">
             <table className="table">
               <thead>
                 <tr>

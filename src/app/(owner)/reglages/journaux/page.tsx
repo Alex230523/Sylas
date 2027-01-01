@@ -98,7 +98,7 @@ function AuditTable({ rows }: { rows: Awaited<ReturnType<typeof listAudit>> }) {
   if (!rows.length) return <Empty>Aucune entrée d&apos;audit.</Empty>;
   return (
     <>
-      <div className="table-wrap">
+      <div className="table-wrap" tabIndex={0} role="group" aria-label="Tableau : Journal d'audit, les plus récents d'abord">
         <table className="table">
           <caption className="sr">Journal d&apos;audit, les plus récents d&apos;abord</caption>
           <thead>

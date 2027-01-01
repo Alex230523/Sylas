@@ -160,7 +160,7 @@ export default async function AiSettingsPage() {
           {calls.length === 0 ? (
             <p className="empty">Aucun appel pour l&apos;instant.</p>
           ) : (
-            <div className="table-wrap">
+            <div className="table-wrap" tabIndex={0} role="group" aria-label="Tableau : Derniers appels">
               <table className="table">
                 <thead>
                   <tr>

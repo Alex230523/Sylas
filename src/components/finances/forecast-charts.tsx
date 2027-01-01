@@ -209,7 +209,7 @@ export function BalanceCurve({ projection }: { projection: Projection }) {
       </figcaption>
       <details className="tiny">
         <summary>Voir les valeurs</summary>
-        <div className="table-wrap">
+        <div className="table-wrap" tabIndex={0} role="group" aria-label="Tableau : Solde jour par jour, réel puis prévu">
           <table className="table">
             <caption className="sr">Solde jour par jour, réel puis prévu</caption>
             <thead>

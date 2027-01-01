@@ -272,7 +272,7 @@ export default async function SystemPage() {
           <LinkButton href="/reglages/journaux">Tout le journal</LinkButton>
         </Panel>
         <Panel id="feuille-de-route" title="Feuille de route" aside={`${modules.length} modules`} span={8}>
-          <div className="table-wrap">
+          <div className="table-wrap" tabIndex={0} role="group" aria-label="Tableau : Modules de SYLAS par lot">
             <table className="table">
               <caption className="sr">Modules de SYLAS par lot</caption>
               <thead>

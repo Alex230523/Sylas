@@ -128,7 +128,7 @@ export default async function StreameoPage({ searchParams }: { searchParams: Pro
             {history.length === 0 ? (
               <Empty>Aucune vidéo finie pour l&apos;instant.</Empty>
             ) : (
-              <div className="table-wrap">
+              <div className="table-wrap" tabIndex={0} role="group" aria-label="Tableau : Vidéos finies, la plus récente d'abord">
                 <table className="table">
                   <caption className="sr">Vidéos finies, la plus récente d&apos;abord</caption>
                   <thead>

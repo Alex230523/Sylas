@@ -102,7 +102,7 @@ export default async function SportSettingsPage({
             {receipts.length === 0 ? (
               <Empty>Rien reçu pour l&apos;instant.</Empty>
             ) : (
-              <div className="table-wrap">
+              <div className="table-wrap" tabIndex={0} role="group" aria-label="Tableau : Derniers envois d'Apple Santé">
                 <table className="table">
                   <caption className="sr">Derniers envois d&apos;Apple Santé</caption>
                   <thead>

@@ -310,7 +310,12 @@ export function PinTravelerImport({ depositId }: { depositId?: string } = {}) {
           {preview.anomalies.length > 0 && (
             <details open={preview.anomalies.some((a) => a.severity !== "info")}>
               <summary>Points signalés ({preview.anomalies.length})</summary>
-              <div className="table-wrap">
+              <div
+                className="table-wrap"
+                tabIndex={0}
+                role="group"
+                aria-label="Tableau : Anomalies de l'export : fichier, ligne, cause et correction possible"
+              >
                 <table className="table">
                   <caption className="sr">Anomalies de l&apos;export : fichier, ligne, cause et correction possible</caption>
                   <thead>
