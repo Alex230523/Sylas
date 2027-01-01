@@ -5,6 +5,7 @@ import { receiveThreads } from "../../src/domains/messages/bridge";
 import { relayBatchInput } from "../../src/domains/messages/threads";
 import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
+import { moreAction } from "../support/messages-actions";
 
 /**
  * Communication V7, étape 09E (MSG9) : règles d'alerte et aperçu de la règle gagnante, tranquillité, état des
@@ -180,7 +181,7 @@ test("dans la conversation : glisser pour répondre, appui long et bouton pour l
   await expect(page.getByLabel(/^Message à /)).toBeFocused();
   await capture("v7-messages-conversation");
 
-  await page.getByRole("button", { name: "Infos" }).click();
+  await moreAction(page, "Infos");
   await page.getByRole("tab", { name: "Alertes" }).click();
   await expect(page.getByLabel("Alerte pour cette conversation")).toHaveValue("silent");
   await page.getByRole("button", { name: "Fermer" }).click();
@@ -188,7 +189,7 @@ test("dans la conversation : glisser pour répondre, appui long et bouton pour l
   // Attendre la réponse du serveur avant de changer de page : sinon la navigation coupe la requête en route et
   // la conversation n'est pas archivée (échec sur main le 29/12/2026).
   const archived = page.waitForResponse((response) => response.url().endsWith("/api/messages/fils/classement"));
-  await page.getByRole("button", { name: "Archiver", exact: true }).click();
+  await moreAction(page, "Archiver");
   expect((await archived).ok()).toBe(true);
   await page.goto("/messages?vue=archivees");
   await expect(row("Iris Alerte")).toBeVisible();

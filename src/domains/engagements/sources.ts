@@ -66,7 +66,7 @@ export async function messageTexts(
               a.platform, t.person_id, pi.title AS person, t.context_id
          FROM message_entries e JOIN message_threads t ON t.id = e.thread_id JOIN message_accounts a ON a.id = t.account_id
          LEFT JOIN items pi ON pi.id = t.person_id AND pi.archived_at IS NULL
-        WHERE e.deleted_at IS NULL AND e.kind IN ('text', 'media') AND t.excluded_at IS NULL AND NOT t.private_mode
+        WHERE e.deleted_at IS NULL AND e.kind IN ('text', 'media') AND t.excluded_at IS NULL AND NOT t.private_mode AND t.muted_at IS NULL
           AND e.sent_at > $1 AND ($2::uuid IS NULL OR e.thread_id = $2)
         ORDER BY t.kind = 'channel', e.sent_at DESC, e.sort_key DESC LIMIT ${MESSAGE_LIMIT}) x ORDER BY x.sent_at DESC, x.sort_key DESC`,
       [options.since, options.threadId ?? null],

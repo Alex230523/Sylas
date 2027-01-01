@@ -3,6 +3,7 @@ import { createCaptureToken, revokeCaptureToken } from "../../src/domains/tasks/
 import { createPool, type Pool } from "../../src/lib/db";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
+import { moreAction } from "../support/messages-actions";
 
 /**
  * Communication V7, étape 15A : enregistrer une bulle et y revenir, suivre une citation loin dans le fil, filtrer un
@@ -100,7 +101,7 @@ test("une citation mène au message d'origine, plus haut que la page affichée, 
 });
 
 test("filtrer le groupe : réponses à mes messages, une personne, dates ; ce qui n'est pas transmis est dit", async () => {
-  await page.getByRole("button", { name: "Filtrer", exact: true }).click();
+  await moreAction(page, "Filtrer");
   const dialog = page.getByRole("dialog", { name: "Filtrer la conversation" });
   await expect(dialog.getByRole("listitem")).toHaveCount(1);
   await expect(dialog.getByRole("listitem")).toContainText("Moi, je les prends demain.");
@@ -151,7 +152,7 @@ test("deux projets pour une conversation : choisie dans Infos, visible dans chac
   await openThread();
   const infos = page.getByRole("dialog", { name: GROUP });
   const openProjects = async () => {
-    await page.getByRole("button", { name: "Infos", exact: true }).click();
+    await moreAction(page, "Infos");
     await infos.getByRole("tab", { name: "Projets" }).click();
   };
   await openProjects();

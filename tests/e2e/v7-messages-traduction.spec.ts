@@ -125,9 +125,14 @@ test("un message : sa traduction, sa langue, l'original à un appui ; une langue
 });
 
 test("tout le fil : le choix se garde, le français reste, ce qui manque est dit", async () => {
+  // « Traduire ce fil » est rangé derrière « Plus d'actions » : on l'ouvre pour lire son état, puis pour le changer.
+  const more = page.getByRole("button", { name: "Plus d'actions" });
+  await more.click();
   await expect(whole()).toHaveAttribute("aria-pressed", "false");
   await whole().click();
+  await more.click();
   await expect(whole()).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
   await page.reload();
   await expect(row(FR)).toBeVisible();
   await expect(row("L'entraînement de demain est annulé.")).toContainText("À vérifier dans l'original : 19, Thomas");

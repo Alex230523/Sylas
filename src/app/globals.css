@@ -3026,6 +3026,62 @@ a.chip[aria-current="page"] {
   gap: 10px;
   min-width: 0;
 }
+.recap-options > summary {
+  list-style: none;
+  width: fit-content;
+}
+.recap-options > summary::-webkit-details-marker {
+  display: none;
+}
+.recap-options[open] > summary {
+  margin-bottom: 12px;
+}
+.recap-card-actions {
+  flex-wrap: nowrap;
+  align-items: center;
+  margin-left: auto;
+}
+.recap-reply {
+  margin-top: 4px;
+}
+.thread-links > summary {
+  list-style: none;
+  width: fit-content;
+}
+.thread-links > summary::-webkit-details-marker {
+  display: none;
+}
+.thread-links[open] > summary {
+  margin-bottom: 12px;
+}
+/* Boutons à icône de l'en-tête d'une conversation (1er janvier 2027) : ronds, 44 px, l'icône se remplit quand c'est actif. */
+.tool-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+  transition: background-color var(--t-hover) var(--ease);
+}
+.tool-button:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+.tool-button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.tool-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.thread-conv-icons {
+  margin-left: auto;
+}
 .thread-conv-tools {
   display: grid;
   gap: 8px;
@@ -3320,15 +3376,23 @@ a.chip[aria-current="page"] {
   border: 1px solid var(--border);
   border-radius: 16px;
   background: var(--panel);
+  grid-template-columns: minmax(0, 1fr);
 }
 .recap-card > p {
   margin: 0;
 }
 .recap-card-head {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  /* Une ligne par conversation (1er janvier 2027) : les boutons à droite, ou dessous quand la place manque. */
+  display: flex;
+  flex-wrap: wrap;
   gap: 12px;
-  align-items: start;
+  align-items: flex-start;
+}
+.recap-card-head > .grow {
+  flex: 1 1 220px;
+  /* Un titre long se coupe au lieu d'élargir la carte. */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .recap-card-title {
   margin: 0;

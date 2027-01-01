@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { conversations, initialFilter, inView, matches, restoredFilter, toggled, type Conversation } from "@/domains/messages/inbox";
+import {
+  conversations,
+  initialFilter,
+  inView,
+  navCounts,
+  matches,
+  restoredFilter,
+  toggled,
+  type Conversation,
+} from "@/domains/messages/inbox";
 
 /** Communication V7, étape 05C (MSG5) : les vues du menu de Messages et l'ordre de la liste. */
 const base: Conversation = {
@@ -29,6 +38,21 @@ describe("inView", () => {
     expect(inView(base, { view: "a-repondre" })).toBe(true);
     expect(inView({ ...base, lastFromMe: true }, { view: "a-repondre" })).toBe(false);
     expect(inView({ ...base, threadId: undefined, channel: "Slack" }, { view: "a-repondre" })).toBe(true);
+  });
+  it("en sourdine : seulement dans sa vue, dans aucune autre ni aucun compteur", () => {
+    const muted = { ...base, muted: true, unread: 2 };
+    expect(inView(muted, { view: "tous" })).toBe(false);
+    expect(inView(muted, { view: "non-lus" })).toBe(false);
+    expect(inView(muted, { view: "a-repondre" })).toBe(false);
+    expect(inView(muted, { view: "sourdine" })).toBe(true);
+    expect(inView(base, { view: "sourdine" })).toBe(false);
+    // Archivée ET en sourdine : elle reste dans les archives.
+    expect(inView({ ...muted, archived: true }, { view: "archivees" })).toBe(true);
+    expect(inView({ ...muted, archived: true }, { view: "sourdine" })).toBe(false);
+    const counts = navCounts([muted, { ...base, key: "thread/autre", unread: 1 }]);
+    expect(counts.views.tous).toBe(1);
+    expect(counts.views.sourdine).toBe(1);
+    expect(counts.platforms[base.channel as keyof typeof counts.platforms]).toBe(1);
   });
   it("Sans classement : ni projet ni catégorie", () => {
     expect(inView(base, { view: "sans-classement" })).toBe(true);

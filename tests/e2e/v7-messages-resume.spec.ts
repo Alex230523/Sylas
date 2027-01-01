@@ -115,12 +115,12 @@ test("premier accès : le résumé des 24 dernières heures, une carte par fil, 
   await expect(cardOf(noe)).toContainText("Répondu ensuite");
   const titles = await recap().locator(".recap-card-title").allInnerTexts();
   expect(titles.indexOf(salle)).toBeLessThan(titles.indexOf(noe));
-  // Deux extraits visibles, le reste au clic.
+  // Une ligne par conversation : le dernier extrait visible, le reste au clic.
   await expect(
     cardOf(salle)
       .getByRole("list", { name: `Extraits de ${salle}` })
       .getByRole("listitem"),
-  ).toHaveCount(2);
+  ).toHaveCount(1);
   await cardOf(salle)
     .getByRole("button", { name: /Voir l'extrait/ })
     .click();
@@ -191,6 +191,50 @@ test("le repère avance après une consultation ; le message suivant fait le ré
   await page.goto("/messages?periode=precedent");
   await expect(recap().getByText("Résumé précédent", { exact: false }).first()).toBeVisible();
   await expectNoA11yViolations(page);
+});
+
+test("une ligne par conversation : répondre sur place, « Lu » la retire, une conversation en sourdine n'y entre plus", async () => {
+  await relay([{ chat: "e2e-05d-noe", text: "Tu viens samedi ? (ligne e2e-05d)" }]);
+  await page.goto("/messages?periode=24h");
+  await expect(cardOf(noe)).toContainText("Tu viens samedi ? (ligne e2e-05d)");
+  // La flèche ouvre l'éditeur de réponse sous la ligne, sans quitter le résumé ; elle le referme aussi.
+  const arrow = cardOf(noe).getByRole("button", { name: `Répondre ici : ${noe}` });
+  await arrow.click();
+  const reply = cardOf(noe).getByRole("region", { name: /^Répondre : / });
+  await expect(reply.getByRole("textbox").first()).toBeFocused();
+  await expect(recap()).toBeVisible();
+  await expectNoA11yViolations(page);
+  await capture("reponse-sur-place");
+  await arrow.click();
+  await expect(reply).toHaveCount(0);
+
+  // « Lu » : la conversation est marquée lue et sort du résumé, y compris après un rechargement.
+  await cardOf(noe).getByRole("button", { name: /^✓ Lu/ }).click();
+  await expect(cardOf(noe)).toHaveCount(0);
+  await page.goto("/messages?periode=24h");
+  await expect(cardOf(noe)).toHaveCount(0);
+  // Rien n'est supprimé : « Afficher aussi… » la remontre.
+  await recap()
+    .getByRole("button", { name: /^Afficher aussi/ })
+    .click();
+  await expect(cardOf(noe)).toHaveCount(1);
+
+  // En sourdine : un nouveau message n'entre plus dans le résumé ; la conversation reste lisible sous « En sourdine ».
+  await pool.query(
+    `UPDATE message_threads SET muted_at = now() WHERE kind = 'direct' AND account_id IN
+       (SELECT t.account_id FROM message_threads t JOIN message_entries e ON e.thread_id = t.id WHERE e.sort_key = $1)`,
+    [FIRST_SALLE_KEY],
+  );
+  await relay([{ chat: "e2e-05d-noe", text: "Toujours là ? (sourdine e2e-05d)" }]);
+  await page.goto("/messages?periode=24h");
+  await expect(recap()).toBeVisible();
+  await expect(recap().getByText("Toujours là ? (sourdine e2e-05d)")).toHaveCount(0);
+  const nav = page.getByRole("navigation", { name: "Vues des messages" });
+  await nav.getByRole("link", { name: /^En sourdine/ }).click();
+  await expect(
+    page.getByRole("region", { name: "Conversations" }).getByRole("button", { name: new RegExp(noe.replace(/[()]/g, "\\$&")) }),
+  ).toBeVisible();
+  await pool.query(`UPDATE message_threads SET muted_at = NULL`);
 });
 
 test("sur téléphone : le résumé d'abord, les conversations à un geste", async () => {

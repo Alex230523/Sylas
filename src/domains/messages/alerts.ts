@@ -145,7 +145,8 @@ export async function alertThreads(
   let grouped = false;
   for (const [id, sentAt] of fresh) {
     const thread = await getThread(db, keys, id);
-    if (!thread) continue;
+    // Une conversation en sourdine ne sonne jamais, quelle que soit la règle.
+    if (!thread || thread.muted) continue;
     // Le Mac se réveille : ce qui date ne sonne pas conversation par conversation, et ce qui est arrivé pendant une
     // période de tranquillité ne sonne pas non plus une fois celle-ci finie.
     const sent = new Date(sentAt);

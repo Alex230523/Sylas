@@ -71,6 +71,8 @@ export type RecapCard = {
   demands: Demand[];
   /** Les messages de ce lot, pour « Marquer les messages résumés comme lus » (jamais un message arrivé depuis). */
   entryIds: string[];
+  /** Tout ce lot est déjà lu (« Lu » du résumé, ou la conversation ouverte depuis) : l'écran ne le montre plus d'office. */
+  read: boolean;
 };
 
 export type Recap = {
@@ -132,9 +134,10 @@ export async function buildRecap(
       context_id: string | null;
       categories: string[];
       answered: boolean;
+      read: boolean;
     }>(
       `SELECT e.id, e.thread_id, e.content_encrypted, e.sent_at, e.received_at, e.kind, t.title_encrypted, t.kind AS thread_kind,
-              a.platform, t.context_id,
+              a.platform, t.context_id, (t.read_sort_key IS NOT NULL AND e.sort_key <= t.read_sort_key) AS read,
               coalesce((SELECT array_agg(c.category_id ORDER BY c.category_id) FROM message_thread_categories c WHERE c.thread_id = t.id), '{}') AS categories,
               EXISTS (SELECT 1 FROM message_entries o WHERE o.thread_id = t.id AND o.direction = 'out' AND o.deleted_at IS NULL
                         AND o.sort_key > (SELECT max(i.sort_key) FROM message_entries i WHERE i.thread_id = t.id AND i.direction = 'in'
@@ -143,7 +146,7 @@ export async function buildRecap(
          JOIN message_threads t ON t.id = e.thread_id
          JOIN message_accounts a ON a.id = t.account_id
         WHERE e.direction = 'in' AND e.deleted_at IS NULL AND e.received_at > $1 AND e.received_at <= $2
-          AND t.excluded_at IS NULL AND NOT t.private_mode
+          AND t.excluded_at IS NULL AND NOT t.private_mode AND t.muted_at IS NULL
           AND e.sent_at > e.received_at - make_interval(days => $3)
         ORDER BY e.sort_key, e.id`,
       [from, until, HISTORY_GAP_DAYS],
@@ -192,7 +195,10 @@ export async function buildRecap(
         changes: [],
         demands: [],
         entryIds: [],
+        read: true,
       } satisfies RecapCard);
+    // Un seul message non lu suffit : la conversation reste dans le résumé.
+    if (!r.read) card.read = false;
     card.incoming++;
     card.entryIds.push(r.id);
     if (r.received_at > card.lastAt) card.lastAt = r.received_at;
@@ -278,6 +284,8 @@ export async function buildRecap(
       changes: [],
       demands: [],
       entryIds: [],
+      // Un message Slack en attente n'a pas d'état « lu » : il reste tant qu'il attend.
+      read: false,
     });
   }
   // Ce qu'on demande à Alex, puis ce qui attend une réponse, puis le plus récent ; une seule carte par fil, déjà dédoublonnée.

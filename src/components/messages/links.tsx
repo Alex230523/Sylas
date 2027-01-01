@@ -15,8 +15,11 @@ export function MessageLinks({ item, contacts, contexts }: { item: Conversation;
   const chosen = contacts.find((p) => p.id === person);
   const options = contacts.filter((p) => p.id === person || p.label.toLowerCase().includes(term.trim().toLowerCase()));
   return (
-    <details>
-      <summary style={{ cursor: "pointer" }}>Contact, contexte et échéance</summary>
+    <details className="thread-links">
+      {/* Sans fiche reliée, le bouton dit ce qu'il y a à faire en premier. */}
+      <summary className="btn small">
+        {item.personId ? "Contact, contexte et échéance" : "Relier à une fiche, contexte et échéance"}
+      </summary>
       <form
         className="stack"
         onSubmit={(event) => {

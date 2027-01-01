@@ -134,6 +134,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
   const counts = navCounts(items);
   const pinned = items.filter((r) => r.pinned && !r.archived);
   const archived = items.filter((r) => r.archived).length;
+  const muted = items.filter((r) => r.muted && !r.archived).length;
   const href = (patch: Record<string, string | undefined>) => {
     const next = new URLSearchParams();
     for (const [k, v] of Object.entries(patch)) if (v) next.set(k, v);
@@ -199,12 +200,13 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
         state: d.state,
       })),
       entryIds: c.entryIds,
+      read: c.read,
     })),
   };
   const menu = (
     <nav className="mail-nav messages-nav" aria-label="Vues des messages">
       <ul className="mail-nav-list">
-        {MESSAGE_VIEWS.filter((v) => v !== "sans-classement" && v !== "archivees").map((v) => (
+        {MESSAGE_VIEWS.filter((v) => v !== "sans-classement" && v !== "archivees" && v !== "sourdine").map((v) => (
           <li key={v}>{navLink({ vue: v === "tous" ? undefined : v }, MESSAGE_VIEW_LABELS[v], counts.views[v])}</li>
         ))}
       </ul>
@@ -268,6 +270,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
             <span className="truncate">Promesses et changements</span>
           </Link>
         </li>
+        {(muted > 0 || view === "sourdine") && <li>{navLink({ vue: "sourdine" }, MESSAGE_VIEW_LABELS.sourdine)}</li>}
         {(archived > 0 || view === "archivees") && <li>{navLink({ vue: "archivees" }, MESSAGE_VIEW_LABELS.archivees)}</li>}
       </ul>
     </nav>
