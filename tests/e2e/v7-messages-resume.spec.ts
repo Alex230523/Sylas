@@ -231,9 +231,7 @@ test("une ligne par conversation : répondre sur place, « Lu » la retire, une 
   await expect(recap().getByText("Toujours là ? (sourdine e2e-05d)")).toHaveCount(0);
   const nav = page.getByRole("navigation", { name: "Vues des messages" });
   await nav.getByRole("link", { name: /^En sourdine/ }).click();
-  await expect(
-    page.getByRole("region", { name: "Conversations" }).getByRole("button", { name: new RegExp(noe.replace(/[()]/g, "\\$&")) }),
-  ).toBeVisible();
+  await expect(page.getByRole("region", { name: "Conversations" }).getByRole("button").filter({ hasText: noe })).toBeVisible();
   await pool.query(`UPDATE message_threads SET muted_at = NULL`);
 });
 
