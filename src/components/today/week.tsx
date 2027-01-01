@@ -75,7 +75,7 @@ export function WeekPanel({
           ))}
         </ul>
       )}
-      <div className="table-wrap">
+      <div className="table-wrap" tabIndex={0} role="group" aria-label="Tableau : Ma semaine">
         <ol className="week-grid">
           {week.map((d) => (
             <li key={d.day} data-day={d.day} data-today={d.day === today || undefined} data-loaded={d.loaded || undefined}>

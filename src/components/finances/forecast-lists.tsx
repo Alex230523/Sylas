@@ -114,7 +114,7 @@ export function SubscriptionSchedule({ subscriptions }: { subscriptions: Subscri
       <p>
         <b className="mono">{formatCents(Math.round(yearly / 12))}</b> par mois · <span className="mono">{formatCents(yearly)}</span> par an
       </p>
-      <div className="table-wrap">
+      <div className="table-wrap" tabIndex={0} role="group" aria-label="Tableau : Abonnements détectés, du plus proche au plus lointain">
         <table className="table">
           <caption className="sr">Abonnements détectés, du plus proche au plus lointain</caption>
           <thead>

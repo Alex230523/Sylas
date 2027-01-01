@@ -113,7 +113,7 @@ export default async function HomesteadPage() {
           {byZone.length === 0 ? (
             <Empty>Aucun espace rattaché à une zone pour l&apos;instant.</Empty>
           ) : (
-            <div className="table-wrap">
+            <div className="table-wrap" tabIndex={0} role="group" aria-label="Tableau : Zones et systèmes">
               <table className="table">
                 <thead>
                   <tr>
