@@ -142,6 +142,9 @@ test("ajoute une passkey, ce qui ouvre la page Aujourd'hui", async () => {
   await page.getByRole("link", { name: "Base en ligne" }).click();
   await expect(page).toHaveURL(/\/reglages\/systeme$/);
   await expect(page.getByRole("heading", { name: "Système", level: 1 })).toBeVisible();
+  // 01/01/2027 : l'état en haut ; pages lentes, journal et feuille de route dans « Avancé », replié sauf page lente.
+  const advanced = page.locator("details.settings-advanced");
+  if ((await advanced.getAttribute("open")) === null) await advanced.locator("summary").click();
   for (const panel of ["Système", "Événements", "Contextes", "Sécurité", "Feuille de route", "Connecteurs"]) {
     await expect(page.getByRole("heading", { name: new RegExp(`^${panel}`), level: 2 })).toBeVisible();
   }
