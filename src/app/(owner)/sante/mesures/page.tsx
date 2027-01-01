@@ -1,7 +1,7 @@
 import Link from "@/components/link";
 import { formatDay, formatTime } from "@/components/format";
 import { AddMenu, DialogButton } from "@/components/add-menu";
-import { Empty, Panel } from "@/components/hud";
+import { Empty, Panel, LinkButton, LinkButtons } from "@/components/hud";
 import { ReconfirmIdentity } from "@/components/auth/reconfirm";
 import { TrendChart } from "@/components/charts/trend-chart";
 import { audit } from "@/lib/audit/audit";
@@ -310,18 +310,10 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
           </p>
         </div>
         <div className="cluster">
-          <Link className="lnk" href="/sante/mesures/rapport">
-            Rapport de suivi →
-          </Link>
-          <Link className="lnk" href="/sante">
-            Dossier de santé →
-          </Link>
-          <Link className="lnk" href="/sante/appareils">
-            Appareils →
-          </Link>
-          <Link className="lnk" href="/reglages/sport">
-            Brancher Apple Santé →
-          </Link>
+          <LinkButton href="/sante/mesures/rapport">Rapport de suivi</LinkButton>
+          <LinkButton href="/sante">Dossier de santé</LinkButton>
+          <LinkButton href="/sante/appareils">Appareils</LinkButton>
+          <LinkButton href="/reglages/sport">Brancher Apple Santé</LinkButton>
           <AddMenu
             entries={[
               {
@@ -338,7 +330,8 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
         </div>
       </div>
 
-      <nav className="cluster" aria-label="Sections de la page">
+      {/* 01/01/2027 : les sauts dans la page sont des boutons, sur une ligne qui défile si l'écran est étroit. */}
+      <LinkButtons label="Sections de la page">
         {[
           ["t-courbes", "Évolution"],
           ["t-composition", "Composition corporelle"],
@@ -349,11 +342,11 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
           ["t-tuiles", "Tuiles d'Aujourd'hui"],
           ["t-jours", "30 derniers jours"],
         ].map(([id, label]) => (
-          <a key={id} className="lnk" href={`#${id}`}>
+          <LinkButton key={id} href={`#${id}`}>
             {label}
-          </a>
+          </LinkButton>
         ))}
-      </nav>
+      </LinkButtons>
 
       <section className="panel stack" aria-labelledby="t-courbes">
         <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>

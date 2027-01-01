@@ -24,8 +24,13 @@ Demande d'Alex : il n'aime pas les mots bleus (avec ou sans flèche) qui servent
 
 Le test voit la classe `lnk` et les flèches. Il ne voit pas un lien seul écrit sans classe et sans flèche : pour celui-là, c'est la règle écrite et la relecture qui comptent.
 
+## Lot 3, même jour : Santé (après la fusion de #382)
+
+- Santé (accueil), Dossier médical, Mesures, Rapport, Import, Appareils : raccourcis d'en-tête, retours, « tout voir » des blocs. Sur **Mesures**, les neuf sauts vers une partie de la page sont des boutons (une ligne qui défile sur téléphone).
+- Restés du texte : les sources d'un appareil (des noms dans une liste) et le numéro d'un contact d'urgence.
+- Plafonds du test : 48 liens `lnk`, 30 libellés à flèche.
+
 ## Reste à faire
 
-- Santé (accueil, Mesures, Dossier, Appareils) : **après la fusion de #382**, qui modifie les mêmes pages (boutons « + Ajouter » et fenêtres, autre session).
-- Agenda et Tâches après #385 ; Messages et Mails après #383 et #388 ; Inventaire et Sport après #380.
-- Puis Homestead, Hall of Fame, Hub, le reste. À chaque lot, baisser les plafonds.
+- Agenda et Tâches (#385 fusionnée), Messages (#383 fusionnée ; #388 encore ouverte), Mails, Inventaire et Sport (#380 fusionnée), Homestead, Hall of Fame, Hub. À chaque lot, baisser les plafonds.
+- Les Réglages sont en cours de réorganisation par une autre session (#390) : ne plus y toucher ici avant sa fusion.

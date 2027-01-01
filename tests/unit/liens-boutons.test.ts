@@ -11,9 +11,9 @@ import { describe, expect, it } from "vitest";
  * échoue, un lien texte seul vient d'être ajouté : le remplacer par `LinkButton`. Quand un lot en convertit,
  * baisser le plafond dans la même pull request, jusqu'à zéro.
  */
-/** Mesurés le 1er janvier 2027, après la conversion de Contacts, Réglages, Documents, Finances et Aujourd'hui. */
-const TEXT_LINKS_MAX = 68;
-const ARROW_LABELS_MAX = 49;
+/** Mesurés le 1er janvier 2027, après la conversion de Contacts, Réglages, Documents, Finances, Aujourd'hui et Santé. */
+const TEXT_LINKS_MAX = 48;
+const ARROW_LABELS_MAX = 30;
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
