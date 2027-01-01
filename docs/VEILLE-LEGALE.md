@@ -17,6 +17,7 @@ Deux parts, pour que le contrôle ne dépende pas d'un agent en particulier.
 
 - Chaque passage noté est gardé (`legal_reviews`) et donne une **notification**, même quand rien ne change : « Veille légale 2027 : rien ne change », ou « … : 2 modifications proposées ».
 - La règle d'Automatisations **« Veille légale : contrôle de janvier manquant »** regarde chaque matin : sans passage noté pour l'année, elle prévient Alex à partir du 27 janvier, puis une seconde fois à partir du 10 février. Agent débranché, Mac éteint, tâche planifiée supprimée : SYLAS le dit.
+- Un contrôle fait à la main se note dans **Automatisations**, sur la carte de cette règle : bouton « J'ai fait le contrôle de AAAA » (sans notification). La carte dit aussi quand le contrôle de l'année a été noté.
 - SYLAS ne fait lui-même aucune requête externe.
 
 Ce sont des repères à vérifier avec un comptable ou un juriste, pas un conseil. Une valeur introuvable sur une source officielle n'est ni devinée ni calculée : elle est dite « pas encore publiée ».

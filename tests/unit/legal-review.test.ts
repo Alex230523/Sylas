@@ -27,7 +27,7 @@ describe("veille légale", () => {
   });
 
   it("l'entrée : une année et des comptes, zéro par défaut ; ni montant ni texte", () => {
-    expect(legalReviewSchema.parse({ year: 2027 })).toEqual({ year: 2027, proposals: 0, pending: 0, unverified: 0 });
+    expect(legalReviewSchema.parse({ year: 2027 })).toEqual({ year: 2027, proposals: 0, pending: 0, unverified: 0, byHand: false });
     expect(legalReviewSchema.safeParse({ year: 1999 }).success).toBe(false);
     expect(legalReviewSchema.safeParse({ year: 2027, proposals: -1 }).success).toBe(false);
     expect(legalReviewSchema.safeParse({ year: 2027, pending: 101 }).success).toBe(false);

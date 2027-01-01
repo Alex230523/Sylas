@@ -77,6 +77,14 @@ describe("noter un passage", () => {
     expect(sent.body).toContain("3 repères n'ont pas pu être vérifiés");
   });
 
+  it("noté à la main par Alex : la trace, sans notification ; le rappel ne part plus", async () => {
+    const before = (await notifications()).length;
+    await runAction(db.pool, { kind: "owner" }, "tasks.legal_review.record", { year: 2035, byHand: true });
+    expect(await lastLegalReview(db.pool, 2035)).toMatchObject({ year: 2035, proposals: 0 });
+    expect((await notifications()).length).toBe(before);
+    expect(await remindMissingLegalReview(db.pool, "2035-01-27")).toEqual({ notified: false, reason: "fait" });
+  });
+
   it("une entrée hors bornes est refusée, rien n'est écrit", async () => {
     const before = (await db.pool.query("SELECT count(*)::int AS n FROM legal_reviews")).rows[0].n;
     await expect(runAction(db.pool, { kind: "owner" }, "tasks.legal_review.record", { year: 1990 })).rejects.toThrow();

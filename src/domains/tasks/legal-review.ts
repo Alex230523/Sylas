@@ -23,6 +23,8 @@ export const legalReviewSchema = z.object({
   pending: count.default(0),
   /** Repères que le passage n'a pas pu vérifier. */
   unverified: count.default(0),
+  /** Noté par Alex lui-même, depuis l'écran : pas de notification, il vient de cliquer. */
+  byHand: z.boolean().default(false),
 });
 
 export type LegalReview = { year: number; reviewedOn: string; proposals: number; pending: number; unverified: number };
@@ -68,6 +70,8 @@ export async function recordLegalReview(
       data.unverified > 0 ? `${plural(data.unverified, "repère n'a pas pu être vérifié", "repères n'ont pas pu être vérifiés")}.` : null,
       "Le détail est dans la tâche « Veille légale » du jour.",
     ].filter(Boolean);
+    if (data.byHand)
+      return { year: data.year, reviewedOn: today, proposals: data.proposals, pending: data.pending, unverified: data.unverified };
     await notify(client, {
       level: data.proposals > 0 ? "warning" : "info",
       title: legalReviewTitle(data),
@@ -123,8 +127,8 @@ export async function remindMissingLegalReview(
   await notify(db, {
     level: "warning",
     title: `Veille légale ${year} : le contrôle de janvier n'a pas eu lieu`,
-    body: "Aucun passage n'est noté cette année : les plafonds et repères légaux de SYLAS n'ont pas été relus. Relance la tâche planifiée de ton agent, ou fais le contrôle à la main avec le registre docs/VEILLE-LEGALE.md.",
-    href: "/projets/tigerstorm#defraiements",
+    body: "Aucun passage n'est noté cette année : les plafonds et repères légaux de SYLAS n'ont pas été relus. Relance la tâche planifiée de ton agent, ou fais le contrôle à la main avec le registre docs/VEILLE-LEGALE.md, puis note-le dans Automatisations.",
+    href: "/automatisations#veille-legale-manquante",
     source: LEGAL_REVIEW_SOURCE,
     dedupeKey,
   });
