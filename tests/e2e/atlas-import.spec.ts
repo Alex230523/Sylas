@@ -10,7 +10,7 @@ import { saveTrack } from "../../src/domains/sport/treks";
 import { archiveItem, createItem } from "../../src/lib/items/items";
 import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
-import { closeWindow, openOnly } from "./fenetres";
+import { closeWindow, openAdd, openFrom, openOnly } from "./fenetres";
 
 /**
  * Atlas (24/12/2026), parcours « Importer » : de la carte au bouton Importer,
@@ -324,9 +324,9 @@ test("réseau et bilan : un accompagnant noté, la personne placée une fois, le
     .click();
   const companions = page.locator("#accompagnants");
   await expect(companions).toContainText("Personne de noté");
-  await companions.getByText("Noter un accompagnant").click();
-  await companions.getByLabel("Personne du carnet").selectOption({ label: "Ada Fictive" });
-  await companions.getByRole("button", { name: "Noter l'accompagnant" }).click();
+  const note = await openAdd(page, "Un accompagnant");
+  await note.getByLabel("Personne du carnet").selectOption({ label: "Ada Fictive" });
+  await note.getByRole("button", { name: "Noter l'accompagnant" }).click();
   await expect(companions.getByRole("link", { name: "Ada Fictive" })).toBeVisible();
   await expect(companions).toContainText("tout le voyage");
   await expectNoA11yViolations(page);
@@ -988,16 +988,17 @@ test("voyage : un budget dans une autre monnaie se compare aux dépenses au taux
   try {
     await page.goto(`/voyages/${tripId}`);
     const budget = page.locator("#budget");
-    const edit = page.locator("#modifier");
+    const openEdit = () => openFrom(page, page.getByRole("button", { name: "Modifier le voyage" }));
     await expect(budget).toContainText(/sur 5.000,00.€ prévus/);
     // En euros, pas de case pour le taux.
+    let edit = await openEdit();
     await expect(edit.getByLabel(/^Taux/)).toHaveCount(0);
 
     await edit.getByLabel("Monnaie du budget").fill("mad");
     await edit.getByLabel("Taux : 1 MAD vaut combien d'euros ?").fill("0,0925");
     await edit.getByLabel("Jour de ce taux").fill("2022-04-28");
     await edit.getByRole("button", { name: "Enregistrer", exact: true }).click();
-    await expect(edit.getByText("Voyage enregistré.")).toBeVisible();
+    await expect(page.getByText("Voyage enregistré.")).toBeVisible();
     await expect(budget).toContainText(/sur 462,50.€ prévus/);
     await expect(budget).toContainText(/Budget de 5.000.MAD/);
     await expect(budget).toContainText(/1.MAD = 0,0925.€, le jeu\. 28 avr\./);
@@ -1005,11 +1006,13 @@ test("voyage : un budget dans une autre monnaie se compare aux dépenses au taux
     await expectNoA11yViolations(page);
 
     // Le taux retiré : la page ne compare plus, et le dit.
+    edit = await openEdit();
     await edit.getByLabel("Taux : 1 MAD vaut combien d'euros ?").fill("");
     await edit.getByRole("button", { name: "Enregistrer", exact: true }).click();
     await expect(budget).toContainText("Pas de taux noté pour cette monnaie");
     await expect(budget.getByRole("img")).toHaveCount(0);
     await page.reload();
+    edit = await openEdit();
     await expect(edit.getByLabel("Monnaie du budget")).toHaveValue("MAD");
     await expect(edit.getByLabel("Taux : 1 MAD vaut combien d'euros ?")).toHaveValue("");
     expect(errors).toEqual([]);

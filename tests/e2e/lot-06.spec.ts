@@ -16,7 +16,7 @@ import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_FAKE_AI_URL, E2E_OWNER_STATE } f
 import { FakeAnthropicRemote, reply } from "../support/fake-anthropic";
 import { FAKE_IMMICH_KEY, FakeImmich } from "../support/fake-immich";
 import { expectNoA11yViolations } from "./a11y";
-import { openOnly } from "./fenetres";
+import { openAdd, openOnly } from "./fenetres";
 
 /**
  * Parcours du lot 6 (mémoire de vie) : un voyage préparé (checklist,
@@ -40,13 +40,6 @@ let page: Page;
 let pool: Pool;
 let immich: FakeImmich;
 let tripUrl = "";
-
-/** Ouvre un bloc repliable (<details>) d'après son résumé, s'il est fermé. */
-async function openDetails(summary: string) {
-  const details = page.locator("details", { has: page.locator("summary", { hasText: summary }) }).first();
-  if (!(await details.evaluate((d) => (d as HTMLDetailsElement).open))) await details.locator("summary").click();
-  return details;
-}
 
 test.beforeAll(async ({ browser }) => {
   const context = await browser.newContext({
@@ -83,7 +76,7 @@ test("voyage : préparé avec sa checklist, son itinéraire et son carnet", asyn
   await expect(checklist.getByRole("link", { name: "Vérifier la validité des papiers d'identité — Porto (e2e)" })).toBeVisible();
   await expect(checklist.getByText("6 à faire")).toBeVisible();
 
-  const add = await openDetails("Ajouter une étape");
+  const add = await openAdd(page, "Une étape");
   // Un autre parcours (l'atlas) peut avoir déjà créé des lieux : le formulaire s'ouvre alors sur « Un lieu connu ».
   await add.getByLabel("Un nouveau lieu").check();
   await add.getByLabel("Nom du lieu").fill("Porto");

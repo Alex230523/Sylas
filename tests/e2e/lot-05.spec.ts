@@ -382,7 +382,10 @@ test("Treks : deux étapes envoyées avec leur route, reliées en un trek d'une 
     await soon.getByRole("link", { name: "Voir la préparation dans Voyages" }).click();
     await expect(page.getByRole("heading", { name: "GR fictif e2e", level: 1 })).toBeVisible();
     await expect(page.getByRole("region", { name: /^Checklist/ }).getByText(/^Sac : frontale/)).toBeVisible();
-    await expect(page.getByRole("checkbox", { name: /C'est un trek/ })).toBeChecked();
+    await expect(page.getByText("Trek", { exact: true })).toBeVisible();
+    const edit = await openFrom(page, page.getByRole("button", { name: "Modifier le voyage" }));
+    await expect(edit.getByRole("checkbox", { name: /C'est un trek/ })).toBeChecked();
+    await closeWindow(page);
     await page.goto("/sport/treks");
   } finally {
     await removeTrip(pool, trekTrip, "owner");
