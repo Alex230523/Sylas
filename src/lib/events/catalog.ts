@@ -120,6 +120,9 @@ export const EVENT_SCHEMAS = {
   // Plan unique 03 : « manual » = la casquette choisie par Alex sur la fiche (null : sans casquette).
   "calendar.event_classified": z.object({ contextId: id.nullable(), via: z.enum(["invite", "name", "manual"]) }),
   "calendar.event_habit_linked": z.object({ linked: z.boolean() }),
+  // Changer un bloc de nature (automations/event-task.ts) : l'événement, et la tâche née de lui ou archivée pour lui.
+  "calendar.event_became_task": z.object({ taskId: id }),
+  "calendar.task_became_event": z.object({ taskId: id }),
   // Plan unique 15 : une paire de chevauchement acceptée ou réactivée (aucune clé ni aucun titre).
   "calendar.overlap_accepted": z.object({}),
   "calendar.overlap_reactivated": z.object({}),
@@ -747,6 +750,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "calendar.change_failed": "Agenda : envoi en échec",
   "calendar.event_classified": "Agenda : rendez-vous rangé dans une sous-casquette",
   "calendar.event_habit_linked": "Agenda : rendez-vous relié à une habitude",
+  "calendar.event_became_task": "Agenda : événement transformé en tâche",
+  "calendar.task_became_event": "Agenda : tâche transformée en événement",
   "calendar.overlap_accepted": "Agenda : chevauchement gardé cette fois",
   "calendar.overlap_reactivated": "Agenda : alerte de chevauchement réactivée",
   "calendar.overlap_suggestion_dismissed": "Agenda : proposition de SYLAS ignorée",

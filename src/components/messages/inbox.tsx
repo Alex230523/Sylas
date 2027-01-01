@@ -44,7 +44,7 @@ const stamp = new Intl.DateTimeFormat("fr-BE", {
 });
 // L'avatar partagé de Mails, Messages et Contacts (Communication V7, étape 03).
 function RowAvatar({ row }: { row: Conversation }) {
-  return <Avatar name={row.sender} photo={row.photo} members={row.members} channel={row.channel} />;
+  return <Avatar name={row.sender} photo={row.photo} members={row.members} memberPhotos={row.memberPhotos} channel={row.channel} />;
 }
 
 export function MessageInbox({
@@ -399,7 +399,7 @@ export function MessageInbox({
                       <span className={styles.members}>
                         <span className={styles.faces} aria-hidden="true">
                           {active.members.map((m) => (
-                            <Avatar key={m} name={m} size={24} />
+                            <Avatar key={m} name={m} photo={active.memberPhotos?.[m]} size={24} />
                           ))}
                         </span>
                         <span className="tiny soft">Ont écrit récemment : {active.members.join(", ")}</span>
@@ -422,6 +422,7 @@ export function MessageInbox({
                     threadId={active.threadId}
                     title={active.person || active.sender}
                     group={active.kind === "group"}
+                    authorPhotos={active.memberPhotos}
                     platform={active.channel}
                     readSortKey={active.readSortKey ?? null}
                     lastMessageAt={active.received}

@@ -94,6 +94,7 @@ export function ThreadConversation({
   threadId,
   title,
   group,
+  authorPhotos,
   platform,
   readSortKey,
   lastMessageAt,
@@ -119,6 +120,8 @@ export function ThreadConversation({
   threadId: string;
   title: string;
   group: boolean;
+  /** Groupe : les photos connues des auteurs récents, par nom (celles de la mosaïque) ; les autres gardent leurs initiales. */
+  authorPhotos?: Readonly<Record<string, string>>;
   platform: string;
   /** Le curseur de lecture à l'ouverture : « Nouveaux messages » se place juste après. */
   readSortKey: string | null;
@@ -609,7 +612,7 @@ export function ThreadConversation({
               >
                 {group && e.direction === "in" && !sameAsPrevious && e.author && (
                   <p className="msg-author">
-                    <Avatar name={e.author} size={24} />
+                    <Avatar name={e.author} photo={authorPhotos?.[e.author]} size={24} />
                     {e.author}
                   </p>
                 )}
@@ -761,6 +764,7 @@ export function ThreadConversation({
           platform={platform}
           group={group}
           authors={authors}
+          authorPhotos={authorPhotos}
           files={files.map((f) => ({
             key: f.key,
             label: `${mediaLabel(f.media)}${f.media.name ? ` · ${f.media.name}` : ""}`,
@@ -930,6 +934,7 @@ function ThreadInfos({
   platform,
   group,
   authors,
+  authorPhotos,
   files,
   links,
   threadId,
@@ -945,6 +950,7 @@ function ThreadInfos({
   platform: string;
   group: boolean;
   authors: string[];
+  authorPhotos?: Readonly<Record<string, string>>;
   files: { key: string; label: string; at: string }[];
   links: { key: string; url: string; at: string }[];
   threadId: string;
@@ -984,7 +990,7 @@ function ThreadInfos({
               <ul className="list">
                 {authors.map((a) => (
                   <li key={a} className="cluster">
-                    <Avatar name={a} size={32} /> {a}
+                    <Avatar name={a} photo={authorPhotos?.[a]} size={32} /> {a}
                   </li>
                 ))}
                 <li className="muted">Vous</li>

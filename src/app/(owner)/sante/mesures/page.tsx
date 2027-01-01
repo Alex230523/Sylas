@@ -1,5 +1,6 @@
 import Link from "@/components/link";
 import { formatDay, formatTime } from "@/components/format";
+import { AddMenu, DialogButton } from "@/components/add-menu";
 import { Empty, Panel } from "@/components/hud";
 import { ReconfirmIdentity } from "@/components/auth/reconfirm";
 import { TrendChart } from "@/components/charts/trend-chart";
@@ -321,6 +322,19 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
           <Link className="lnk" href="/reglages/sport">
             Brancher Apple Santé →
           </Link>
+          <AddMenu
+            entries={[
+              {
+                id: "mesure",
+                label: "Une mesure",
+                title: "Saisir une mesure",
+                subtitle:
+                  "Pour un appareil qui n'envoie rien à Apple Santé. La valeur est gardée telle que tu la lis, sans interprétation.",
+                content: <ObservationForm today={today} now={localTime(new Date()).slice(0, 5)} />,
+              },
+              { id: "import", label: "Importer un fichier de mesures", href: "/sante/mesures/import" },
+            ]}
+          />
         </div>
       </div>
 
@@ -332,7 +346,6 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
           ["t-nuits", "Nuits et air de la chambre"],
           ["t-seances", "Séances et récupération"],
           ["t-observations", "Observations"],
-          ["t-saisie", "Saisir une mesure"],
           ["t-tuiles", "Tuiles d'Aujourd'hui"],
           ["t-jours", "30 derniers jours"],
         ].map(([id, label]) => (
@@ -735,14 +748,18 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
             <Link href="/maison#ambiance">Maison</Link>.
           </Empty>
         ) : (
-          <SleepEnvironmentForm
-            enabled={sleepEnvironment.enabled}
-            selected={sleepEnvironment.entityIds}
-            sensors={trackedSensors.map((t) => ({
-              entityId: t.entityId,
-              label: `${t.name} · ${AMBIENT_CLASSES[t.deviceClass]}${t.room ? ` · ${t.room}` : ""}`,
-            }))}
-          />
+          <div className="cluster">
+            <DialogButton label="Régler" hidden=" : nuits et air de la chambre" title="Nuits et air de la chambre">
+              <SleepEnvironmentForm
+                enabled={sleepEnvironment.enabled}
+                selected={sleepEnvironment.entityIds}
+                sensors={trackedSensors.map((t) => ({
+                  entityId: t.entityId,
+                  label: `${t.name} · ${AMBIENT_CLASSES[t.deviceClass]}${t.room ? ` · ${t.room}` : ""}`,
+                }))}
+              />
+            </DialogButton>
+          </div>
         )}
       </section>
 
@@ -859,21 +876,20 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
           Les mesures montrées dans « Santé générale » sur <Link href="/">Aujourd&apos;hui</Link>, après reconfirmation. Six au plus : la
           grille est en 3 × 2.
         </p>
-        <TodayTilesForm
-          options={HEALTH_TILES.map((t) => ({ kind: t.kind, label: t.label }))}
-          selected={todayTiles}
-          max={MAX_HEALTH_TILES}
-        />
-      </section>
-
-      <section className="panel stack" aria-labelledby="t-saisie">
-        <h2 id="t-saisie" className="lbl">
-          <span>Saisir une mesure</span>
-        </h2>
-        <p className="tiny soft">
-          Pour un appareil qui n&apos;envoie rien à Apple Santé. La valeur est gardée telle que tu la lis, sans interprétation.
-        </p>
-        <ObservationForm today={today} now={localTime(new Date()).slice(0, 5)} />
+        <div className="cluster">
+          {todayTiles.map((kind) => (
+            <span key={kind} className="chip">
+              {HEALTH_TILES.find((t) => t.kind === kind)?.label ?? kind}
+            </span>
+          ))}
+          <DialogButton label="Choisir les tuiles" title="Tuiles d'Aujourd'hui">
+            <TodayTilesForm
+              options={HEALTH_TILES.map((t) => ({ kind: t.kind, label: t.label }))}
+              selected={todayTiles}
+              max={MAX_HEALTH_TILES}
+            />
+          </DialogButton>
+        </div>
       </section>
 
       <div className="g">

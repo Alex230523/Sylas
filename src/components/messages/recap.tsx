@@ -34,6 +34,7 @@ export type RecapView = {
     title: string;
     photo: string | null;
     members: string[];
+    memberPhotos?: Record<string, string>;
     platform: string;
     group: boolean;
     lastAt: string;
@@ -311,7 +312,7 @@ export function MessageRecap({
             return (
               <li key={c.key} className="recap-card" data-read={c.read || undefined}>
                 <div className="recap-card-head">
-                  <Avatar name={c.title} photo={c.photo} members={c.members} channel={c.platform} />
+                  <Avatar name={c.title} photo={c.photo} members={c.members} memberPhotos={c.memberPhotos} channel={c.platform} />
                   <div className="grow" style={{ minWidth: 0 }}>
                     <h3 className="recap-card-title truncate">{c.title}</h3>
                     <p className="tiny muted">

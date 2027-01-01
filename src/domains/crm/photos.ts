@@ -95,6 +95,28 @@ export async function photosByEmail(db: Queryable, emails: (string | null | unde
   return new Map(owners.rows.flatMap((o) => (photos.has(o.id) ? [[o.email, photos.get(o.id)!] as const] : [])));
 }
 
+/**
+ * La même chose par nom exact (casse et accents ignorés), pour le portrait d'un groupe de Messages, où un auteur n'est
+ * qu'un nom. Un nom porté par deux fiches ne montre personne : un homonyme afficherait la mauvaise photo. La clé rendue
+ * est le nom tel qu'il a été demandé. Rien n'est relié : c'est une image à l'écran, pas une identité.
+ */
+export async function photosByName(db: Queryable, names: (string | null | undefined)[]): Promise<Map<string, string>> {
+  const wanted = [...new Set(names.map((n) => n?.trim()).filter((n): n is string => Boolean(n)))];
+  if (!wanted.length) return new Map();
+  const owners = await db.query<{ name: string; id: string }>(
+    `SELECT n.name, min(p.item_id::text) AS id FROM unnest($1::text[]) AS n(name)
+       JOIN items i ON f_unaccent(lower(i.title)) = f_unaccent(lower(n.name)) AND i.archived_at IS NULL
+       JOIN crm_people p ON p.item_id = i.id AND p.merged_into IS NULL
+      GROUP BY n.name HAVING count(DISTINCT p.item_id) = 1`,
+    [wanted],
+  );
+  const photos = await photosOf(
+    db,
+    owners.rows.map((o) => o.id),
+  );
+  return new Map(owners.rows.flatMap((o) => (photos.has(o.id) ? [[o.name, photos.get(o.id)!] as const] : [])));
+}
+
 /** La photo contenue dans une vCard, si elle est lisible : une photo donnée par son adresse n'est pas téléchargée. */
 function cardPhoto(vcard: string | null) {
   const bytes = vcard ? inlinePhoto(vcard) : null;
