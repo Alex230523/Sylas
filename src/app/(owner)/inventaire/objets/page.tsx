@@ -1,3 +1,4 @@
+import { AddMenu } from "@/components/add-menu";
 import Link from "@/components/link";
 import { Empty, Panel } from "@/components/hud";
 import { ObjectTabs } from "@/components/inventory/object-tabs";
@@ -48,9 +49,22 @@ export default async function ObjectsPage({
 
   return (
     <div className="stack">
-      <div>
-        <h1 className="page-title">Inventaire</h1>
-        <p className="page-intro">Ce que tu possèdes, où c&apos;est, ce que ça vaut et jusqu&apos;à quand c&apos;est garanti.</p>
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div>
+          <h1 className="page-title">Inventaire</h1>
+          <p className="page-intro">Ce que tu possèdes, où c&apos;est, ce que ça vaut et jusqu&apos;à quand c&apos;est garanti.</p>
+        </div>
+        <AddMenu
+          entries={[
+            {
+              id: "ajouter",
+              label: "Ajouter un objet",
+              title: "Ajouter un objet",
+              wide: true,
+              content: <ObjectForm categories={groups} rooms={places.rooms} collections={places.collections} />,
+            },
+          ]}
+        />
       </div>
       <ObjectTabs current="objets" />
       <div className="g">
@@ -66,7 +80,7 @@ export default async function ObjectsPage({
                   : "Tous les objets"
           }
           aside={<b>{objects.length}</b>}
-          span={8}
+          span={12}
         >
           <form className="cluster" role="search" action="/inventaire/objets">
             <label className="field" style={{ flex: "1 1 200px" }}>
@@ -158,9 +172,6 @@ export default async function ObjectsPage({
               </section>
             ))
           )}
-        </Panel>
-        <Panel id="ajouter" title="Ajouter un objet" span={4}>
-          <ObjectForm categories={groups} rooms={places.rooms} collections={places.collections} />
         </Panel>
         <Panel id="categories" title="Catégories" aside={<b>{tree.length}</b>} span={12}>
           <details>

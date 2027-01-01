@@ -1,3 +1,4 @@
+import { DialogButton } from "@/components/add-menu";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { formatAgo } from "@/components/format";
@@ -131,11 +132,14 @@ export default async function OrganizationPage({
           ))}
         </ul>
       )}
-      <hr className="divider" />
-      <OrganizationProjectForm
-        organizationId={id}
-        projects={projectContexts(contexts.filter((c) => !c.archived_at)).map((c) => ({ id: c.id, label: c.label }))}
-      />
+      <div style={{ marginTop: 12 }}>
+        <DialogButton label="Relier à un projet" title="Relier à un projet" subtitle={organization.name} wide>
+          <OrganizationProjectForm
+            organizationId={id}
+            projects={projectContexts(contexts.filter((c) => !c.archived_at)).map((c) => ({ id: c.id, label: c.label }))}
+          />
+        </DialogButton>
+      </div>
     </Panel>
   );
 

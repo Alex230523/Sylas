@@ -1,3 +1,4 @@
+import { DialogButton } from "@/components/add-menu";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { Empty, Panel } from "@/components/hud";
@@ -137,7 +138,9 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
               <LoanReturn loanId={open.id} label={book.title} />
             </div>
           ) : (
-            <LoanForm itemId={book.id} people={people.map((p) => ({ id: p.id, label: p.displayName }))} today={today} />
+            <DialogButton label="Noter un prêt" title="Noter un prêt" subtitle={book.title} wide>
+              <LoanForm itemId={book.id} people={people.map((p) => ({ id: p.id, label: p.displayName }))} today={today} />
+            </DialogButton>
           )}
           {loans.filter((l) => l.returnedOn).length > 0 && (
             <p className="tiny soft" style={{ marginTop: 8 }}>

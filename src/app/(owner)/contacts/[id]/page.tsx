@@ -1,3 +1,4 @@
+import { AddMenu } from "@/components/add-menu";
 import Link from "@/components/link";
 import { SourceLinks } from "@/components/transform/source-links";
 import { notFound, redirect } from "next/navigation";
@@ -503,8 +504,6 @@ export default async function PersonPage({
               <LinkButton href={here({ onglet: "activite" })}>Voir plus ({activityData.facts.length})</LinkButton>
             </p>
           )}
-          <hr className="divider" />
-          <InteractionForm personId={person.id} />
         </div>
       </Panel>
     );
@@ -594,13 +593,6 @@ export default async function PersonPage({
             ))}
           </ul>
         )}
-        <PersonEventForm
-          personId={person.id}
-          firstName={person.givenName ?? person.displayName}
-          defaultContext={circleContext}
-          contexts={contexts.filter((c) => !c.archived_at).map((c) => ({ id: c.id, label: c.label }))}
-          today={today}
-        />
       </div>
     </Panel>
   );
@@ -661,7 +653,6 @@ export default async function PersonPage({
       <p className="tiny muted" style={{ marginTop: 8 }}>
         Une organisation entre dans l&apos;annuaire des organisations quand elle est reliée à un projet, depuis sa page.
       </p>
-      {tab === "organisations" && <AffiliationForm personId={person.id} />}
     </Panel>
   );
 
@@ -1094,6 +1085,61 @@ export default async function PersonPage({
               Modifier
             </Link>
             <FavoriteButton id={person.id} favorite={favorite} />
+            <AddMenu
+              entries={[
+                {
+                  id: "ajouter-echange",
+                  label: "Un échange",
+                  title: "Noter un échange",
+                  subtitle: person.displayName,
+                  content: <InteractionForm personId={person.id} />,
+                },
+                {
+                  id: "ajouter-rendez-vous",
+                  label: "Un rendez-vous",
+                  title: "Nouveau rendez-vous",
+                  subtitle: person.displayName,
+                  content: (
+                    <PersonEventForm
+                      personId={person.id}
+                      firstName={person.givenName ?? person.displayName}
+                      defaultContext={circleContext}
+                      contexts={contexts.filter((c) => !c.archived_at).map((c) => ({ id: c.id, label: c.label }))}
+                      today={today}
+                    />
+                  ),
+                },
+                {
+                  id: "ajouter-poste",
+                  label: "Un poste ou une fonction",
+                  title: "Ajouter un poste ou une fonction",
+                  subtitle: person.displayName,
+                  wide: true,
+                  content: <AffiliationForm personId={person.id} />,
+                },
+                {
+                  id: "ajouter-lien",
+                  label: "Un lien avec quelqu'un",
+                  title: "Déclarer un lien",
+                  subtitle: person.displayName,
+                  wide: true,
+                  content: (
+                    <LinkForm
+                      of={{ personId: person.id }}
+                      name={person.displayName}
+                      types={relationTypes.map((t) => ({ id: t.id, label: t.label }))}
+                    />
+                  ),
+                },
+                {
+                  id: "ajouter-relation",
+                  label: "Une relation simple",
+                  title: "Noter une relation simple",
+                  subtitle: "Sans sens ni dates",
+                  content: <RelationshipForm personId={person.id} />,
+                },
+              ]}
+            />
             <details className="more-menu">
               <summary className="btn">Plus</summary>
               <div className="more-panel">
@@ -1224,18 +1270,6 @@ export default async function PersonPage({
                 <Link href={`/contacts/arbre/${person.id}`}>Arbre généalogique</Link>
                 <Link href={`/contacts/reseau/chemins?de=moi&vers=${person.id}`}>Qui peut me présenter ?</Link>
               </p>
-              <hr className="divider" />
-              <LinkForm
-                of={{ personId: person.id }}
-                name={person.displayName}
-                types={relationTypes.map((t) => ({ id: t.id, label: t.label }))}
-              />
-              <details>
-                <summary className="tiny" style={{ cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>
-                  Noter une relation simple, sans sens ni dates
-                </summary>
-                <RelationshipForm personId={person.id} />
-              </details>
             </Panel>
             <Panel id="roles" title="Rôles par projet" aside={<b>{roles.length}</b>} span={6}>
               {roles.length === 0 ? (

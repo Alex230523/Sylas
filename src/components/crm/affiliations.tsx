@@ -3,7 +3,6 @@
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
-import styles from "./person-details.module.css";
 
 const PATH = "/api/contacts/affiliations";
 
@@ -11,8 +10,7 @@ const PATH = "/api/contacts/affiliations";
 export function AffiliationForm({ personId }: { personId: string }) {
   const { busy, error, notice, run } = useAction();
   return (
-    <details>
-      <summary className={`tiny ${styles.summary}`}>Ajouter un poste ou une fonction</summary>
+    <>
       <form
         className="stack"
         aria-label="Ajouter un poste ou une fonction"
@@ -63,7 +61,7 @@ export function AffiliationForm({ personId }: { personId: string }) {
         </div>
       </form>
       <Feedback error={error} notice={notice} />
-    </details>
+    </>
   );
 }
 

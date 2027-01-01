@@ -1,3 +1,4 @@
+import { AddMenu } from "@/components/add-menu";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { LinkActions, LinkForm } from "@/components/crm/link-editor";
@@ -34,16 +35,35 @@ export default async function FamilyPage({ params }: { params: Promise<{ id: str
   const familyTypes = types.filter((t) => t.family === "famille" || t.id === "partenaire-vie");
   return (
     <div className="stack">
-      <div>
-        <p className="mono tiny muted">
-          <Link href="/contacts">Contacts</Link> /{" "}
-          {root.kind === "person" ? <Link href={`/contacts/${id}?fiche=relationnelle`}>{root.label}</Link> : root.label} / arbre
-        </p>
-        <h1 className="page-title">Arbre généalogique : {root.label}</h1>
-        <p className="page-intro">
-          Seulement les liens déclarés. Un couple n&apos;indique jamais qui sont les parents d&apos;un enfant, et une date inconnue reste
-          inconnue. Touche une personne pour centrer l&apos;arbre sur elle.
-        </p>
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div>
+          <p className="mono tiny muted">
+            <Link href="/contacts">Contacts</Link> /{" "}
+            {root.kind === "person" ? <Link href={`/contacts/${id}?fiche=relationnelle`}>{root.label}</Link> : root.label} / arbre
+          </p>
+          <h1 className="page-title">Arbre généalogique : {root.label}</h1>
+          <p className="page-intro">
+            Seulement les liens déclarés. Un couple n&apos;indique jamais qui sont les parents d&apos;un enfant, et une date inconnue reste
+            inconnue. Touche une personne pour centrer l&apos;arbre sur elle.
+          </p>
+        </div>
+        <AddMenu
+          entries={[
+            {
+              id: "ajouter-proche",
+              label: "Ajouter un proche",
+              title: `Ajouter un proche de ${root.label}`,
+              wide: true,
+              content: (
+                <LinkForm
+                  of={root.kind === "person" ? { personId: id } : { mentionId: id }}
+                  name={root.label}
+                  types={familyTypes.map((t) => ({ id: t.id, label: t.label }))}
+                />
+              ),
+            },
+          ]}
+        />
       </div>
       {tree.edges.length === 0 ? (
         <Empty>Aucun lien de famille déclaré pour {root.label}.</Empty>
@@ -133,13 +153,6 @@ export default async function FamilyPage({ params }: { params: Promise<{ id: str
           </Panel>
         </>
       )}
-      <Panel id="ajouter-proche" title={`Ajouter un proche de ${root.label}`} span={12}>
-        <LinkForm
-          of={root.kind === "person" ? { personId: id } : { mentionId: id }}
-          name={root.label}
-          types={familyTypes.map((t) => ({ id: t.id, label: t.label }))}
-        />
-      </Panel>
     </div>
   );
 }
