@@ -29,6 +29,7 @@ import { createExercise, setRoutineExercises } from "../../src/domains/sport/pla
 import { saveTrack } from "../../src/domains/sport/treks";
 import { saveDetail } from "../../src/domains/sport/workout-detail";
 import { createItem } from "../../src/lib/items/items";
+import { createTrip, removeTrip } from "../../src/domains/travel/trips";
 import { syncCalendarList } from "../../src/domains/calendar/calendars";
 
 /**
@@ -346,6 +347,45 @@ test("Treks : deux étapes envoyées avec leur route, reliées en un trek d'une 
   const list = page.getByRole("region", { name: /Tous les treks/ });
   await expect(list.getByRole("listitem").filter({ hasText: "3 mai 2025" })).toBeVisible();
   await expectNoA11yViolations(page);
+  // Refonte du 30/12/2026 : la moyenne par jour de marche, l'import d'un tracé, et une année à la fois.
+  await expect(totals).toContainText("19,4 km par jour");
+  await expect(page.getByRole("link", { name: "Importer un tracé" })).toHaveAttribute("href", "/sport/importer");
+  await page.goto("/sport/treks?annee=2025");
+  await expect(page.getByRole("definition").filter({ hasText: "38,8 km" })).toBeVisible();
+  await page.goto("/sport/treks?annee=1999");
+  await expect(page.getByRole("region", { name: /Tous les treks/ })).toBeVisible();
+  await page.goto("/sport/treks");
+  // Un trek à venir est un voyage marqué « trek » : Sport montre sa préparation et sa liste de sac (31/12/2026).
+  const soon = page.getByRole("region", { name: /^Prochain trek/ });
+  await expect(soon.getByText(/Aucun trek à venir/)).toBeVisible();
+  const trekTrip = await createTrip(
+    pool,
+    {
+      title: "GR fictif e2e",
+      destination: "Massif Exemple",
+      startsOn: addDays(localDate(), 20),
+      endsOn: addDays(localDate(), 23),
+      checklist: true,
+      trek: true,
+    },
+    "owner",
+  );
+  try {
+    await page.reload();
+    await expect(soon.getByText("GR fictif e2e")).toBeVisible();
+    await expect(soon.getByText("dans 20 jours")).toBeVisible();
+    await expect(soon.getByText("0 sur 14")).toBeVisible();
+    await expect(soon.getByText("0 sur 8")).toBeVisible();
+    await expectNoA11yViolations(page);
+    if (process.env.SYLAS_E2E_CAPTURES) await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/sport-prochain-trek.png` });
+    await soon.getByRole("link", { name: "Voir la préparation dans Voyages" }).click();
+    await expect(page.getByRole("heading", { name: "GR fictif e2e", level: 1 })).toBeVisible();
+    await expect(page.getByRole("region", { name: /^Checklist/ }).getByText(/^Sac : frontale/)).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: /C'est un trek/ })).toBeChecked();
+    await page.goto("/sport/treks");
+  } finally {
+    await removeTrip(pool, trekTrip, "owner");
+  }
 
   await list
     .getByRole("button", { name: /^Détails/ })
@@ -2149,7 +2189,12 @@ test("course : sous-onglets, meilleurs temps, prévisions par distance, et la fi
 
 test("plan : la semaine jour par jour, deux couleurs le même jour, la fenêtre d'une séance prévue et « décaler »", async () => {
   const today = localDate();
-  const monday = addDays(startOfWeek(today), 7);
+  // Le premier lundi à venir sans séance déjà prévue : selon le jour de la semaine où l'essai tourne, les parcours
+  // d'avant (semaine proposée, conseil) en laissent une le lundi suivant, et ce lundi garderait alors sa couleur
+  // « salle » après le décalage.
+  const taken = new Set((await listPlannedSessions(pool)).map((p) => localDate(p.start)));
+  let monday = addDays(startOfWeek(today), 7);
+  while (taken.has(monday)) monday = addDays(monday, 7);
   await pool.query(`UPDATE "session" SET "createdAt" = now()`);
   await page.setViewportSize({ width: 1440, height: 1000 });
   const writable = (await pool.query(`SELECT 1 FROM calendars WHERE writable AND sync_enabled AND removed_at IS NULL`)).rowCount;

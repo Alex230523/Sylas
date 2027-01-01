@@ -38,6 +38,10 @@ export type TrekView = {
 };
 export type PersonChoice = { id: string; name: string };
 
+/** Une couleur par trek sur la carte et dans la liste (huit teintes lisibles sur le fond clair, puis on recommence). */
+export const TREK_COLORS = ["#1d4ed8", "#c2410c", "#047857", "#7c3aed", "#be185d", "#0e7490", "#a16207", "#4b5563"] as const;
+export const trekColor = (index: number) => TREK_COLORS[index % TREK_COLORS.length]!;
+
 const DATE = new Intl.DateTimeFormat("fr-BE", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 const SHORT = new Intl.DateTimeFormat("fr-BE", { day: "numeric", month: "short", timeZone: "UTC" });
 const day = (d: string) => DATE.format(new Date(`${d}T12:00:00Z`));
@@ -66,11 +70,16 @@ export function TreksView({ treks, people, mapInstalled }: { treks: TrekView[]; 
   const { lines, nights } = useMemo(() => {
     const lines: TrekMapLine[] = [];
     const nights: TrekMapNight[] = [];
-    for (const t of treks) {
+    for (const [index, t] of treks.entries()) {
       t.days.forEach((d, i) => {
         if (d.line.length < 2) return;
         const part = t.multiDay ? ` · jour ${i + 1}` : "";
-        lines.push({ entryId: t.id, label: `${t.title}${part} · ${formatDistance(d.distanceM)} · ${day(d.date)}`, coordinates: d.line });
+        lines.push({
+          entryId: t.id,
+          label: `${t.title}${part} · ${formatDistance(d.distanceM)} · ${day(d.date)}`,
+          coordinates: d.line,
+          color: trekColor(index),
+        });
         const end = d.line.at(-1)!;
         if (t.multiDay && i < t.days.length - 1)
           nights.push({ entryId: t.id, label: `Nuit · ${t.title} · après le ${day(d.date)}`, coordinates: end });
@@ -96,11 +105,16 @@ export function TreksView({ treks, people, mapInstalled }: { treks: TrekView[]; 
           <span>{treks.length}</span>
         </h2>
         <ol className="trek-list">
-          {treks.map((t) => (
+          {treks.map((t, index) => (
             <li key={t.id} className="trek-row" data-multi={t.multiDay || undefined}>
               <div className="trek-row-head">
                 <div className="stack" style={{ gap: 2 }}>
-                  <strong>{t.title}</strong>
+                  <strong>
+                    {mapInstalled && t.days.some((d) => d.line.length > 1) && (
+                      <span className="trek-swatch" style={{ background: trekColor(index) }} aria-hidden="true" />
+                    )}
+                    {t.title}
+                  </strong>
                   <span className="tiny soft">{span(t)}</span>
                 </div>
                 <p className="trek-figures mono tiny">
