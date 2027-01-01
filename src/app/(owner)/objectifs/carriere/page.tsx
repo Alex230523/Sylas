@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import Link from "@/components/link";
 import { formatDay } from "@/components/format";
+import { AddMenu, DialogButton } from "@/components/add-menu";
 import { Empty, Panel } from "@/components/hud";
 import { paceText } from "@/components/objectives/cards";
 import { CareerAdd, CareerRemove, CareerStatusButton, CareerValue } from "@/components/objectives/career-forms";
@@ -33,9 +34,38 @@ export default async function CareerObjectivesPage() {
 
   return (
     <div className="stack">
-      <div>
-        <h1 className="page-title">Objectifs de carrière</h1>
-        <p className="page-intro">Un cadre par projet, et un pour ton emploi : ce que tu vises, pour quand, où tu en es.</p>
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div>
+          <h1 className="page-title">Objectifs de carrière</h1>
+          <p className="page-intro">Un cadre par projet, et un pour ton emploi : ce que tu vises, pour quand, où tu en es.</p>
+        </div>
+        <AddMenu
+          entries={[
+            {
+              id: "nouveau-cadre",
+              label: "Un autre projet",
+              title: "Un autre projet",
+              wide: true,
+              content: (
+                <>
+                  {others.length === 0 ? (
+                    <Empty>
+                      Tous tes projets en cours ont déjà leur cadre. Un nouveau projet se crée dans{" "}
+                      <Link href="/taches/projets">Projets</Link>.
+                    </Empty>
+                  ) : (
+                    <>
+                      <p className="tiny soft" style={{ marginTop: 0 }}>
+                        Le premier objectif d&apos;un projet ouvre son cadre.
+                      </p>
+                      <CareerAdd frame="projet" projects={others} />
+                    </>
+                  )}
+                </>
+              ),
+            },
+          ]}
+        />
       </div>
       <div className="g">
         {frames.map((frame) => {
@@ -101,28 +131,15 @@ export default async function CareerObjectivesPage() {
                 </ul>
               )}
               {frame.key !== "none" && (
-                <details>
-                  <summary style={{ padding: "12px 0", cursor: "pointer" }}>Ajouter un objectif</summary>
-                  <CareerAdd frame={frame.title} projectId={frame.projectId} />
-                </details>
+                <div style={{ marginTop: 12 }}>
+                  <DialogButton label="Ajouter un objectif" hidden={` : ${frame.title}`} title={`Nouvel objectif : ${frame.title}`} wide>
+                    <CareerAdd frame={frame.title} projectId={frame.projectId} />
+                  </DialogButton>
+                </div>
               )}
             </Panel>
           );
         })}
-        <Panel id="nouveau-cadre" title="Un autre projet" span={6}>
-          {others.length === 0 ? (
-            <Empty>
-              Tous tes projets en cours ont déjà leur cadre. Un nouveau projet se crée dans <Link href="/taches/projets">Projets</Link>.
-            </Empty>
-          ) : (
-            <>
-              <p className="tiny soft" style={{ marginTop: 0 }}>
-                Le premier objectif d&apos;un projet ouvre son cadre.
-              </p>
-              <CareerAdd frame="projet" projects={others} />
-            </>
-          )}
-        </Panel>
       </div>
     </div>
   );

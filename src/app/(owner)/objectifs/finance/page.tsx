@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import Link from "@/components/link";
 import { formatDay } from "@/components/format";
+import { AddMenu } from "@/components/add-menu";
 import { Empty, Panel } from "@/components/hud";
 import { paceText } from "@/components/objectives/cards";
 import { FinanceAdd, FinanceManual, FinanceRemove, FinanceStatusButton } from "@/components/objectives/finance-forms";
@@ -103,14 +104,37 @@ export default async function FinanceObjectivesPage() {
 
   return (
     <div className="stack">
-      <div>
-        <h1 className="page-title">Objectifs de finance</h1>
-        <p className="page-intro">
-          Épargne, apport, patrimoine, budget : ce que tu vises, et où tu en es d&apos;après <Link href="/finances">Finances</Link>.
-        </p>
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div>
+          <h1 className="page-title">Objectifs de finance</h1>
+          <p className="page-intro">
+            Épargne, apport, patrimoine, budget : ce que tu vises, et où tu en es d&apos;après <Link href="/finances">Finances</Link>.
+          </p>
+        </div>
+        <AddMenu
+          entries={[
+            {
+              id: "ajouter",
+              label: "Nouvel objectif",
+              title: "Nouvel objectif",
+              wide: true,
+              content: (
+                <>
+                  <FinanceAdd
+                    kinds={FINANCE_KIND_IDS.map((k) => ({ id: k, label: FINANCE_KINDS[k] }))}
+                    accounts={accounts
+                      .filter((a) => !a.closed)
+                      .map((a) => ({ id: `${a.connectorId}|${a.remoteId}`, label: `${a.budgetName} · ${a.name}` }))}
+                    properties={properties.filter((p) => p.stage === "projet").map((p) => ({ id: p.id, label: p.name }))}
+                  />
+                </>
+              ),
+            },
+          ]}
+        />
       </div>
       <div className="g">
-        <Panel id="en-cours" title="En cours" aside={<b>{current.length}</b>} span={6}>
+        <Panel id="en-cours" title="En cours" aside={<b>{current.length}</b>} span={12}>
           {current.length === 0 ? (
             <Empty>Aucun objectif de finance en cours.</Empty>
           ) : (
@@ -118,15 +142,6 @@ export default async function FinanceObjectivesPage() {
               {current.map(row)}
             </ul>
           )}
-        </Panel>
-        <Panel id="ajouter" title="Nouvel objectif" span={6}>
-          <FinanceAdd
-            kinds={FINANCE_KIND_IDS.map((k) => ({ id: k, label: FINANCE_KINDS[k] }))}
-            accounts={accounts
-              .filter((a) => !a.closed)
-              .map((a) => ({ id: `${a.connectorId}|${a.remoteId}`, label: `${a.budgetName} · ${a.name}` }))}
-            properties={properties.filter((p) => p.stage === "projet").map((p) => ({ id: p.id, label: p.name }))}
-          />
         </Panel>
         {past.length > 0 && (
           <Panel id="passes" title="Atteints et abandonnés" aside={<b>{past.length}</b>} span={12}>
