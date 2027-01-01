@@ -179,6 +179,10 @@ test("deux projets pour une conversation : choisie dans Infos, visible dans chac
   // Sur téléphone, la conversation est sous l'en-tête de la page.
   await bubble("Moi, je les prends demain.").scrollIntoViewIfNeeded();
   await capture("telephone");
+  // Retour en haut avant la vérification : selon la hauteur du fil (un séparateur de jour en plus juste après
+  // minuit), le bouton « Rattraper » restait à moitié glissé sous la barre fixe, ce qu'axe compte comme une
+  // cible trop petite. Ce n'est qu'une position de défilement.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await expectNoA11yViolations(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 });
