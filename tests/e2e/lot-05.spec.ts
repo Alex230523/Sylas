@@ -29,7 +29,9 @@ import { createExercise, setRoutineExercises } from "../../src/domains/sport/pla
 import { saveTrack } from "../../src/domains/sport/treks";
 import { saveDetail } from "../../src/domains/sport/workout-detail";
 import { createItem } from "../../src/lib/items/items";
+import { createTrip, removeTrip } from "../../src/domains/travel/trips";
 import { syncCalendarList } from "../../src/domains/calendar/calendars";
+import { closeWindow, openAdd, openFrom } from "./fenetres";
 
 /**
  * Parcours du lot 5 (sport et journal), dans l'ordre d'une journée d'Alex :
@@ -346,6 +348,45 @@ test("Treks : deux étapes envoyées avec leur route, reliées en un trek d'une 
   const list = page.getByRole("region", { name: /Tous les treks/ });
   await expect(list.getByRole("listitem").filter({ hasText: "3 mai 2025" })).toBeVisible();
   await expectNoA11yViolations(page);
+  // Refonte du 30/12/2026 : la moyenne par jour de marche, l'import d'un tracé, et une année à la fois.
+  await expect(totals).toContainText("19,4 km par jour");
+  await expect(page.getByRole("link", { name: "Importer un tracé" })).toHaveAttribute("href", "/sport/importer");
+  await page.goto("/sport/treks?annee=2025");
+  await expect(page.getByRole("definition").filter({ hasText: "38,8 km" })).toBeVisible();
+  await page.goto("/sport/treks?annee=1999");
+  await expect(page.getByRole("region", { name: /Tous les treks/ })).toBeVisible();
+  await page.goto("/sport/treks");
+  // Un trek à venir est un voyage marqué « trek » : Sport montre sa préparation et sa liste de sac (31/12/2026).
+  const soon = page.getByRole("region", { name: /^Prochain trek/ });
+  await expect(soon.getByText(/Aucun trek à venir/)).toBeVisible();
+  const trekTrip = await createTrip(
+    pool,
+    {
+      title: "GR fictif e2e",
+      destination: "Massif Exemple",
+      startsOn: addDays(localDate(), 20),
+      endsOn: addDays(localDate(), 23),
+      checklist: true,
+      trek: true,
+    },
+    "owner",
+  );
+  try {
+    await page.reload();
+    await expect(soon.getByText("GR fictif e2e")).toBeVisible();
+    await expect(soon.getByText("dans 20 jours")).toBeVisible();
+    await expect(soon.getByText("0 sur 14")).toBeVisible();
+    await expect(soon.getByText("0 sur 8")).toBeVisible();
+    await expectNoA11yViolations(page);
+    if (process.env.SYLAS_E2E_CAPTURES) await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/sport-prochain-trek.png` });
+    await soon.getByRole("link", { name: "Voir la préparation dans Voyages" }).click();
+    await expect(page.getByRole("heading", { name: "GR fictif e2e", level: 1 })).toBeVisible();
+    await expect(page.getByRole("region", { name: /^Checklist/ }).getByText(/^Sac : frontale/)).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: /C'est un trek/ })).toBeChecked();
+    await page.goto("/sport/treks");
+  } finally {
+    await removeTrip(pool, trekTrip, "owner");
+  }
 
   await list
     .getByRole("button", { name: /^Détails/ })
@@ -415,15 +456,15 @@ test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture not
   await expect(curves.getByText(/Pas \(jours complets\)/)).toHaveCount(0);
   // Le sommaire mène à chaque section de la page.
   const sections = page.getByRole("navigation", { name: "Sections de la page" });
-  await expect(sections.getByRole("link")).toHaveCount(9);
+  await expect(sections.getByRole("link")).toHaveCount(8);
   // ADR 0064 : séances et récupération. Trop peu de jours : la page le dit, et dit d'où viennent les séances.
   const recovery = page.getByRole("region", { name: /^Séances et récupération/ });
   await expect(recovery.getByText(/Strava n'est jamais lu ici/)).toBeVisible();
   await expect(recovery.getByText(/Pas encore assez de jours : il en faut 5 mesurés après une séance et 5 sans/)).toBeVisible();
   await expect(recovery.getByText(/après une séance :/)).toHaveCount(0);
-  await sections.getByRole("link", { name: "Saisir une mesure" }).click();
-  await expect(page).toHaveURL(/#t-saisie$/);
-  await expect(page.getByRole("heading", { name: "Saisir une mesure" })).toBeInViewport();
+  await sections.getByRole("link", { name: "Tuiles d'Aujourd'hui" }).click();
+  await expect(page).toHaveURL(/#t-tuiles$/);
+  await expect(page.getByRole("heading", { name: /^Tuiles d'Aujourd'hui/ })).toBeInViewport();
   await curves.getByText("Voir les valeurs").first().click();
   await expect(curves.getByRole("table", { name: "Sommeil" }).getByRole("cell", { name: /^5 h 12/ })).toBeVisible();
   await curves.getByRole("link", { name: "90 jours" }).click();
@@ -469,17 +510,22 @@ test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture not
   await expect(page.getByText("124/79 mmHg")).toHaveCount(0);
   await expect(composition.getByText(/18,4 % · /)).toBeVisible();
   // Saisie à la main : un tour de taille, puis une valeur impossible refusée avec son unité.
-  const entry = page.getByRole("region", { name: "Saisir une mesure" });
+  // La saisie s'ouvre dans une fenêtre depuis « + Ajouter » ; réussie, elle se ferme et la page dit « Mesure enregistrée. ».
+  let entry = await openAdd(page, "Une mesure");
   await entry.getByLabel("Mesure").selectOption("waist");
   await entry.getByLabel("Valeur (cm)").fill("82,5");
   await entry.getByRole("button", { name: "Enregistrer la mesure" }).click();
-  await expect(entry.getByRole("status").filter({ hasText: "Mesure enregistrée." })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Mesure enregistrée." })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(history.getByRole("cell", { name: "82,5 cm" })).toBeVisible();
   await expect(history.getByRole("cell", { name: "Saisie", exact: true })).toBeVisible();
+  entry = await openAdd(page, "Une mesure");
   await entry.getByLabel("Mesure").selectOption("waist");
   await entry.getByLabel("Valeur (cm)").fill("8250");
   await entry.getByRole("button", { name: "Enregistrer la mesure" }).click();
+  // Refusée : la fenêtre reste ouverte avec l'erreur, rien n'est perdu.
   await expect(entry.getByRole("alert")).toContainText("vérifie l'unité");
+  await closeWindow(page);
   // ADR 0060 : nuits et air de la chambre — coupé par défaut, activé avec un capteur historisé, puis coupé.
   await pool.query(
     `INSERT INTO home_sensor_tracking (entity_id, device_class, unit, name, room)
@@ -489,8 +535,9 @@ test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture not
   const nights = page.getByRole("region", { name: "Nuits et air de la chambre" }).first();
   await expect(nights.getByText("coupé", { exact: true })).toBeVisible();
   await expect(nights.getByRole("table")).toHaveCount(0);
-  await nights.getByLabel(/Température chambre fictive/).check();
-  await nights.getByRole("button", { name: "Activer le rapprochement" }).click();
+  const nightsWindow = await openFrom(page, nights.getByRole("button", { name: /^Régler/ }));
+  await nightsWindow.getByLabel(/Température chambre fictive/).check();
+  await nightsWindow.getByRole("button", { name: "Activer le rapprochement" }).click();
   await expect(nights.getByText("activé", { exact: true })).toBeVisible();
   // Aucun relevé fictif cette nuit-là : la page le dit, elle n'invente rien.
   await expect(nights.getByText(/nuits? rapprochées? sur/)).toBeVisible();
@@ -510,7 +557,8 @@ test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture not
   await expect(halves.getByText(/moitié basse/)).toHaveCount(0);
   await expectNoA11yViolations(page);
   await pool.query(`DELETE FROM home_sensor_readings WHERE entity_id = 'sensor.chambre_fictive_temperature'`);
-  await nights.getByRole("button", { name: "Couper le rapprochement" }).click();
+  const nightsOff = await openFrom(page, nights.getByRole("button", { name: /^Régler/ }));
+  await nightsOff.getByRole("button", { name: "Couper le rapprochement" }).click();
   await expect(nights.getByText("coupé", { exact: true })).toBeVisible();
   await pool.query(`DELETE FROM home_sensor_tracking WHERE entity_id = 'sensor.chambre_fictive_temperature'`);
   await pool.query(`UPDATE health_sleep_environment SET entity_ids = '{}'`);
@@ -557,22 +605,27 @@ test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture not
   await expect(
     composition.getByRole("img", { name: /^Masse maigre, par membre : bras droit pas de valeur, tronc pas de valeur, bras gauche 3,4 kg/ }),
   ).toBeVisible();
+  entry = await openAdd(page, "Une mesure");
   await expect(entry.getByLabel("Partie du corps")).toHaveCount(0);
   await entry.getByLabel("Mesure").selectOption({ label: "Masse maigre" });
   await expect(entry.getByLabel("Partie du corps")).toHaveValue("");
   await entry.getByLabel("Mesure").selectOption({ label: "Poids" });
+  // Fenêtre ouverte : elle passe aussi le contrôle d'accessibilité.
   await expectNoA11yViolations(page);
+  await closeWindow(page);
   await pool.query(`DELETE FROM health_observations WHERE segment = 'left_arm'`);
   await page.reload();
 
   // Tuiles d'Aujourd'hui : Alex remplace la VO2 max par la graisse corporelle ; à six, les autres cases se grisent.
-  const tilesForm = page.getByRole("region", { name: /^Tuiles d'Aujourd'hui/ });
+  const tilesPanel = page.getByRole("region", { name: /^Tuiles d'Aujourd'hui/ });
+  const tilesForm = await openFrom(page, tilesPanel.getByRole("button", { name: "Choisir les tuiles" }));
   await expect(tilesForm.getByRole("checkbox", { checked: true })).toHaveCount(6);
   await expect(tilesForm.getByLabel("Graisse corporelle")).toBeDisabled();
   await tilesForm.getByLabel("VO2 max").uncheck();
   await tilesForm.getByLabel("Graisse corporelle").check();
   await tilesForm.getByRole("button", { name: "Enregistrer les tuiles" }).click();
-  await expect(tilesForm.getByText("Tuiles d'Aujourd'hui enregistrées.")).toBeVisible();
+  await expect(tilesPanel.getByText("Tuiles d'Aujourd'hui enregistrées.")).toBeVisible();
+  await expect(tilesPanel.getByText("Graisse corporelle")).toBeVisible();
   await page.goto("/?moment=journee");
   const homeTiles = page.getByRole("list", { name: "Santé générale" }).getByRole("listitem");
   await expect(homeTiles).toHaveCount(6);
@@ -710,7 +763,7 @@ test("Santé › Appareils : zone protégée, une fiche notée, reliée à ce qu
 
   const inventoryObject = await createObject(pool, { name: "Tensiomètre fictif de l'inventaire", category: "electronique" }, "owner");
   // Une fiche est une note : sans mesure reçue sous son nom, elle ne se dit pas branchée.
-  const add = page.getByRole("region", { name: "Noter un appareil" });
+  const add = await openFrom(page, page.getByRole("button", { name: "+ Noter un appareil" }));
   await add.getByLabel("Nom que tu lui donnes").fill("Tensiomètre du salon");
   await add.getByLabel("Sorte d'appareil").selectOption("blood_pressure");
   await add.getByLabel("Par où ses mesures arrivent").selectOption("apple_health");
@@ -746,7 +799,7 @@ test("Santé › Appareils : zone protégée, une fiche notée, reliée à ce qu
   await expect(received.getByText("Apple Santé · Tensiomètre Fictif")).toBeVisible();
   // Jamais une valeur sur cette page : seulement des sortes, des nombres et des dates.
   await expect(page.getByText("122/78")).toHaveCount(0);
-  await mine.getByText("Modifier").click();
+  await mine.getByRole("button", { name: /^Modifier/ }).click();
   await mine.getByLabel("Nom dans les mesures reçues").selectOption("Tensiomètre Fictif");
   // ADR 0065 : la fiche peut faire foi pour une mesure (ici fictive) ; pas de case pour la tension, lue prise par prise.
   const rules = mine.getByRole("group", { name: /^Fait foi pour/ });
@@ -773,9 +826,7 @@ test("Santé › Appareils : zone protégée, une fiche notée, reliée à ce qu
   await expect(received.getByText("Apple Santé · Tensiomètre Fictif")).toHaveCount(0);
   await expect(mine.getByText("Noté, aucune mesure reçue")).toBeVisible();
   page.once("dialog", (dialog) => void dialog.accept());
-  await mine.locator("details").evaluate((el: HTMLDetailsElement) => {
-    el.open = true;
-  });
+  await mine.getByRole("button", { name: /^Modifier/ }).click();
   await mine.getByRole("button", { name: /Retirer la fiche « Tensiomètre du salon »/ }).click();
   await expect(mine.getByText(/Aucun appareil noté/)).toBeVisible();
   const stored = (await pool.query(`SELECT 1 FROM health_devices`)).rowCount;
@@ -2149,7 +2200,12 @@ test("course : sous-onglets, meilleurs temps, prévisions par distance, et la fi
 
 test("plan : la semaine jour par jour, deux couleurs le même jour, la fenêtre d'une séance prévue et « décaler »", async () => {
   const today = localDate();
-  const monday = addDays(startOfWeek(today), 7);
+  // Le premier lundi à venir sans séance déjà prévue : selon le jour de la semaine où l'essai tourne, les parcours
+  // d'avant (semaine proposée, conseil) en laissent une le lundi suivant, et ce lundi garderait alors sa couleur
+  // « salle » après le décalage.
+  const taken = new Set((await listPlannedSessions(pool)).map((p) => localDate(p.start)));
+  let monday = addDays(startOfWeek(today), 7);
+  while (taken.has(monday)) monday = addDays(monday, 7);
   await pool.query(`UPDATE "session" SET "createdAt" = now()`);
   await page.setViewportSize({ width: 1440, height: 1000 });
   const writable = (await pool.query(`SELECT 1 FROM calendars WHERE writable AND sync_enabled AND removed_at IS NULL`)).rowCount;

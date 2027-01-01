@@ -37,6 +37,7 @@ export function TripForm({ today }: { today: string }) {
               endsOn: optional(data.get("endsOn")),
               budget: amount(data.get("budget")),
               checklist: data.get("checklist") === "on",
+              trek: data.get("trek") === "on",
             },
           });
           id = created.id;
@@ -70,6 +71,10 @@ export function TripForm({ today }: { today: string }) {
         <input type="checkbox" name="checklist" defaultChecked /> Ajouter la checklist type (papiers, logement, assurance, sac…) à un voyage
         daté
       </label>
+      <label className="toggle">
+        <input type="checkbox" name="trek" /> C&apos;est un trek : la checklist reçoit aussi une liste de sac, et Sport › Treks montre sa
+        préparation
+      </label>
       <p className="tiny soft">Sans dates, le voyage reste une idée. Aujourd&apos;hui : {today}.</p>
       <Feedback error={error} notice={notice} />
       <div>
@@ -92,6 +97,7 @@ export type TripEdit = {
   currency: string;
   fxRate: number | null;
   fxOn: string | null;
+  trek: boolean;
 };
 
 export function TripEditForm({ trip, today }: { trip: TripEdit; today: string }) {
@@ -115,6 +121,7 @@ export function TripEditForm({ trip, today }: { trip: TripEdit; today: string })
                   endsOn: optional(data.get("endsOn")),
                   budget: amount(data.get("budget")),
                   currency: text(data.get("currency")).toUpperCase() || "EUR",
+                  trek: data.get("trek") === "on",
                   // Un budget en euros n'a pas de taux ; hors euros, une case vide efface le taux.
                   ...(foreign ? { rate: amount(data.get("rate")), rateOn: optional(data.get("rateOn")) } : {}),
                 },
@@ -192,6 +199,10 @@ export function TripEditForm({ trip, today }: { trip: TripEdit; today: string })
             chercher aucun taux ailleurs. Sans jour, c&apos;est celui d&apos;aujourd&apos;hui.
           </p>
         )}
+        <label className="toggle">
+          <input type="checkbox" name="trek" defaultChecked={trip.trek} /> C&apos;est un trek (liste de sac dans la checklist, préparation
+          visible dans Sport › Treks)
+        </label>
         <p className="tiny soft">Changer les dates relit les photos du voyage dans Immich.</p>
         <Feedback error={error} notice={notice} />
         <div className="cluster">

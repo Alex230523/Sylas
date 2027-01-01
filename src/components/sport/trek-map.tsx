@@ -15,6 +15,8 @@ export type TrekMapLine = {
   /** Texte de la bulle : « Tour du Mont Blanc · 3e jour · 18,2 km · 5 mai 2024 ». */
   label: string;
   coordinates: [number, number][];
+  /** Couleur du trait (un trek, une couleur) ; le bleu de SYLAS sinon. La couleur ne dit rien seule : la bulle nomme la trace. */
+  color?: string;
 };
 export type TrekMapNight = { entryId: string; label: string; coordinates: [number, number] };
 
@@ -92,7 +94,7 @@ export function TrekMap({
             type: "FeatureCollection",
             features: lines.map((l, n) => ({
               type: "Feature",
-              properties: { n, entryId: l.entryId, label: l.label },
+              properties: { n, entryId: l.entryId, label: l.label, color: l.color ?? "#1d4ed8" },
               geometry: { type: "LineString", coordinates: l.coordinates },
             })),
           },
@@ -121,7 +123,7 @@ export function TrekMap({
           source: "treks",
           layout: { "line-cap": "round", "line-join": "round" },
           paint: {
-            "line-color": ["case", ["boolean", ["feature-state", "hover"], false], "#1e40af", "#1d4ed8"],
+            "line-color": ["get", "color"],
             "line-width": ["case", ["boolean", ["feature-state", "hover"], false], 5, 3],
             "line-opacity": 0.9,
           },

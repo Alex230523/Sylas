@@ -145,6 +145,9 @@ test("Contacts : les raccourcis de l'en-tête sur une ligne", async () => {
   await expect(links.getByRole("link", { name: /^Doublons/ })).toBeVisible();
   const count = await links.getByRole("link").count();
   expect(count === 5 || count === 6).toBe(true);
+  // 01/01/2027 : des boutons, les mêmes partout, plus des mots bleus suivis d'une flèche.
+  expect(await links.locator("a.btn.small").count()).toBe(count);
+  await expect(links).not.toContainText("→");
   expect((await links.boundingBox())!.height).toBeLessThan(60);
   await noSideScroll();
   await expectNoA11yViolations(page);

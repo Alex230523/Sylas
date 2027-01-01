@@ -431,6 +431,12 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
           {dated && trip.status !== "past" && (
             <div style={{ marginTop: 12 }}>
               <ChecklistButton tripId={trip.id} />
+              {trip.trek && (
+                <p className="tiny soft" style={{ marginTop: 6 }}>
+                  C&apos;est un trek : la checklist type ajoute aussi la liste de sac (les lignes « Sac : … »). Ce qui y est déjà n&apos;est
+                  pas doublé.
+                </p>
+              )}
             </div>
           )}
         </Panel>
@@ -541,6 +547,7 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
               currency: trip.currency,
               fxRate: trip.fxRate,
               fxOn: trip.fxOn,
+              trek: trip.trek,
             }}
             today={today}
           />

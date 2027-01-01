@@ -5,7 +5,7 @@ import { NetworkToday } from "@/components/crm/network-today";
 import { NetworkCircles } from "@/components/crm/network-circles";
 import { NetworkOrganizations } from "@/components/crm/network-organizations";
 import { NetworkGroups } from "@/components/crm/network-groups";
-import { Panel } from "@/components/hud";
+import { LinkButton, LinkButtons, Panel } from "@/components/hud";
 import { cityOf, contactsMap, type MapFilter } from "@/domains/crm/geography";
 import { myNetwork } from "@/domains/crm/network";
 import { LEVEL_LABEL, UNKNOWN_LABEL, type Level } from "@/domains/crm/network-proximity";
@@ -56,9 +56,10 @@ export default async function NetworkPage({ searchParams }: { searchParams: Prom
         Toi au centre, tes cercles autour. La distance est une suggestion tirée des faits ; choisis une bulle pour savoir pourquoi, et ton
         choix l&apos;emporte toujours.
       </MapHeader>
-      <p>
-        <Link href="/contacts/reseau/chemins">Qui connaît qui →</Link> <Link href="/contacts/competences">Compétences →</Link>
-      </p>
+      <LinkButtons label="Autour de la carte">
+        <LinkButton href="/contacts/reseau/chemins">Qui connaît qui</LinkButton>
+        <LinkButton href="/contacts/competences">Compétences</LinkButton>
+      </LinkButtons>
 
       <NetworkGraph
         mode="me"

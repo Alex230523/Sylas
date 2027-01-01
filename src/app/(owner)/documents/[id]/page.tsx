@@ -1,7 +1,7 @@
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { formatDateTime, formatDay } from "@/components/format";
-import { ContextChip, Panel } from "@/components/hud";
+import { ContextChip, Panel, LinkButton } from "@/components/hud";
 import { ReconfirmIdentity } from "@/components/auth/reconfirm";
 import { DeleteDocumentButton, DocumentEditForm } from "@/components/documents/document-forms";
 import { LinkManager } from "@/components/items/link-manager";
@@ -233,9 +233,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
                 {coverage.kind === "contract" ? "Contrat" : "Avenant"}
                 {coverage.insurer ? ` · ${coverage.insurer}` : ""} · {coverageState(coverage.toCheck, coverage.proposed).toLowerCase()}
               </p>
-              <Link className="lnk" href={`/documents/${id}/couverture`}>
-                Ouvrir la fiche de couverture →
-              </Link>
+              <LinkButton href={`/documents/${id}/couverture`}>Ouvrir la fiche de couverture</LinkButton>
             </div>
           ) : hint ? (
             <EmploymentHint

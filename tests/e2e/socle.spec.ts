@@ -152,6 +152,39 @@ test("ajoute une passkey, ce qui ouvre la page Aujourd'hui", async () => {
   await expectNoA11yViolations(page);
 });
 
+test("la palette s'ouvre par-dessus toute la page, sur ordinateur comme sur téléphone, jamais enfermée dans le menu", async () => {
+  // 01/01/2027 : « la barre de recherche en haut du menu ne marche pas ». La fenêtre était dessinée dans le menu :
+  // sur téléphone elle tenait dans le menu (un pixel de moins que l'écran, mesuré ici), et un navigateur qui découpe
+  // le contenu du menu (Safari, non essayé) peut l'y enfermer. Elle est maintenant posée dans la page.
+  const before = page.viewportSize()!;
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.goto("/");
+    if (size.width < 600) await page.getByRole("button", { name: "Menu" }).click();
+    await page.getByRole("button", { name: /Demande à SYLAS/ }).click();
+    const dialog = page.getByRole("dialog", { name: "Recherche et commandes" });
+    await expect(dialog).toBeVisible();
+    const backdrop = page.locator(".palette-backdrop");
+    // Le voile couvre toute la fenêtre, et la palette est posée dans la page, pas dans le menu.
+    const box = (await backdrop.boundingBox())!;
+    expect(Math.round(box.x)).toBe(0);
+    expect(Math.round(box.y)).toBe(0);
+    expect(Math.round(box.width)).toBe(size.width);
+    expect(Math.round(box.height)).toBe(size.height);
+    expect(await backdrop.evaluate((el) => el.parentElement === document.body)).toBe(true);
+    const panel = (await dialog.boundingBox())!;
+    expect(panel.width).toBeGreaterThan(Math.min(600, size.width - 40));
+    await expect(page.getByRole("combobox", { name: "Rechercher dans SYLAS ou lancer une commande" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  }
+  await page.setViewportSize(before);
+  await page.goto("/");
+});
+
 test("la palette ⌘K ouvre une page et retrouve un élément sans accents", async () => {
   const pool = createPool({ connectionString: process.env.SYLAS_E2E_DATABASE_URL!, applicationName: "sylas-e2e" });
   const item = await createItem(pool, { kind: "event", title: "Réunion budget Tigerstorm", contextId: "tigerstorm" }, "owner").finally(() =>

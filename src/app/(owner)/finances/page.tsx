@@ -1,7 +1,7 @@
 import { FicheButton, FicheHost } from "@/components/today/fiche-dialog";
 import Link from "@/components/link";
 import { formatAgo, formatDay } from "@/components/format";
-import { ContextChip, Empty, Panel, StatusDot, type Status } from "@/components/hud";
+import { ContextChip, Empty, Panel, StatusDot, type Status, LinkButton } from "@/components/hud";
 import { BudgetHistoryTable } from "@/components/finances/budget-history";
 import { NetWorthChart } from "@/components/finances/net-worth-chart";
 import { TransactionTable } from "@/components/finances/transaction-table";
@@ -113,13 +113,13 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
         </div>
         <div className="cluster">
           {publicUrl && (
-            <a className="lnk" href={publicUrl} target="_blank" rel="noreferrer">
-              Ouvrir Actual →
-            </a>
+            <LinkButton href={publicUrl} external>
+              Ouvrir Actual
+            </LinkButton>
           )}
-          <Link className="lnk" href="/reglages/finances">
-            Réglages →
-          </Link>
+          <LinkButton href="/reglages/finances" icon="settings">
+            Réglages
+          </LinkButton>
         </div>
       </div>
 
@@ -331,9 +331,7 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
                   showBudget={budgets.length > 1}
                 />
                 {toClassify.total > 10 && (
-                  <Link className="lnk" href="/finances/transactions?vue=a-classer">
-                    Les {toClassify.total} transactions à classer →
-                  </Link>
+                  <LinkButton href="/finances/transactions?vue=a-classer">Les {toClassify.total} transactions à classer</LinkButton>
                 )}
               </div>
             )}
