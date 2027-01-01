@@ -1,5 +1,5 @@
 import Link from "@/components/link";
-import { Empty } from "@/components/hud";
+import { Empty, LinkButton } from "@/components/hud";
 import { TransactionTable } from "@/components/finances/transaction-table";
 import { listAccounts, listBudgets, listCategories, listTransactions, TRANSACTION_VIEWS } from "@/domains/finances/overview";
 import { getPool } from "@/server/runtime";
@@ -116,11 +116,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
         <button type="submit" className="btn">
           Filtrer
         </button>
-        {filtered && (
-          <Link className="lnk" href="/finances/transactions">
-            Tout voir
-          </Link>
-        )}
+        {filtered && <LinkButton href="/finances/transactions">Tout voir</LinkButton>}
       </form>
 
       <section className="panel" aria-labelledby="liste">
@@ -146,17 +142,17 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
         {result.pages > 1 && (
           <nav className="cluster" aria-label="Pages" style={{ marginTop: 12 }}>
             {result.page > 1 && (
-              <Link className="lnk" href={hrefWith(search, { page: String(result.page - 1) })}>
-                ← Plus récentes
-              </Link>
+              <LinkButton href={hrefWith(search, { page: String(result.page - 1) })} icon="back">
+                Plus récentes
+              </LinkButton>
             )}
             <span className="tiny mono muted">
               Page {result.page} / {result.pages}
             </span>
             {result.page < result.pages && (
-              <Link className="lnk" href={hrefWith(search, { page: String(result.page + 1) })}>
-                Plus anciennes →
-              </Link>
+              <LinkButton href={hrefWith(search, { page: String(result.page + 1) })} icon="next">
+                Plus anciennes
+              </LinkButton>
             )}
           </nav>
         )}

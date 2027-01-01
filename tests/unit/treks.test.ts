@@ -1,4 +1,6 @@
 import { gzipSync } from "node:zlib";
+import { trekTraining } from "@/domains/sport/next-trek";
+import { isPackLine, TREK_PACK_TEMPLATE } from "@/domains/travel/format";
 import { describe, expect, it } from "vitest";
 import { parseHealthExport } from "@/domains/sport/health-export";
 import { parseActivitiesCsv, parseCsv, parseStravaDate } from "@/domains/sport/strava-archive";
@@ -14,7 +16,17 @@ import {
   trackStats,
   type TrackPoint,
 } from "@/domains/sport/tracks";
-import { defaultTrekTitle, hikeTitle, nextLinkable, nightsBetween, trekTotals, type TrekEntry } from "@/domains/sport/treks";
+import {
+  averageDayKm,
+  defaultTrekTitle,
+  hikeTitle,
+  nextLinkable,
+  nightsBetween,
+  highest,
+  trekTotals,
+  trekYears,
+  type TrekEntry,
+} from "@/domains/sport/treks";
 
 /** Section Trek : lecture des traces et de l'archive Strava, calculs. Coordonnées et noms fictifs. */
 
@@ -198,6 +210,7 @@ describe("treks", () => {
     elevationGainM: 500,
     kcal: 800,
     durationSeconds: 3600,
+    maxEleM: null,
     ...extra,
   });
 
@@ -219,7 +232,19 @@ describe("treks", () => {
 
   it("additionne les totaux", () => {
     const totals = trekTotals([entry("a", "2024-05-04", "2024-05-06"), entry("b", "2024-06-01", "2024-06-01")]);
-    expect(totals).toEqual({ treks: 2, days: 0, nights: 2, distanceM: 20_000, elevationGainM: 1000, kcal: 1600 });
+    expect(totals).toEqual({ treks: 2, days: 0, nights: 2, distanceM: 20_000, elevationGainM: 1000, kcal: 1600, maxEleM: null });
+  });
+
+  it("garde le point le plus haut, sans compter les treks dont la trace n'a pas d'altitude", () => {
+    expect(highest([null, 812, null, 1362, 40])).toBe(1362);
+    expect(highest([null, null])).toBeNull();
+    expect(highest([-12, null])).toBe(-12);
+    const totals = trekTotals([
+      entry("a", "2024-05-04", "2024-05-06", { maxEleM: 1362 }),
+      entry("b", "2024-06-01", "2024-06-01"),
+      entry("c", "2024-07-01", "2024-07-01", { maxEleM: 640 }),
+    ]);
+    expect(totals.maxEleM).toBe(1362);
   });
 
   it("propose de relier une randonnée à la suivante si elle commence au plus deux jours après", () => {
@@ -250,3 +275,48 @@ function buildFit(points: { lat: number; lon: number; alt: number; t: number }[]
   const header = [14, 0x10, ...u16(2100), ...u32(body.length), 0x2e, 0x46, 0x49, 0x54, 0, 0];
   return new Uint8Array([...header, ...body, 0, 0]);
 }
+
+describe("page Treks : années et moyenne par jour", () => {
+  it("liste les années où il y a eu un trek, la plus récente d'abord", () => {
+    expect(trekYears([{ firstDay: "2024-05-04" }, { firstDay: "2026-08-01" }, { firstDay: "2024-09-10" }])).toEqual(["2026", "2024"]);
+    expect(trekYears([])).toEqual([]);
+  });
+
+  it("donne les kilomètres par jour de marche, et rien sans jour", () => {
+    expect(averageDayKm({ days: 6, distanceM: 116_000 })).toBe(19.3);
+    expect(averageDayKm({ days: 0, distanceM: 0 })).toBeNull();
+  });
+});
+
+describe("prochain trek : entraînement et liste de sac", () => {
+  const fact = (day: string, sport: "hiking" | "running" | "cycling", km: number) => ({
+    itemId: `${day}-${sport}`,
+    day,
+    sport,
+    durationSeconds: 3600,
+    distanceM: km * 1000,
+    elevationGainM: null,
+    gym: false,
+  });
+
+  it("compte les sorties longues des huit dernières semaines : randonnée d'au moins 10 km, course d'au moins 12 km", () => {
+    const training = trekTraining(
+      [
+        fact("2026-12-20", "hiking", 14),
+        fact("2026-12-10", "hiking", 9.9),
+        fact("2026-12-05", "running", 12),
+        fact("2026-12-01", "running", 11),
+        fact("2026-12-02", "cycling", 60),
+        fact("2026-10-01", "hiking", 25),
+      ],
+      "2026-12-31",
+    );
+    expect(training).toEqual({ longOutings: 2, longestHikeKm: 14, hikes: 2 });
+    expect(trekTraining([], "2026-12-31")).toEqual({ longOutings: 0, longestHikeKm: null, hikes: 0 });
+  });
+
+  it("reconnaît une ligne de sac à son préfixe", () => {
+    expect(TREK_PACK_TEMPLATE.every((line) => isPackLine(line.title))).toBe(true);
+    expect(isPackLine("Faire le sac — GR fictif")).toBe(false);
+  });
+});

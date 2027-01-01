@@ -12,7 +12,7 @@ import { listObjects, objectPlaces } from "@/domains/inventory/objects";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
-export const metadata = { title: "Objets" };
+export const metadata = { title: "Inventaire" };
 
 /**
  * Objets et outils (lot 8) : par pièce, filtrés par pièce, collection ou
@@ -49,7 +49,7 @@ export default async function ObjectsPage({
   return (
     <div className="stack">
       <div>
-        <h1 className="page-title">Objets</h1>
+        <h1 className="page-title">Inventaire</h1>
         <p className="page-intro">Ce que tu possèdes, où c&apos;est, ce que ça vaut et jusqu&apos;à quand c&apos;est garanti.</p>
       </div>
       <ObjectTabs current="objets" />

@@ -93,7 +93,7 @@ test.afterAll(async () => {
 
 test("un rythme proposé reste inactif, puis s'active, se reporte et se désactive", async () => {
   await page.goto("/contacts");
-  await page.getByRole("link", { name: "Relations à entretenir →" }).click();
+  await page.getByRole("navigation", { name: "Raccourcis des contacts" }).getByRole("link", { name: "Relations à entretenir" }).click();
   await expect(page.getByRole("heading", { name: "Relations à entretenir", level: 1 })).toBeVisible();
   const proposed = page.getByRole("region", { name: /^Rythmes proposés/ });
   const card = proposed.getByRole("listitem").filter({ hasText: "Lou Relation" });

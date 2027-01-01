@@ -23,6 +23,8 @@ export type HealthReceipt = {
   /** Observations horodatées nouvelles ou corrigées (ADR 0058) ; un renvoi identique compte zéro. */
   observations: number;
   ignored: number;
+  /** Import de l'historique (`fillOnly`) : mesures du jour laissées de côté parce que ce jour avait déjà sa valeur. */
+  alreadyThere: number;
   /** Phrase courte pour la réponse HTTP (l'app ne l'affiche pas, mais elle aide au réglage). */
   message: string;
 };
@@ -34,11 +36,39 @@ export async function ingestHealthExport(
   db: Queryable,
   keyring: Keyring,
   body: unknown,
-  options: { automation?: string | null; actor?: Actor } = {},
+  options: {
+    automation?: string | null;
+    actor?: Actor;
+    /**
+     * Import de l'historique (export complet de l'app Santé) : une mesure du jour ne remplace jamais celle qui est
+     * déjà là. L'envoi quotidien, lui, remplace (il porte la journée entière, dédoublonnée par Apple).
+     */
+    fillOnly?: boolean;
+    /** Vérification à blanc : tout est calculé puis défait, rien n'est gardé (ni mesure, ni séance, ni réception). */
+    dryRun?: boolean;
+  } = {},
 ): Promise<HealthReceipt> {
   const actor = options.actor ?? "owner";
   const parsed = parseHealthExport(body);
   return withTransaction(db, async (client) => {
+    // Un point de reprise, et non une erreur levée : appelée par la couche d'actions, cette fonction est déjà dans
+    // la transaction de l'appelant, qui, elle, est validée (même raison que l'import d'un fichier de mesures).
+    if (options.dryRun) await client.query(`SAVEPOINT health_export_dry_run`);
+    let alreadyThere = 0;
+    if (options.fillOnly && parsed.metrics.length) {
+      const days = parsed.metrics.map((m) => m.day).sort();
+      const present = new Set(
+        (
+          await client.query<{ kind: string; day: string }>(
+            `SELECT kind, day::text AS day FROM health_metrics WHERE day BETWEEN $1 AND $2`,
+            [days[0], days.at(-1)],
+          )
+        ).rows.map((r) => `${r.kind}|${r.day}`),
+      );
+      const missing = parsed.metrics.filter((m) => !present.has(`${m.kind}|${m.day}`));
+      alreadyThere = parsed.metrics.length - missing.length;
+      parsed.metrics = missing;
+    }
     const workouts = await upsertHealthWorkouts(client, parsed.workouts, actor);
     // Section Trek : température et route d'une séance de plein air. Une trace déjà là (archive Strava) n'est pas remplacée.
     for (const w of parsed.workouts) {
@@ -109,11 +139,13 @@ export async function ingestHealthExport(
       metrics ? `${metrics} mesure(s)` : "",
       observations ? `${observations} observation(s) horodatée(s)` : "",
     ].filter(Boolean);
+    if (options.dryRun) await client.query(`ROLLBACK TO SAVEPOINT health_export_dry_run`);
     return {
       workouts: { created: workouts.created, updated: workouts.updated, merged: workouts.merged, duplicates: workouts.duplicates },
       metrics,
       observations,
       ignored: parsed.ignored + observed.refused,
+      alreadyThere,
       message: parts.length ? `Reçu : ${parts.join(", ")}.` : "Reçu : rien de nouveau.",
     };
   });

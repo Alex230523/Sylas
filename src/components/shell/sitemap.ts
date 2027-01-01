@@ -202,7 +202,7 @@ export const SITE: readonly SiteSection[] = [
           // 30/12/2026 (demande d'Alex) : les livres vivent dans Bibliothèque ; Prêts et « Pour l'assurance » sont des
           // sous-onglets d'Objets. Leurs adresses restent, pour les liens des notifications.
           { href: "/inventaire/bibliotheque", label: "Bibliothèque", also: ["/inventaire/livres"] },
-          { href: "/inventaire/objets", label: "Objets", also: ["/inventaire/prets", "/inventaire/assurance"] },
+          { href: "/inventaire/objets", label: "Inventaire", also: ["/inventaire/prets", "/inventaire/assurance"] },
           { href: "/inventaire/consommables", label: "Consommables" },
           { href: "/inventaire/logements", label: "Logements" },
           { href: "/inventaire/wishlist", label: "Wishlist" },
