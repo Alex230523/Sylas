@@ -4,6 +4,7 @@ import { addLink, addPersonRole } from "../../src/domains/crm/identities";
 import { createPerson } from "../../src/domains/crm/people";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
+import { openOnly } from "./fenetres";
 
 /**
  * Communication V7, étape 09C (C11) : « Qui connaît qui » (choisir, chemins, trajet mis en avant, demande de
@@ -68,6 +69,7 @@ test("Arbre : un proche sans fiche, une union terminée, la navigation et un ret
   await page.goto(`/contacts/${ids.Carla}?fiche=relationnelle`);
   await page.getByRole("link", { name: "Arbre généalogique" }).click();
   await expect(page.getByText("Aucun lien de famille déclaré pour Carla Chemin e2e09.")).toBeVisible();
+  await openOnly(page, "Ajouter un proche");
   const form = page.getByRole("form", { name: "Déclarer un lien" });
   await form.getByLabel("Qui ?").fill("Mamie e2e09");
   await form.getByLabel("Est, pour Carla Chemin e2e09").selectOption({ label: "Parent" });
@@ -75,6 +77,7 @@ test("Arbre : un proche sans fiche, une union terminée, la navigation et un ret
   const tree = page.getByRole("region", { name: "Arbre de Carla Chemin e2e09" });
   await expect(tree.getByRole("link", { name: /Mamie e2e09/ })).toContainText("sans fiche");
 
+  await openOnly(page, "Ajouter un proche");
   await form.getByLabel("Qui ?").fill("diego chemin");
   await form.getByRole("button", { name: "Choisir Diego Chemin e2e09" }).click();
   await form.getByLabel("Est, pour Carla Chemin e2e09").selectOption({ label: "Partenaire" });

@@ -229,10 +229,11 @@ test("organisations : suivies seulement quand elles sont reliées à un projet",
   await expect(page.getByRole("link", { name: "Fondation Essai (e2e)" })).toHaveCount(0);
   await page.goto(`/contacts/organisations/${organizationId}`);
   await expect(page.getByRole("heading", { name: "Fondation Essai (e2e)", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Relier à un projet" }).click();
   const form = page.getByRole("form", { name: "Relier à un projet" });
   await form.getByLabel("Projet").selectOption("tigerstorm");
   await form.getByLabel("Relation").selectOption("sponsor");
-  await form.getByRole("button", { name: "Relier" }).click();
+  await form.getByRole("button", { name: "Relier", exact: true }).click();
   await expect(page.getByRole("region", { name: /Avec mes projets/ })).toContainText("Sponsor");
   await page.getByRole("navigation", { name: "Onglets de l'organisation" }).getByRole("link", { name: "Finances publiques" }).click();
   await expect(page.getByRole("region", { name: "Finances publiques" })).toContainText("Identité légale non vérifiée");
