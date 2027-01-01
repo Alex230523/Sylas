@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
  */
 /** Mesurés le 1er janvier 2027, après la conversion de Contacts, Réglages, Documents, Finances, Aujourd'hui, Santé, Sport, Mails, Journal, Inventaire et Hub. */
 const TEXT_LINKS_MAX = 32;
-const ARROW_LABELS_MAX = 13;
+const ARROW_LABELS_MAX = 3;
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {

@@ -1,7 +1,6 @@
-import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { formatDay } from "@/components/format";
-import { Empty, Panel } from "@/components/hud";
+import { Empty, Panel, LinkButton } from "@/components/hud";
 import { AddTripItem, ToggleTripItem } from "@/components/spaces/trip-checklist";
 import { getSharedTrip } from "@/domains/travel/shared-trips";
 import { countryName } from "@/domains/travel/countries";
@@ -29,9 +28,9 @@ export default async function SharedTripPage({ params }: { params: Promise<{ id:
   return (
     <div className="stack">
       <div>
-        <p className="tiny">
-          <Link href="/proches/vacances">← Vacances</Link>
-        </p>
+        <LinkButton href="/proches/vacances" icon="back">
+          Vacances
+        </LinkButton>
         <h1 className="page-title">{trip.title}</h1>
         <p className="page-intro">
           {[

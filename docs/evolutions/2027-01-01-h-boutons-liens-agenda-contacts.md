@@ -9,9 +9,15 @@ Suite de #387 et #394 (des boutons à la place des liens texte).
 - **Messages enregistrés** : le retour vers Messages est un bouton.
 - Plafonds de `tests/unit/liens-boutons.test.ts` : 32 liens `lnk`, 13 libellés à flèche (départ : 110 et 96).
 
+## Chevrons sur les boutons qui avaient une flèche (accord d'Alex : « Chevron »)
+
+- **Agenda** : « Précédent / Suivant » (jour, semaine, mois) et **Plan de sport** : « Semaine précédente / Semaine suivante » gardent leur bouton ; la flèche écrite dans le texte devient le chevron du bouton.
+- **Espace des proches** : les retours « Mes espaces » et « Vacances » sont des boutons avec le chevron de retour.
+- Plafond des libellés à flèche : 3 (départ : 96).
+
 ## Pas touché, exprès
 
-- Agenda et Plan de sport : « ← Précédent », « Suivant → », « ← Semaine précédente », « Semaine suivante → » sont déjà des boutons ; Alex a demandé de ne pas changer les boutons existants. Remplacer leur flèche par le chevron attend son accord.
+- Mails : « ← Liste » (bouton propre au téléphone, avec sa classe) ; Messages : « ← Conversations », « ← Résumé » (#399 ouverte sur ce fichier). Même remplacement à faire ensuite.
 - Mode concentration : « Fiche de la tâche → » a son propre style, fait pour cet écran.
 
 ## Reste

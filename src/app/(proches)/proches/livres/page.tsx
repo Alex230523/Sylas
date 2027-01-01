@@ -1,5 +1,4 @@
-import Link from "@/components/link";
-import { Empty } from "@/components/hud";
+import { Empty, LinkButton } from "@/components/hud";
 import { BorrowButton } from "@/components/spaces/borrow-button";
 import { listSharedBooks } from "@/domains/inventory/shared-library";
 import { allowsSpace } from "@/lib/spaces";
@@ -23,9 +22,9 @@ export default async function SharedBooksPage({ searchParams }: { searchParams: 
   return (
     <div className="stack">
       <div>
-        <p className="tiny">
-          <Link href="/proches">← Mes espaces</Link>
-        </p>
+        <LinkButton href="/proches" icon="back">
+          Mes espaces
+        </LinkButton>
         <h1 className="page-title">Livres</h1>
         <p className="page-intro">
           La bibliothèque d&apos;Alex.{canRequest ? " Un livre te tente ? Demande-le : Alex reçoit ta demande." : ""}
