@@ -8,7 +8,8 @@ export const MAX_PORTRAITS = 3;
 /**
  * Les personnes qui ont écrit récemment dans chaque groupe (Communication V7, MSG5 et MSG7, étape 16B), pour composer son
  * portrait. Les sources ne transmettent ni photo de groupe, ni liste des membres : aucun effectif n'est donc avancé. Un
- * auteur n'est qu'un nom ici ; il n'est jamais rapproché d'une fiche, un homonyme montrerait la mauvaise photo.
+ * auteur n'est qu'un nom ici ; l'écran lui donne la photo d'une fiche seulement quand une seule fiche porte ce nom
+ * (`photosByName`), sans jamais relier l'auteur à cette fiche.
  * Rien pour une conversation privée ou exclue.
  */
 export async function groupPortraits(db: Queryable, keys: Keyring, threadIds: readonly string[]): Promise<Map<string, string[]>> {

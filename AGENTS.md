@@ -69,3 +69,4 @@ Ce fichier est la **source commune** des règles : `CLAUDE.md` l'importe, les au
 - Tests ajoutés pour tout comportement nouveau (unitaires pour le pur, intégration pour la base, bout en bout pour les parcours).
 - Documentation à jour dans la même pull request : README du dossier, cahier des charges du module, runbook, ADR si une décision change.
 - Pas de données personnelles réelles dans le code ni les tests (exemples fictifs, domaines `example.test`).
+- Un repère qui vient de la loi ou d'un contrat (plafond, taux, délai, seuil) est ajouté au registre [docs/VEILLE-LEGALE.md](docs/VEILLE-LEGALE.md) dans la même pull request, avec sa source officielle et la date du relevé : il est relu chaque janvier ([ADR 0084](docs/decisions/0084-veille-legale-de-janvier.md)).

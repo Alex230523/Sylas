@@ -416,7 +416,17 @@ describe("import Notion de la bibliothèque et de la wishlist", () => {
     });
     // 30/12/2026 : chaque priorité d'Alex garde la sienne, et toutes les catégories reliées suivent.
     const sensor = (await listWishes(db.pool)).find((w) => w.name === "Capteur Notion fictif")!;
+    const sensorExternal = (await db.pool.query<{ external_id: string }>(`SELECT external_id FROM items WHERE id = $1`, [sensor.id]))
+      .rows[0]!.external_id;
     expect(sensor).toMatchObject({ priority: "work", category: "Sport fictif", categories: ["Sport fictif", "Tech fictive"] });
+
+    // 01/01/2027 : une envie déjà ajoutée à la main sous le même nom n'est pas recréée par l'import.
+    await db.pool.query(`UPDATE items SET external_id = NULL WHERE id = $1`, [sensor.id]);
+    await updateWish(db.pool, sensor.id, { name: "  capteur notion   FICTIF " }, "owner");
+    expect(await applyInventoryPlan(db.pool, plan, "owner")).toEqual({ books: 0, wishes: 0, existing: 3, refreshed: 0 });
+    expect((await listWishes(db.pool)).filter((w) => /capteur notion/i.test(w.name))).toHaveLength(1);
+    await updateWish(db.pool, sensor.id, { name: "Capteur Notion fictif" }, "owner");
+    await db.pool.query(`UPDATE items SET external_id = $2 WHERE id = $1`, [sensor.id, sensorExternal]);
 
     // Une envie importée avant (priorité ramenée à « high », une seule catégorie) est remise au format de Notion…
     await db.pool.query(`UPDATE wishes SET priority = 'high', categories = ARRAY['Sport fictif'] WHERE item_id = $1`, [sensor.id]);
