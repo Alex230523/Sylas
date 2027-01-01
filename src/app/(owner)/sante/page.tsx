@@ -2,7 +2,7 @@ import Link from "@/components/link";
 import { Fragment } from "react";
 import { formatDateTime, formatDay, formatTime } from "@/components/format";
 import { AddMenu, DialogButton } from "@/components/add-menu";
-import { Empty, Panel } from "@/components/hud";
+import { Empty, Panel, LinkButton } from "@/components/hud";
 import { BarChart } from "@/components/charts/bar-chart";
 import { TrendChart } from "@/components/charts/trend-chart";
 import { EmergencyContactsEditor, LabReportForm, ProfileForm } from "@/components/health/dossier-forms";
@@ -141,12 +141,8 @@ export default async function HealthDashboardPage() {
           </p>
         </div>
         <div className="cluster">
-          <Link className="lnk" href="/courses">
-            Liste de courses →
-          </Link>
-          <Link className="lnk" href="/documents?categorie=sante">
-            Documents médicaux →
-          </Link>
+          <LinkButton href="/courses">Liste de courses</LinkButton>
+          <LinkButton href="/documents?categorie=sante">Documents médicaux</LinkButton>
           <AddMenu
             entries={[
               {
@@ -284,12 +280,8 @@ export default async function HealthDashboardPage() {
             </ul>
           )}
           <div className="cluster">
-            <Link className="lnk" href="/sante/prises">
-              Prises du jour →
-            </Link>
-            <Link className="lnk" href="/sante/dossier#rendez-vous">
-              Consultations →
-            </Link>
+            <LinkButton href="/sante/prises">Prises du jour</LinkButton>
+            <LinkButton href="/sante/dossier#rendez-vous">Consultations</LinkButton>
           </div>
         </Panel>
 
@@ -323,9 +315,7 @@ export default async function HealthDashboardPage() {
                   ))}
                 </ul>
               )}
-              <Link className="lnk" href="/sante/dossier#prises-de-sang">
-                Toutes les prises de sang et leurs courbes →
-              </Link>
+              <LinkButton href="/sante/dossier#prises-de-sang">Toutes les prises de sang et leurs courbes</LinkButton>
             </>
           )}
         </Panel>
@@ -347,9 +337,7 @@ export default async function HealthDashboardPage() {
             format={(v) => `${v} min`}
             unitLabel="Minutes"
           />
-          <Link className="lnk" href="/sport">
-            Ouvrir le sport →
-          </Link>
+          <LinkButton href="/sport">Ouvrir le sport</LinkButton>
         </Panel>
 
         <Panel id="habitudes" title="Habitudes du jour" span={6} aside={<Link href="/journal/habitudes">Gérer</Link>}>
@@ -388,9 +376,7 @@ export default async function HealthDashboardPage() {
             />
             <TrendChart title="Poids, sur un an" kind="weight" points={weight} from={addDays(today, -364)} to={today} maxGap={45} />
           </div>
-          <Link className="lnk" href="/sante/mesures">
-            Toutes les mesures →
-          </Link>
+          <LinkButton href="/sante/mesures">Toutes les mesures</LinkButton>
         </Panel>
       </div>
     </div>

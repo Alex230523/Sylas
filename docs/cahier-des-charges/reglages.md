@@ -5,6 +5,8 @@ Demande d'Alex (01/01/2027) : des réglages plus clairs et plus efficaces, et de
 ## Ce qui existe
 
 - **Accueil** (`/reglages`) : une recherche, puis les pages rangées en sept groupes. Chaque ligne mène à sa page ; celles qui dépendent d'un service branché montrent son état (« 2 branchés », « À réautoriser », « Pas branché »).
+- **États sans connecteur** (`src/domains/settings/states.ts`) : budget du mois, clé Claude, agents, jetons (avec ceux jamais utilisés), proches, liens de la wishlist, contextes, catégories, modules. Des lectures seulement ; un état illisible est simplement absent.
+- **« Ouverts récemment »** : les quatre dernières pages ouvertes depuis l'accueil, gardées dans le navigateur.
 - **« À régler »** : quand une source n'est pas passée, elle est signalée en haut de l'accueil, avec un lien vers le Centre des connecteurs, où l'on relance ou réautorise (un seul endroit pour agir).
 - **Registre** : `src/lib/settings/registry.ts` liste les groupes et les pages (adresse, titre, phrase, mots-clés, connecteurs).
 
@@ -31,7 +33,7 @@ Les règles 1, 2, 3, 9 et 12 sont tenues par le code depuis le 01/01/2027. Les r
 
 ## Reste à faire
 
-- États des pages sans connecteur (budget IA, jetons, proches…).
+- États encore absents : Apparence, Sécurité, Notifications, Notes, Fond de carte, Imports, Journaux, Système, Automatisations.
 - Doublons à réunir, sans rien retirer : plafonds IA (« IA » et « Budget »), panneaux Sécurité / Contextes / Connecteurs de « Système », « Range ce ticket » (Documents et Raccourcis).
 - Passage des pages aux quatre étages, les plus longues d'abord (Messages, Système, Mails).
 - Recherche des réglages depuis ⌘K à partir du registre.

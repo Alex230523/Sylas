@@ -49,4 +49,14 @@ test("réglages : sept groupes, la recherche filtre, une ligne mène à sa page"
 
   await main.getByRole("link", { name: /^Raccourcis iOS/ }).click();
   await expect(page.getByRole("heading", { name: "Raccourcis iOS", level: 1 })).toBeVisible();
+
+  // De retour : la page ouverte est proposée en tête, et les lignes sans connecteur disent aussi leur état.
+  await page.goto("/reglages");
+  const recent = page.getByRole("navigation", { name: "Ouverts récemment" });
+  await expect(recent.getByRole("link", { name: "Raccourcis iOS" })).toBeVisible();
+  await expect(main.getByRole("link", { name: /^Budget/ })).toContainText("ce mois");
+  await expect(main.getByRole("link", { name: /^Modules/ })).toContainText("allumés");
+  await expect(main.getByRole("link", { name: /^Liens de la wishlist/ })).toContainText(/lien/i);
+  await expectNoA11yViolations(page);
+  if (folder) await page.screenshot({ path: `${folder}/reglages-etats.png`, fullPage: true });
 });

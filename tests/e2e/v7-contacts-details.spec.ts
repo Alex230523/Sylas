@@ -107,6 +107,10 @@ test("profils et parcours : lien public seulement s'il existe, adresse étrangè
   await expect(jobs.getByRole("listitem").filter({ hasText: "Trésorière" })).toContainText("ancienne");
 });
 
+// Quatre chiffres seuls (« 7034 ») se retrouvent par hasard dans un identifiant de la page : on cherche l'IBAN
+// sous ses formes réelles (entier, avec ou sans espaces, ou masqué) et la note.
+const SECRET = /BE68|0754\s?7034|•••• 7034|Confidence fictive/;
+
 test("privé : rien dans la page avant l'ouverture, IBAN masqué, affiché puis remasqué, copié, QR vérifié d'abord", async () => {
   await details();
   const panel = privatePanel();
@@ -126,10 +130,10 @@ test("privé : rien dans la page avant l'ouverture, IBAN masqué, affiché puis 
   await expect(form).toHaveCount(0);
 
   await page.reload();
-  expect(/7034|Confidence fictive/.test(await page.content())).toBe(false);
+  expect(SECRET.test(await page.content())).toBe(false);
   await panel.getByText("Notes privées et coordonnées bancaires").click();
   await expect(panel).toContainText("•••• 7034");
-  expect((await page.content()).includes("0754")).toBe(false);
+  expect(/BE68|5390\s?0754/.test(await page.content())).toBe(false);
   await panel.getByRole("button", { name: /^Afficher/ }).click();
   await expect(panel.getByText("BE68 5390 0754 7034")).toBeVisible();
   await capture("prive");
@@ -156,7 +160,7 @@ test("privé : rien dans la page avant l'ouverture, IBAN masqué, affiché puis 
   // Replier vide la rubrique ; la recherche n'en sait rien.
   await panel.getByText("Notes privées et coordonnées bancaires").click();
   await expect(panel).not.toContainText("Confidence fictive");
-  expect(/7034|Confidence fictive/.test(await page.content())).toBe(false);
+  expect(SECRET.test(await page.content())).toBe(false);
   await page.goto("/recherche?q=Confidence%20fictive");
   await expect(page.getByText(/Détails \(e2e-14a\)/)).toHaveCount(0);
 });

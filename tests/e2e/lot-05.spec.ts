@@ -2267,7 +2267,7 @@ test("plan : la semaine jour par jour, deux couleurs le même jour, la fenêtre 
     // L'adresse ouverte directement : la même fiche, en page.
     await page.goto(`/sport/plan/seance/${gym}`);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await expect(page.getByRole("link", { name: "← Plan de la semaine" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Plan de la semaine", exact: true })).toBeVisible();
     await expectNoA11yViolations(page);
   } finally {
     // Rien de cet essai ne doit rester pour les parcours suivants (agenda, semaine de sport).

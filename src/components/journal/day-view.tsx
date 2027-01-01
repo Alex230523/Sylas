@@ -1,3 +1,4 @@
+import { LinkButton } from "@/components/hud";
 import Link from "@/components/link";
 import { formatDay } from "../format";
 import { Empty, Panel } from "../hud";
@@ -99,13 +100,13 @@ export function JournalDayView({ data }: { data: JournalDayData }) {
           </p>
         </div>
         <nav className="cluster" aria-label="Jours du journal">
-          <Link className="lnk" href={`/journal/${previous}`}>
-            ← {formatDay(previous)}
-          </Link>
+          <LinkButton href={`/journal/${previous}`} icon="back">
+            {formatDay(previous)}
+          </LinkButton>
           {!isToday && (
-            <Link className="lnk" href={next >= today ? "/journal" : `/journal/${next}`}>
-              {next >= today ? "Aujourd'hui" : formatDay(next)} →
-            </Link>
+            <LinkButton href={next >= today ? "/journal" : `/journal/${next}`} icon="next">
+              {next >= today ? "Aujourd'hui" : formatDay(next)}
+            </LinkButton>
           )}
         </nav>
       </div>

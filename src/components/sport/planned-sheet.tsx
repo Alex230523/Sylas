@@ -1,3 +1,4 @@
+import { LinkButton } from "@/components/hud";
 import Link from "@/components/link";
 import { formatDay, formatMinutes, formatTime } from "@/components/format";
 import { dayLabel } from "@/domains/sport/coach";
@@ -128,9 +129,7 @@ export function PlannedSheet({ data, titleId, inWindow }: { data: PlannedSheetDa
             Ouvrir dans l&apos;agenda
           </Link>
         )}
-        <Link className="lnk" href={`/sport/seances/${s.workoutId}`}>
-          Page complète de la séance
-        </Link>
+        <LinkButton href={`/sport/seances/${s.workoutId}`}>Page complète de la séance</LinkButton>
       </p>
     </div>
   );

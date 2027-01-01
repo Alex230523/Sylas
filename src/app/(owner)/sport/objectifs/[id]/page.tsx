@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { formatDay, formatDayLong } from "@/components/format";
-import { Empty, Panel } from "@/components/hud";
+import { Empty, Panel, LinkButton } from "@/components/hud";
 import { GoalActions } from "@/components/sport/progress-editors";
 import {
   ConfirmResultForm,
@@ -399,7 +399,9 @@ export default async function GoalPage({
         </Panel>
       </div>
       <p>
-        <Link href="/sport/progres#objectifs">← Retour aux objectifs</Link>
+        <LinkButton href="/sport/progres#objectifs" icon="back">
+          Retour aux objectifs
+        </LinkButton>
       </p>
     </div>
   );
