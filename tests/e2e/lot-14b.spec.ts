@@ -27,6 +27,7 @@ import { paramsOf } from "../../src/domains/business/tax-notes";
 import { parseKeyring } from "../../src/lib/crypto/field-encryption";
 import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
+import { closeWindow, openOnly } from "./fenetres";
 
 /**
  * Parcours du lot 14B (page Aujourd'hui) : deux rendez-vous Tigerstorm qui se
@@ -505,7 +506,10 @@ test("plan 03 : casquette et habitude depuis la fiche, rendez-vous depuis un con
   await page.goto("/maison");
   await expect(page.getByRole("region", { name: /Le foyer/ }).getByRole("link", { name: "Ménage d'essai (e2e-14b)" })).toBeVisible();
   await page.goto("/journal/habitudes");
-  await expect(page.getByRole("group", { name: /Jours prévus/ }).first()).toBeVisible();
+  // Le formulaire d'ajout s'ouvre en fenêtre depuis « + Ajouter une habitude ».
+  const newHabit = await openOnly(page, "Ajouter une habitude");
+  await expect(newHabit.getByRole("group", { name: /Jours prévus/ })).toBeVisible();
+  await closeWindow(page);
 });
 
 test("plan 05 : Réglages › Système compare la version servie et ce navigateur, en lecture seule", async () => {

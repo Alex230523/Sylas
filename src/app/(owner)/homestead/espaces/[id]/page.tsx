@@ -1,6 +1,7 @@
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { formatDay } from "@/components/format";
+import { DialogButton } from "@/components/add-menu";
 import { Empty, Panel } from "@/components/hud";
 import { elementStatuses, spaceChoices } from "@/components/homestead/choices";
 import { ElementForm, RemoveButton, SpaceForm, SpendingLink } from "@/components/homestead/forms";
@@ -135,7 +136,11 @@ export default async function SpacePage({ params }: { params: Promise<{ id: stri
                 ))}
               </ul>
             )}
-            <ElementForm spaces={spaceOptions} statuses={elementStatuses} defaultSpaceId={space.id} />
+            <div className="cluster">
+              <DialogButton label="Ajouter un élément" className="btn small primary" title="Ajouter un élément" wide>
+                <ElementForm spaces={spaceOptions} statuses={elementStatuses} defaultSpaceId={space.id} />
+              </DialogButton>
+            </div>
           </div>
         </Panel>
         <Panel id="trouvailles" title="Trouvailles" aside={<b>{finds.length}</b>} span={6}>
@@ -169,19 +174,23 @@ export default async function SpacePage({ params }: { params: Promise<{ id: stri
         </Panel>
         <Panel id="reglages" title="Modifier l'espace" span={6}>
           <div className="stack">
-            <SpaceForm
-              choices={spaceChoices}
-              space={{
-                id: space.id,
-                name: space.name,
-                notes: space.notes,
-                zones: space.zones,
-                status: space.status,
-                priority: space.priority,
-                phase: space.phase,
-                budget: space.budgetCents === null ? null : space.budgetCents / 100,
-              }}
-            />
+            <div className="cluster">
+              <DialogButton label="Modifier l'espace" title={`Modifier « ${space.name} »`} wide>
+                <SpaceForm
+                  choices={spaceChoices}
+                  space={{
+                    id: space.id,
+                    name: space.name,
+                    notes: space.notes,
+                    zones: space.zones,
+                    status: space.status,
+                    priority: space.priority,
+                    phase: space.phase,
+                    budget: space.budgetCents === null ? null : space.budgetCents / 100,
+                  }}
+                />
+              </DialogButton>
+            </div>
             <div>
               <RemoveButton
                 path={`/api/homestead/espaces/${space.id}`}

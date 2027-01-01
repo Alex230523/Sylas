@@ -1,5 +1,6 @@
 import Link from "@/components/link";
 import { formatDay } from "@/components/format";
+import { AddMenu } from "@/components/add-menu";
 import { Empty, Panel } from "@/components/hud";
 import { PlaceActions, PlaceForm, PlacePresenceActions } from "@/components/memory/place-forms";
 import { localDate } from "@/lib/time";
@@ -41,16 +42,26 @@ export default async function PlacesPage() {
 
   return (
     <div className="stack">
-      <div>
-        <h1 className="page-title">Lieux</h1>
-        <p className="page-intro">
-          Les villes et les endroits de tes voyages. Ajoute un lieu ancien avec son jour de visite pour qu&apos;il compte sur la carte.
-        </p>
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div>
+          <h1 className="page-title">Lieux</h1>
+          <p className="page-intro">
+            Les villes et les endroits de tes voyages. Ajoute un lieu ancien avec son jour de visite pour qu&apos;il compte sur la carte.
+          </p>
+        </div>
+        <AddMenu
+          entries={[
+            {
+              id: "ajouter",
+              label: "Ajouter un lieu",
+              title: "Ajouter un lieu",
+              wide: true,
+              content: <PlaceForm countries={countries} today={today} />,
+            },
+          ]}
+        />
       </div>
       <div className="g">
-        <Panel id="ajouter" title="Ajouter un lieu" span={12}>
-          <PlaceForm countries={countries} today={today} />
-        </Panel>
         {places.length === 0 && (
           <Panel id="vide" title="Lieux" span={12}>
             <Empty>Aucun lieu pour l&apos;instant.</Empty>

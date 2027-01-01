@@ -61,9 +61,6 @@ export default async function MailSettingsPage({
   return (
     <div className="stack">
       <div>
-        <LinkButton href="/reglages" icon="back">
-          Réglages
-        </LinkButton>
         <h1 className="page-title">Mails</h1>
         <p className="page-intro">
           SYLAS lit tes boîtes avec ton autorisation (OAuth) et n&apos;envoie rien sans ton clic. Les jetons sont chiffrés ; tu peux les

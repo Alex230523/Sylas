@@ -1,5 +1,6 @@
 import Link from "@/components/link";
 import { formatDay, formatTime } from "@/components/format";
+import { AddMenu } from "@/components/add-menu";
 import { Empty, Panel } from "@/components/hud";
 import { TicketActions, TicketForm } from "@/components/memory/hall-forms";
 import { localDate } from "@/lib/time";
@@ -100,12 +101,25 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
   return (
     <div className="stack">
       <TargetMark />
-      <div>
-        <h1 className="page-title">Billets</h1>
-        <p className="page-intro">
-          Tes sorties et tes réservations. Un mail de billet est lu par Claude, puis SYLAS te propose de tout ranger d&apos;un clic (
-          <Link href="/assistant#propositions">propositions</Link>).
-        </p>
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div>
+          <h1 className="page-title">Billets</h1>
+          <p className="page-intro">
+            Tes sorties et tes réservations. Un mail de billet est lu par Claude, puis SYLAS te propose de tout ranger d&apos;un clic (
+            <Link href="/assistant#propositions">propositions</Link>).
+          </p>
+        </div>
+        <AddMenu
+          entries={[
+            {
+              id: "ajouter",
+              label: "Ranger un billet",
+              title: "Ranger un billet",
+              wide: true,
+              content: <TicketForm categories={categories} countries={countries} trips={tripOptions} />,
+            },
+          ]}
+        />
       </div>
       <form className="cluster" style={{ alignItems: "flex-end" }} method="get" aria-label="Filtrer les billets">
         <label className="field">
@@ -152,9 +166,6 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
               {past.map(line)}
             </ul>
           )}
-        </Panel>
-        <Panel id="ajouter" title="Ranger un billet" span={12}>
-          <TicketForm categories={categories} countries={countries} trips={tripOptions} />
         </Panel>
       </div>
     </div>

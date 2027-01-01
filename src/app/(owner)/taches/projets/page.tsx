@@ -1,3 +1,4 @@
+import { AddMenu } from "@/components/add-menu";
 import Link from "@/components/link";
 import type { CSSProperties } from "react";
 import { ContextChip, Empty } from "@/components/hud";
@@ -20,19 +21,31 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="stack">
-      <div>
-        <p className="mono tiny muted">
-          <Link href="/taches">Tâches</Link> / projets
-        </p>
-        <h1 className="page-title">Projets</h1>
-        <p className="page-intro">Un projet regroupe des tâches, rangées par rubriques. Un sous-projet suffit pour les gros chantiers.</p>
-      </div>
-      <section className="panel" aria-label="Nouveau projet">
-        <ProjectCreateForm
-          contexts={contexts.map((c) => ({ id: c.id, label: c.label }))}
-          parents={parents.map((p) => ({ id: p.id, label: p.title }))}
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div>
+          <p className="mono tiny muted">
+            <Link href="/taches">Tâches</Link> / projets
+          </p>
+          <h1 className="page-title">Projets</h1>
+          <p className="page-intro">Un projet regroupe des tâches, rangées par rubriques. Un sous-projet suffit pour les gros chantiers.</p>
+        </div>
+        <AddMenu
+          entries={[
+            {
+              id: "nouveau",
+              label: "Nouveau projet",
+              title: "Nouveau projet",
+              wide: true,
+              content: (
+                <ProjectCreateForm
+                  contexts={contexts.map((c) => ({ id: c.id, label: c.label }))}
+                  parents={parents.map((p) => ({ id: p.id, label: p.title }))}
+                />
+              ),
+            },
+          ]}
         />
-      </section>
+      </div>
       <section className="panel" aria-labelledby="liste-projets">
         <h2 id="liste-projets" className="lbl">
           <span>Projets</span>
@@ -41,7 +54,9 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
           </Link>
         </h2>
         {projects.length === 0 ? (
-          <Empty>Aucun projet. Crée le premier ci-dessus, ou importe ceux de Notion (docs/runbooks/importer-depuis-notion.md).</Empty>
+          <Empty>
+            Aucun projet. Crée le premier avec « + Nouveau projet », ou importe ceux de Notion (docs/runbooks/importer-depuis-notion.md).
+          </Empty>
         ) : (
           <ul className="list">
             {projects.map((p) => {

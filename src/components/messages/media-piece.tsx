@@ -10,8 +10,9 @@ import { VoiceText } from "./voice-text";
 import styles from "./media.module.css";
 
 /**
- * Une pièce d'un message (V7 MSG7 et MSG9, étape 12A). Rien ne se charge d'office : Alex demande, la relève du Mac va
- * chercher ce fichier-là, il s'affiche ici, puis SYLAS l'efface après quelques jours.
+ * Une pièce d'un message (V7 MSG7 et MSG9, étape 12A). Alex demande, la relève du Mac va chercher ce fichier-là, il
+ * s'affiche ici, puis SYLAS l'efface après quelques jours. Les dernières photos et vidéos de la conversation ouverte
+ * sont demandées d'office (`auto`, 1er janvier 2027) ; un document, un vocal ou une pièce ancienne attend un appui.
  */
 export type Media = { type: string; name?: string; size?: number; mime?: string; duration?: number; voice?: boolean };
 type Relay = "ok" | "ancien" | "arrete";
@@ -62,6 +63,7 @@ export function MediaPiece({
   platform,
   about,
   available,
+  auto = false,
 }: {
   entryId: string;
   index: number;
@@ -74,6 +76,8 @@ export function MediaPiece({
   about: string;
   /** Faux pour une messagerie qui ne donne pas ses fichiers (Slack) : on dit seulement où l'ouvrir. */
   available: boolean;
+  /** Une photo ou une vidéo récente de la conversation ouverte : demandée dès l'affichage, sans appui. */
+  auto?: boolean;
 }) {
   const [own, setOwn] = useState<MediaFile | null>(null);
   const [ownVoice, setOwnVoice] = useState<VoiceState | null>(null);
@@ -134,6 +138,17 @@ export function MediaPiece({
       setBusy(false);
     }
   };
+
+  // Une seule demande d'office par pièce : un échec garde son bouton « Réessayer ».
+  const asked = useRef(false);
+  const wanted = auto && available && !file;
+  useEffect(() => {
+    if (!wanted || asked.current) return;
+    asked.current = true;
+    void ask();
+    // `ask` ne dépend que de la pièce, qui ne change pas pendant la vie du composant.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted]);
 
   const facts = [mediaLabel(media), media.name, sizeLabel(media.size), media.duration ? clock(media.duration) : null]
     .filter(Boolean)

@@ -16,6 +16,7 @@ import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_FAKE_AI_URL, E2E_OWNER_STATE } f
 import { FakeAnthropicRemote, reply } from "../support/fake-anthropic";
 import { FAKE_IMMICH_KEY, FakeImmich } from "../support/fake-immich";
 import { expectNoA11yViolations } from "./a11y";
+import { openOnly } from "./fenetres";
 
 /**
  * Parcours du lot 6 (mémoire de vie) : un voyage préparé (checklist,
@@ -69,6 +70,7 @@ test("voyage : préparé avec sa checklist, son itinéraire et son carnet", asyn
   await page.goto("/voyages");
   await expect(page.getByRole("heading", { name: "Voyages", level: 1 })).toBeVisible();
   await expectNoA11yViolations(page);
+  await openOnly(page, "Nouveau voyage");
   await page.getByLabel("Nom du voyage").fill("Porto (e2e)");
   await page.getByLabel("Premier jour").fill(addDays(today, 30));
   await page.getByLabel("Dernier jour").fill(addDays(today, 34));
@@ -116,7 +118,7 @@ test("voyage : préparé avec sa checklist, son itinéraire et son carnet", asyn
 test("billets, bucket list et trophées", async () => {
   await page.goto("/hall-of-fame/billets");
   await expect(page.getByRole("heading", { name: "Billets", level: 1 })).toBeVisible();
-  const form = page.getByRole("region", { name: /Ranger un billet/ });
+  const form = await openOnly(page, "Ranger un billet");
   await form.getByLabel("Billet").fill("Concert à la Casa da Música (e2e)");
   await form.getByLabel("Sorte").selectOption("concert");
   await form.getByLabel("Jour").fill(addDays(today, 32));
@@ -147,7 +149,7 @@ test("billets, bucket list et trophées", async () => {
   await page.goto("/hall-of-fame");
   await expect(page.getByRole("heading", { name: "Hall of Fame", level: 1 })).toBeVisible();
   await expect(page.getByText("Bucket list : Voir une aurore boréale (e2e)", { exact: true })).toBeVisible();
-  const own = page.getByRole("region", { name: /Ajouter un trophée/ });
+  const own = await openOnly(page, "Ajouter un trophée");
   await own.getByLabel("Trophée").fill("Permis de conduire (e2e)");
   await own.getByRole("button", { name: "Ajouter le trophée" }).click();
   await expect(page.getByText("Trophée ajouté.")).toBeVisible();
@@ -156,7 +158,13 @@ test("billets, bucket list et trophées", async () => {
 });
 
 test("objectif de l'année, frise de vie et récap avec son cadre", async () => {
-  await page.goto("/hall-of-fame/objectifs");
+  // Une ancre qui vise un bloc resté dans la page (la liste des rendez-vous) n'ouvre aucune fenêtre.
+  await page.goto("/sante/dossier#rendez-vous");
+  await expect(page.getByRole("heading", { name: "Dossier médical", level: 1 })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // Un lien d'une autre page vise le formulaire par son ancre : la fenêtre s'ouvre toute seule.
+  await page.goto("/hall-of-fame/objectifs#ajouter");
+  await expect(page.getByRole("dialog", { name: "Nouvel objectif" })).toBeVisible();
   await page.getByLabel("Objectif", { exact: true }).fill("Cocher une ligne de la bucket list (e2e)");
   await page.getByLabel("Mesure").selectOption("bucket");
   await page.getByLabel("Cible").fill("1");

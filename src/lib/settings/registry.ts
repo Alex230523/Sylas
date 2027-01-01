@@ -28,6 +28,8 @@ export type SettingPage = {
   keywords: readonly string[];
   /** Les connecteurs dont l'état résume cette page (« 2 branchés », « À réautoriser »). */
   connectors?: readonly string[];
+  /** L'écran de SYLAS que cette page règle : un bouton y mène depuis la page (règle 10). */
+  module?: { href: string; label: string };
 };
 
 export const SETTING_PAGES: readonly SettingPage[] = [
@@ -63,6 +65,7 @@ export const SETTING_PAGES: readonly SettingPage[] = [
   // ── Comptes et services
   {
     href: "/reglages/mails",
+    module: { href: "/mails", label: "Mails" },
     title: "Mails",
     text: "Applications Google et Microsoft, boîtes branchées (Gmail, Workspace de Prêt, Outlook).",
     group: "comptes",
@@ -71,6 +74,7 @@ export const SETTING_PAGES: readonly SettingPage[] = [
   },
   {
     href: "/reglages/agenda",
+    module: { href: "/agenda", label: "Agenda" },
     title: "Agenda",
     text: "Apple Calendar (deux sens), Parasport Manager, contexte et calendrier par défaut.",
     group: "comptes",
@@ -79,6 +83,7 @@ export const SETTING_PAGES: readonly SettingPage[] = [
   },
   {
     href: "/reglages/contacts",
+    module: { href: "/contacts", label: "Contacts" },
     title: "Contacts",
     text: "Contacts iCloud dans les deux sens, carnets, envois vers l'iPhone.",
     group: "comptes",
@@ -87,6 +92,7 @@ export const SETTING_PAGES: readonly SettingPage[] = [
   },
   {
     href: "/reglages/messages",
+    module: { href: "/messages", label: "Messages" },
     title: "Messages",
     text: "Brancher Slack et consulter son état de synchronisation.",
     group: "comptes",
@@ -95,6 +101,7 @@ export const SETTING_PAGES: readonly SettingPage[] = [
   },
   {
     href: "/reglages/finances",
+    module: { href: "/finances", label: "Finances" },
     title: "Finances",
     text: "Actual Budget (un budget par entité), accès bancaires, classement des transactions par Claude.",
     group: "comptes",
@@ -103,6 +110,7 @@ export const SETTING_PAGES: readonly SettingPage[] = [
   },
   {
     href: "/reglages/sport",
+    module: { href: "/sport", label: "Sport" },
     title: "Sport",
     text: "Apple Santé (Health Auto Export), arrivée à la salle par un Raccourci, Strava affiché.",
     group: "comptes",
@@ -111,6 +119,7 @@ export const SETTING_PAGES: readonly SettingPage[] = [
   },
   {
     href: "/reglages/documents",
+    module: { href: "/documents", label: "Documents" },
     title: "Documents",
     text: "Paperless-ngx (factures, contrats, garanties) et coffre chiffré.",
     group: "comptes",
@@ -119,6 +128,7 @@ export const SETTING_PAGES: readonly SettingPage[] = [
   },
   {
     href: "/reglages/photos",
+    module: { href: "/voyages", label: "Voyages" },
     title: "Photos et carte",
     text: "Immich (photos des voyages, sur le NAS) et la carte du monde hors ligne.",
     group: "comptes",
@@ -127,6 +137,7 @@ export const SETTING_PAGES: readonly SettingPage[] = [
   },
   {
     href: "/reglages/maison",
+    module: { href: "/maison", label: "Maison" },
     title: "Maison",
     text: "Home Assistant (sur le NAS), scènes de la soirée Streameo et du mode absence, réponse automatique des voyages.",
     group: "comptes",
@@ -135,6 +146,7 @@ export const SETTING_PAGES: readonly SettingPage[] = [
   },
   {
     href: "/reglages/streameo",
+    module: { href: "/streameo", label: "Streameo" },
     title: "Streameo",
     text: "Adresse de Streameo et contrat : ce que Streameo envoie à SYLAS, avec quel jeton.",
     group: "comptes",
@@ -143,6 +155,7 @@ export const SETTING_PAGES: readonly SettingPage[] = [
   },
   {
     href: "/reglages/hub",
+    module: { href: "/hub", label: "Méga hub" },
     title: "Applications",
     text: "Applications branchées par le contrat SYLAS, GitHub en lecture seule.",
     group: "comptes",
@@ -181,6 +194,7 @@ export const SETTING_PAGES: readonly SettingPage[] = [
   // ── Modules
   {
     href: "/reglages/taches",
+    module: { href: "/taches", label: "Tâches" },
     title: "Tâches",
     text: "Catégories, modèles de préparation et de suivi, échéances récurrentes.",
     group: "modules",
@@ -188,6 +202,7 @@ export const SETTING_PAGES: readonly SettingPage[] = [
   },
   {
     href: "/reglages/notes",
+    module: { href: "/notes", label: "Notes" },
     title: "Notes",
     text: "Recherche par le sens (service local d'empreintes) et Raccourci « Mémo pour SYLAS ».",
     group: "modules",
@@ -195,6 +210,7 @@ export const SETTING_PAGES: readonly SettingPage[] = [
   },
   {
     href: "/reglages/carte",
+    module: { href: "/voyages", label: "Voyages" },
     title: "Fond de carte",
     text: "Installation guidée de la carte hors ligne : ce que SYLAS trouve dans le dossier, ce qui manque, quoi faire.",
     group: "modules",
@@ -260,6 +276,11 @@ export const SETTING_PAGES: readonly SettingPage[] = [
     keywords: ["automatique", "briefing", "tâche planifiée", "worker"],
   },
 ];
+
+/** La page de réglage d'une adresse (« /reglages/mails », ou une page en dessous). */
+export function settingPageOf(pathname: string): SettingPage | null {
+  return SETTING_PAGES.find((p) => p.href.startsWith("/reglages/") && (pathname === p.href || pathname.startsWith(`${p.href}/`))) ?? null;
+}
 
 /** Minuscules, sans accents : « Sécurité » se trouve en tapant « securite ». */
 export function foldSearch(text: string): string {

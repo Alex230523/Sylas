@@ -7,6 +7,7 @@ import { addDays, localDate } from "../../src/lib/time";
 import { E2E_BASE_URL, E2E_OWNER_STATE, E2E_SETUP_TOKEN } from "../support/e2e-settings";
 import { secretFromUri, totpCode } from "../support/totp";
 import { expectNoA11yViolations } from "./a11y";
+import { openOnly } from "./fenetres";
 
 /**
  * Parcours complet du socle (lot 0), dans l'ordre où Alex le vivra :
@@ -335,6 +336,7 @@ test("tâches : saisie rapide en français, vues et case à cocher", async () =>
 
 test("projets : création, tâche par rubrique, fiche de tâche", async () => {
   await page.goto("/taches/projets");
+  await openOnly(page, "Nouveau projet");
   await page.getByRole("textbox", { name: "Nouveau projet" }).fill("Saison de test");
   await page.getByRole("button", { name: "Créer le projet" }).click();
   await page.getByRole("link", { name: "Saison de test" }).click();

@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { formatDay } from "@/components/format";
+import { AddMenu } from "@/components/add-menu";
 import { Empty, Panel } from "@/components/hud";
 import { LifeGoalActions, LifeGoalForm } from "@/components/memory/hall-forms";
 import { localDate } from "@/lib/time";
@@ -28,9 +29,28 @@ export default async function LifeGoalsPage({ searchParams }: { searchParams: Pr
 
   return (
     <div className="stack">
-      <div>
-        <h1 className="page-title">Objectifs {year}</h1>
-        <p className="page-intro">Fixe-toi quelques caps pour l&apos;année : SYLAS compte tout seul où tu en es.</p>
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div>
+          <h1 className="page-title">Objectifs {year}</h1>
+          <p className="page-intro">Fixe-toi quelques caps pour l&apos;année : SYLAS compte tout seul où tu en es.</p>
+        </div>
+        <AddMenu
+          entries={[
+            {
+              id: "ajouter",
+              label: "Nouvel objectif",
+              title: "Nouvel objectif",
+              wide: true,
+              content: (
+                <LifeGoalForm
+                  year={year}
+                  metrics={LIFE_GOAL_METRICS.map((id) => ({ id, label: LIFE_GOAL_LABELS[id].label }))}
+                  categories={TICKET_CATEGORIES.map((id) => ({ id, label: TICKET_LABELS[id].one }))}
+                />
+              ),
+            },
+          ]}
+        />
       </div>
       <nav className="cluster" aria-label="Années">
         {[current - 1, current, current + 1].map((y) => (
@@ -77,13 +97,6 @@ export default async function LifeGoalsPage({ searchParams }: { searchParams: Pr
               ))}
             </ul>
           )}
-        </Panel>
-        <Panel id="ajouter" title="Nouvel objectif" span={12}>
-          <LifeGoalForm
-            year={year}
-            metrics={LIFE_GOAL_METRICS.map((id) => ({ id, label: LIFE_GOAL_LABELS[id].label }))}
-            categories={TICKET_CATEGORIES.map((id) => ({ id, label: TICKET_LABELS[id].one }))}
-          />
         </Panel>
       </div>
     </div>
