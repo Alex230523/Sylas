@@ -1,5 +1,5 @@
+import { LinkButton } from "@/components/hud";
 import { notFound } from "next/navigation";
-import Link from "@/components/link";
 import { WorkoutSheet } from "@/components/sport/workout-sheet";
 import { loadWorkoutSheet } from "@/domains/sport/workout-sheet";
 import { baseMapStatus } from "@/domains/travel/map-files";
@@ -17,9 +17,9 @@ export default async function WorkoutSheetPage({ params }: { params: Promise<{ i
   return (
     <div className="stack">
       <p className="tiny">
-        <Link className="lnk" href="/sport/seances">
-          ← Journal des séances
-        </Link>
+        <LinkButton href="/sport/seances" icon="back">
+          Journal des séances
+        </LinkButton>
       </p>
       <section className="panel">
         <WorkoutSheet data={data} titleId="fiche-seance" mapInstalled={baseMap.installed} />

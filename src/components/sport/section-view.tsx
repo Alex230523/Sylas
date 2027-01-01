@@ -1,7 +1,7 @@
 import Link from "@/components/link";
 import type { ReactNode } from "react";
 import { formatDayYear } from "@/components/format";
-import { Empty, Panel } from "@/components/hud";
+import { Empty, Panel, LinkButton } from "@/components/hud";
 import { formatDistance, formatDuration, sportLabel, type Sport } from "@/domains/sport/format";
 import type { Overview } from "@/domains/sport/overview";
 import { OverviewPanel } from "./overview-panel";
@@ -57,9 +57,7 @@ export function SportSectionView({
         </div>
         <div className="cluster">
           {actions}
-          <Link className="lnk" href="/sport/seances">
-            Toutes les séances →
-          </Link>
+          <LinkButton href="/sport/seances">Toutes les séances</LinkButton>
         </div>
       </div>
       {tabs}

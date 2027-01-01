@@ -4,7 +4,7 @@ import { ObjectiveForm } from "@/components/calendar/objective-form";
 import { factDate } from "@/components/crm/person-activity";
 import styles from "@/components/crm/relations.module.css";
 import { formatDateTime, formatDay, formatDayLong } from "@/components/format";
-import { Empty, Panel } from "@/components/hud";
+import { Empty, Panel, LinkButton } from "@/components/hud";
 import { prepareMeeting, type Commitment, type PreparedPerson } from "@/domains/meetings/prepare";
 import { localDate, localTime } from "@/lib/time";
 import { getKeyring, getPool } from "@/server/runtime";
@@ -67,7 +67,9 @@ export default async function PreparePage({
     <div className="stack">
       <div>
         <p className="mono tiny muted">
-          <Link href={`/agenda/evenements/${id}?occurrence=${encodeURIComponent(prep.start.toISOString())}`}>← Le rendez-vous</Link>
+          <LinkButton href={`/agenda/evenements/${id}?occurrence=${encodeURIComponent(prep.start.toISOString())}`} icon="back">
+            Le rendez-vous
+          </LinkButton>
         </p>
         <h1 className="page-title">Préparer : {prep.title}</h1>
         <p className="page-intro">
