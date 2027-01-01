@@ -1,3 +1,4 @@
+import { LinkButton } from "@/components/hud";
 import Link from "@/components/link";
 import type { ReactNode } from "react";
 import type { MailAttention } from "@/domains/mail/attention";
@@ -343,7 +344,7 @@ export function TodoCard({
     <p className="tiny muted" style={{ margin: 0 }} data-older-mails={olderMails.count}>
       {olderMails.capped ? "Plus de 300 mails" : olderMails.count > 1 ? `${olderMails.count} mails` : "1 mail"} de plus de {olderMails.days}{" "}
       jours {olderMails.count > 1 ? "ne sont pas montrés" : "n'est pas montré"}.{" "}
-      <Link href="/reglages/mails#anciens">Régler ou faire le ménage →</Link>
+      <Link href="/reglages/mails#anciens">Régler ou faire le ménage</Link>
     </p>
   ) : null;
   return (
@@ -404,10 +405,10 @@ export function TodoCard({
           )}
           {older}
           <p className={styles.foot}>
-            <Link href="/mails">Mails →</Link>
-            {messageRows.length > 0 && <Link href="/messages">Messages →</Link>}
-            {touchRows.length > 0 && <Link href="/contacts/relations">Relations →</Link>}
-            {followups.length > 0 && <Link href="/mails?vue=suivis">Réponses attendues →</Link>}
+            <LinkButton href="/mails">Mails</LinkButton>
+            {messageRows.length > 0 && <LinkButton href="/messages">Messages</LinkButton>}
+            {touchRows.length > 0 && <LinkButton href="/contacts/relations">Relations</LinkButton>}
+            {followups.length > 0 && <LinkButton href="/mails?vue=suivis">Réponses attendues</LinkButton>}
           </p>
         </div>
       )}

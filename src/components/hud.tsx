@@ -218,20 +218,28 @@ export function LinkButton({
   count,
   current,
   icon,
+  external,
+  id,
+  label,
 }: {
   href: string;
   children: ReactNode;
   count?: number | null;
   current?: boolean;
   icon?: keyof typeof LINK_ICONS;
+  /** Un autre site (Actual, Paperless) : s'ouvre dans un nouvel onglet. */
+  external?: boolean;
+  id?: string;
+  /** Le nom lu par un lecteur d'écran, quand le libellé visible ne suffit pas. */
+  label?: string;
 }) {
   const drawing = icon && (
     <svg className="btn-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 20 20">
       <path d={LINK_ICONS[icon]} />
     </svg>
   );
-  return (
-    <Link className="btn small" href={href} aria-current={current ? "page" : undefined}>
+  const content = (
+    <>
       {icon !== "next" && drawing}
       {children}
       {count != null && count > 0 && (
@@ -241,6 +249,18 @@ export function LinkButton({
         </span>
       )}
       {icon === "next" && drawing}
+    </>
+  );
+  if (external) {
+    return (
+      <a className="btn small" id={id} href={href} target="_blank" rel="noreferrer" aria-label={label}>
+        {content}
+      </a>
+    );
+  }
+  return (
+    <Link className="btn small" id={id} href={href} aria-current={current ? "page" : undefined} aria-label={label}>
+      {content}
     </Link>
   );
 }

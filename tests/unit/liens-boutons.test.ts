@@ -11,9 +11,9 @@ import { describe, expect, it } from "vitest";
  * échoue, un lien texte seul vient d'être ajouté : le remplacer par `LinkButton`. Quand un lot en convertit,
  * baisser le plafond dans la même pull request, jusqu'à zéro.
  */
-/** Mesurés le 1er janvier 2027, après la conversion de Contacts. */
-const TEXT_LINKS_MAX = 101;
-const ARROW_LABELS_MAX = 82;
+/** Mesurés le 1er janvier 2027, après la conversion de Contacts, Réglages, Documents, Finances et Aujourd'hui. */
+const TEXT_LINKS_MAX = 68;
+const ARROW_LABELS_MAX = 49;
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
@@ -26,10 +26,13 @@ function walk(dir: string, out: string[] = []): string[] {
 
 const sources = walk("src").map((path) => ({ path, source: readFileSync(path, "utf8") }));
 
-/** Le texte d'un lien, sans balises ni espaces en trop. */
-function labels(source: string): string[] {
-  return [...source.matchAll(/<(Link|a)\b[^>]*>([\s\S]*?)<\/\1>/g)].map((m) => m[2]!.replace(/<[^>]+>/g, "").trim());
+/** Ce qu'il y a entre la balise ouvrante et la balise fermante d'un lien, tel qu'écrit. */
+function bodies(source: string): string[] {
+  return [...source.matchAll(/<(Link|a)\b[^>]*>([\s\S]*?)<\/\1>/g)].map((m) => m[2]!.trim());
 }
+/** Une flèche au bout du libellé (avant d'éventuels guillemets, accolades ou balises fermantes) ou à son début. */
+const ARROW_END = /→(?:\s|["'`}]|<\/[a-z]+>)*$/;
+const ARROW_START = /^(?:\s|["'`{]|<[a-z][^>]*>)*←/;
 
 describe("boutons-liens", () => {
   it("n'ajoute pas de lien texte seul (classe `lnk`)", () => {
@@ -41,8 +44,8 @@ describe("boutons-liens", () => {
 
   it("n'ajoute pas de libellé de lien avec une flèche", () => {
     const found = sources.flatMap(({ path, source }) =>
-      labels(source)
-        .filter((label) => /→\s*["'`}]*$/.test(label) || /^["'`{]*\s*←/.test(label))
+      bodies(source)
+        .filter((label) => ARROW_END.test(label) || ARROW_START.test(label))
         .map((label) => `${path} : ${label.slice(0, 60)}`),
     );
     expect(found.length, "une icône de LinkButton (back, next), pas une flèche dans le texte").toBeLessThanOrEqual(ARROW_LABELS_MAX);
@@ -50,6 +53,6 @@ describe("boutons-liens", () => {
 
   it("le bouton-lien reste le petit bouton de toujours", () => {
     const hud = readFileSync("src/components/hud.tsx", "utf8");
-    expect(hud).toContain('<Link className="btn small" href={href}');
+    expect(hud).toContain('<Link className="btn small" id={id} href={href}');
   });
 });
