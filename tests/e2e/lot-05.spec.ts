@@ -27,6 +27,7 @@ import { createManualWorkout, lastDoneRoutineId, rotationState } from "../../src
 import { nextRoutine } from "../../src/domains/sport/rotation";
 import { createExercise, setRoutineExercises } from "../../src/domains/sport/plan";
 import { saveTrack } from "../../src/domains/sport/treks";
+import { saveDetail } from "../../src/domains/sport/workout-detail";
 import { createItem } from "../../src/lib/items/items";
 import { syncCalendarList } from "../../src/domains/calendar/calendars";
 
@@ -2048,6 +2049,16 @@ test("course : sous-onglets, meilleurs temps, prévisions par distance, et la fi
   // Tracé inventé, avec des altitudes : la fiche en tire le profil.
   const points = Array.from({ length: 90 }, (_, i) => ({ lat: 50.5 + i * 0.0004, lon: 4.5, ele: 70 + (i % 25), time: null }));
   await saveTrack(pool, keyring, last, points, "file");
+  // Le détail gardé à l'import, pour comparer kilomètre par kilomètre : 3 km à 5:00 puis à 5:20 (fictif).
+  const timed = (stepSeconds: number) =>
+    Array.from({ length: 31 }, (_, i) => ({
+      lat: 50.5 + (i * 100) / 111_195,
+      lon: 4.5,
+      ele: null,
+      time: new Date(1_800_000_000_000 + i * stepSeconds * 1000),
+    }));
+  await saveDetail(pool, keyring, last, timed(30), [], "file");
+  await saveDetail(pool, keyring, before, timed(32), [], "file");
   try {
     await page.goto("/sport/course");
     const tabs = page.getByRole("navigation", { name: "Dans Course" });
@@ -2124,6 +2135,10 @@ test("course : sous-onglets, meilleurs temps, prévisions par distance, et la fi
     await expectNoA11yViolations(page);
     if (process.env.SYLAS_E2E_CAPTURES)
       await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/sport-comparer.png`, fullPage: true });
+    const perKm = page.getByRole("region", { name: "Comparaison kilomètre par kilomètre" });
+    await expect(perKm.getByRole("row")).toHaveCount(4);
+    await expect(perKm.getByRole("row").nth(1)).toContainText(/5:00 \/km.*5:20 \/km.*20 s de moins/);
+    await expect(page.getByText("La première est plus rapide sur 3, sur 3 kilomètres comparés.")).toBeVisible();
     await page.getByRole("link", { name: "Inverser" }).click();
     await expect(compared.getByRole("row", { name: /^Allure/ })).toContainText(/\d+ s de plus au km/);
   } finally {
