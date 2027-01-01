@@ -4,6 +4,7 @@ import { missedFrom } from "@/connectors/missed";
 import { listConnectors } from "@/connectors/store";
 import { relayOverview } from "@/domains/messages/relay";
 import { listReceipts } from "@/domains/sport/apple-health";
+import { settingStates } from "@/domains/settings/states";
 import { SETTING_PAGES, settingState } from "@/lib/settings/registry";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -19,10 +20,16 @@ export const dynamic = "force-dynamic";
 export default async function SettingsPage() {
   await requireOwnerPage();
   const pool = getPool();
-  const [connectors, receipts, relay] = await Promise.all([listConnectors(pool), listReceipts(pool, 1), relayOverview(pool)]);
+  const [connectors, receipts, relay, states] = await Promise.all([
+    listConnectors(pool),
+    listReceipts(pool, 1),
+    relayOverview(pool),
+    settingStates(pool),
+  ]);
   // La même liste que le Centre des connecteurs : ici on la signale, là-bas on la répare (un seul endroit pour agir).
   const missed = missedFrom({ connectors, relay, lastReceipt: receipts[0]?.receivedAt ?? null });
-  const rows = SETTING_PAGES.map((page) => ({ ...page, state: settingState(page, connectors) }));
+  // Une page à connecteurs dit l'état de ses connecteurs ; les autres, ce que SYLAS sait lire d'elles.
+  const rows = SETTING_PAGES.map((page) => ({ ...page, state: settingState(page, connectors) ?? states[page.href] ?? null }));
 
   return (
     <div className="stack">

@@ -13670,9 +13670,15 @@ strong.pw-amount {
   margin: 0;
   padding: 0;
 }
-/* Un groupe court ne s'étire pas à la hauteur de son voisin. */
-.settings-groups {
-  align-items: start;
+/* Deux colonnes qui se remplissent l'une après l'autre : un groupe court ne laisse pas de trou à côté d'un long. */
+.g.settings-groups {
+  display: block;
+  columns: 420px 2;
+  column-gap: var(--gap);
+}
+.settings-groups > .panel {
+  break-inside: avoid;
+  margin-bottom: var(--gap);
 }
 .settings-rows li + li {
   border-top: 1px solid var(--border);
