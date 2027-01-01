@@ -173,7 +173,7 @@ test("l'onglet Communication du projet : mails, discussions et groupes, un lien 
   await expect(page.getByRole("log", { name: /Bureau/ })).toContainText("Réunion Tigerstorm lundi");
   await page.goto("/messages?projet=tigerstorm");
   await page
-    .getByRole("button", { name: "← Conversations" })
+    .getByRole("button", { name: "Conversations", exact: true })
     .click({ timeout: 2000 })
     .catch(() => {});
   await expect(rows()).toHaveCount(1);

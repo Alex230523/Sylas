@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonIcon } from "@/components/hud";
 import { RemoveShared } from "./share";
 import { MessageComposer } from "./message-composer";
 import { MessageLinks, type Option } from "./links";
@@ -328,7 +329,8 @@ export function MessageInbox({
               setListOnPhone(true);
             }}
           >
-            ← Conversations
+            <ButtonIcon name="back" />
+            Conversations
           </button>
           {recap && (
             // Monté une fois et seulement masqué : le lot, le filtre et les extraits dépliés survivent à l'aller-retour.
@@ -377,7 +379,8 @@ export function MessageInbox({
               <div className={styles.main}>
                 {recap && (
                   <button type="button" className="btn small" style={{ alignSelf: "flex-start" }} onClick={backToRecap}>
-                    ← Résumé
+                    <ButtonIcon name="back" />
+                    Résumé
                   </button>
                 )}
                 <header className={styles.heading}>

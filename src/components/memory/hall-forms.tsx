@@ -179,7 +179,7 @@ export function TicketActions({
   const { busy, error, notice, run } = useAction();
   return (
     <details>
-      <summary className="lnk">
+      <summary className="btn small">
         Modifier<span className="sr"> « {ticket.title} »</span>
       </summary>
       <form

@@ -1,5 +1,5 @@
 import Link from "@/components/link";
-import { Empty, Tag } from "@/components/hud";
+import { Empty, Tag, ButtonIcon } from "@/components/hud";
 import { ParcelStatus } from "@/components/mail/mail-detail";
 import { FicheButton, FicheHost } from "@/components/today/fiche-dialog";
 import { formatDateTime, formatDay } from "@/components/format";
@@ -550,7 +550,8 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
               <header className="mail-thread-head">
                 <div className="cluster mail-thread-tools">
                   <Link className="btn small mail-back" href={href({ fil: undefined })}>
-                    ← Liste
+                    <ButtonIcon name="back" />
+                    Liste
                   </Link>
                   {lastIncoming && (
                     <Link className="btn small" href={`/mails/${lastIncoming.itemId}#reponse`}>

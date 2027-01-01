@@ -77,7 +77,7 @@ export default async function SpacePage({ params }: { params: Promise<{ id: stri
             )}
             {spending.suggestions.length > 0 && (
               <details>
-                <summary className="lnk">Relier une dépense des 90 derniers jours ({spending.suggestions.length})</summary>
+                <summary className="btn small">Relier une dépense des 90 derniers jours ({spending.suggestions.length})</summary>
                 <ul className="list" style={{ gap: 6, marginTop: 8 }}>
                   {spending.suggestions.map((t) => (
                     <li key={t.itemId} className="row">
