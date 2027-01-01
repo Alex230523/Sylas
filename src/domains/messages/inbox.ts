@@ -37,6 +37,8 @@ export type Conversation = {
   photo?: string;
   /** Groupe : quelques personnes qui y ont écrit récemment, pour sa mosaïque (16B). Pas la liste des membres. */
   members?: string[];
+  /** Les photos de ces personnes, par nom, quand une seule fiche porte ce nom et qu'elle a une photo. */
+  memberPhotos?: Record<string, string>;
   context?: string;
   /** Projets secondaires de la conversation, et leurs noms pour l'écran (15A). */
   otherProjects?: string[];
