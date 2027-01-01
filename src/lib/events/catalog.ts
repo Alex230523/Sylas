@@ -233,8 +233,21 @@ export const EVENT_SCHEMAS = {
   "messages.recap_seen": z.object({}),
   // Étape 12C : la réponse d'Alex à une promesse, un changement ou une décision ; jamais le texte, la personne ni la date.
   "engagements.changed": z.object({
-    what: z.enum(["promesse", "changement", "decision"]),
-    state: z.enum(["open", "done", "ignored", "tache", "applied", "proposition", "confirmee", "remplacee", "annulee", "aucune", "relue"]),
+    what: z.enum(["promesse", "changement", "decision", "rendez-vous"]),
+    state: z.enum([
+      "open",
+      "done",
+      "ignored",
+      "tache",
+      "applied",
+      "proposition",
+      "confirmee",
+      "remplacee",
+      "annulee",
+      "aucune",
+      "relue",
+      "added",
+    ]),
   }),
   // Communication V7, étape 09E : ce qui a été réglé, jamais la cible ni l'heure.
   "messages.alerts_changed": z.object({ part: z.enum(["content", "rule", "quiet", "gestures"]) }),
@@ -788,7 +801,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "messages.media_changed": "Messages : pièce demandée ou reçue",
   "messages.transcript_changed": "Messages : vocal transcrit",
   "messages.recap_seen": "Messages : résumé consulté",
-  "engagements.changed": "Engagements : promesse, changement ou décision traité",
+  "engagements.changed": "Engagements : promesse, changement, décision ou rendez-vous proposé traité",
   "messages.alerts_changed": "Messages : alertes ou gestes réglés",
   "messages.draft_changed": "Messages : brouillon de réponse",
   "messages.send_changed": "Messages : envoi d'une réponse",

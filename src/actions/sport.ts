@@ -81,6 +81,7 @@ import { companionsSchema, groupTrek, setCompanions, splitTrek, trekGroupSchema 
 import { applyWeek, applyWeekSchema } from "../domains/sport/coach-store";
 import { defineAction, keyringOf } from "./action";
 import { activityFileInputSchema, importActivityFile } from "../domains/sport/activity-files";
+import { archiveBatchInput, importArchiveBatch } from "../domains/sport/strava-archive-import";
 
 /**
  * Actions du sport (lot 15 ; « entretien fait » est dans `tasks.ts`).
@@ -574,6 +575,17 @@ export const importActivityFileAction = defineAction({
   agents: "forbidden",
   input: activityFileInputSchema,
   run: (ctx, input) => importActivityFile(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+
+export const importArchiveBatchAction = defineAction({
+  name: "sport.strava_archive.import",
+  module: "sport",
+  summary: "Importer un lot d'activités de l'archive Strava déposée dans la page",
+  effect: "create",
+  // L'archive d'Alex, ouverte sur son appareil : un agent n'en dépose pas à sa place.
+  agents: "forbidden",
+  input: archiveBatchInput,
+  run: (ctx, input) => importArchiveBatch(ctx.db, keyringOf(ctx), input, ctx.actor),
 });
 
 export const applyWeekAction = defineAction({

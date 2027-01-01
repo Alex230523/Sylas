@@ -3,6 +3,7 @@ import { generateKey, parseKeyring } from "@/lib/crypto/field-encryption";
 import { loadCompare } from "@/domains/sport/compare";
 import { recentRunRoutes } from "@/domains/sport/run-routes";
 import { saveTrack } from "@/domains/sport/treks";
+import { saveDetail } from "@/domains/sport/workout-detail";
 import { loadWorkoutSheet } from "@/domains/sport/workout-sheet";
 import { createManualWorkout, updateWorkout } from "@/domains/sport/workouts";
 import { createTestDatabase, type TestDatabase } from "../support/database";
@@ -94,7 +95,7 @@ describe("carte des parcours de course", () => {
 
 describe("comparer deux séances au choix", () => {
   it("rend les deux séances et propose les autres du même sport, sans la séance elle-même ni la salle", async () => {
-    const data = (await loadCompare(db.pool, second, first))!;
+    const data = (await loadCompare(db.pool, keyring, second, first))!;
     expect([data.a.id, data.b?.id]).toEqual([second, first]);
     const ids = data.choices.map((c) => c.id);
     expect(ids).toContain(first);
@@ -102,12 +103,32 @@ describe("comparer deux séances au choix", () => {
     expect(ids).not.toContain(gym);
   });
 
+  it("kilomètre par kilomètre : seulement quand les deux séances ont leur détail gardé à l'import", async () => {
+    expect((await loadCompare(db.pool, keyring, second, first))!.splits).toBeNull();
+    const at = (day: string) => new Date(`${day}T07:00:00Z`);
+    const timed = (start: Date, stepSeconds: number) =>
+      Array.from({ length: 31 }, (_, i) => ({
+        lat: 50.5 + (i * 100) / 111_195,
+        lon: 4.5,
+        ele: null,
+        time: new Date(start.getTime() + i * stepSeconds * 1000),
+      }));
+    // 3 km chacune : 5:00 au kilomètre pour la première, 5:20 pour la seconde.
+    await saveDetail(db.pool, keyring, second, timed(at("2026-11-09"), 30), [], "file");
+    await saveDetail(db.pool, keyring, first, timed(at("2026-11-02"), 32), [], "file");
+    const splits = (await loadCompare(db.pool, keyring, second, first))!.splits!;
+    expect(splits.rows).toHaveLength(3);
+    expect(splits).toMatchObject({ faster: 3, slower: 0, even: 0, kmA: 3, kmB: 3 });
+    expect(splits.rows[0]!.delta).toBeLessThanOrEqual(-19);
+    expect((await loadCompare(db.pool, keyring, first, second))!.splits).toMatchObject({ faster: 0, slower: 3 });
+  });
+
   it("sans seconde séance, avec elle-même ou avec un identifiant illisible : pas de comparaison, mais les choix", async () => {
     for (const b of [null, second, "pas-un-identifiant"]) {
-      const data = (await loadCompare(db.pool, second, b))!;
+      const data = (await loadCompare(db.pool, keyring, second, b))!;
       expect(data.b).toBeNull();
       expect(data.choices.length).toBeGreaterThan(0);
     }
-    expect(await loadCompare(db.pool, "pas-un-identifiant", first)).toBeNull();
+    expect(await loadCompare(db.pool, keyring, "pas-un-identifiant", first)).toBeNull();
   });
 });

@@ -7,6 +7,7 @@ import {
   saveCommitment,
 } from "../domains/engagements/commitments";
 import { decisionMarkInput, markDecision } from "../domains/engagements/decisions";
+import { answerMeeting, meetingAnswerInput } from "../domains/engagements/meetings";
 import { defineAction, keyringOf } from "./action";
 
 /**
@@ -61,4 +62,14 @@ export const decisionAction = defineAction({
   agents: "forbidden",
   input: decisionMarkInput,
   run: ({ db, actor }, input) => markDecision(db, input, actor),
+});
+
+export const meetingAction = defineAction({
+  name: "engagements.meeting",
+  module: "messages",
+  summary: "Ajouter à l'agenda, ou ignorer, un rendez-vous lu dans une conversation",
+  effect: "create",
+  agents: "forbidden",
+  input: meetingAnswerInput,
+  run: (ctx, input) => answerMeeting(ctx.db, keyringOf(ctx), input, ctx.actor),
 });

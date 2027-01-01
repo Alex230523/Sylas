@@ -68,6 +68,13 @@ export default defineConfig({
     { name: "lot-3", testMatch: "lot-03.spec.ts", dependencies: ["lot-2"], use: { ...devices["Desktop Chrome"] } },
     { name: "lot-4", testMatch: "lot-04.spec.ts", dependencies: ["lot-3"], use: { ...devices["Desktop Chrome"] } },
     { name: "lot-5", testMatch: "lot-05.spec.ts", dependencies: ["lot-4"], use: { ...devices["Desktop Chrome"] } },
+    // Archive Strava déposée dans la page (31/12/2026) : le .zip s'ouvre dans le navigateur, import par lots.
+    {
+      name: "sport-archive-strava",
+      testMatch: "sport-archive-strava.spec.ts",
+      dependencies: ["socle"],
+      use: { ...devices["Desktop Chrome"] },
+    },
     { name: "lot-6", testMatch: "lot-06.spec.ts", dependencies: ["lot-5"], use: { ...devices["Desktop Chrome"] } },
     { name: "lot-7", testMatch: "lot-07.spec.ts", dependencies: ["lot-6"], use: { ...devices["Desktop Chrome"] } },
     { name: "lot-8", testMatch: "lot-08.spec.ts", dependencies: ["lot-7"], use: { ...devices["Desktop Chrome"] } },
@@ -266,6 +273,13 @@ export default defineConfig({
     { name: "v7-contacts-liens", testMatch: "v7-contacts-liens.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Logos des plateformes (29/12/2026) : pastille d'une conversation, avec et sans logo déposé.
     { name: "messages-logos", testMatch: "messages-logos.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // « SYLAS propose » (31/12/2026) : un rendez-vous lu dans une conversation, ajouté à l'agenda ou ignoré.
+    {
+      name: "messages-rendez-vous",
+      testMatch: "messages-rendez-vous.spec.ts",
+      dependencies: ["socle"],
+      use: { ...devices["Desktop Chrome"] },
+    },
     // Étape 14B : photo d'une personne.
     { name: "v7-contacts-photos", testMatch: "v7-contacts-photos.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 10D : recette transversale (parcours de référence, largeurs, zoom, thème sombre, contenus difficiles).

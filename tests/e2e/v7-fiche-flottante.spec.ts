@@ -167,6 +167,26 @@ test("depuis Messages, la même personne ; puis sa fiche montre la conversation 
   await expect(card().getByRole("link", { name: "Voir la fiche complète" })).toHaveAttribute("href", `/contacts/${personId}`);
   await page.keyboard.press("Escape");
 
+  // Le panneau de la personne (31/12/2026) : un bandeau au-dessus de la conversation, sans rien d'inventé.
+  const aside = page.getByRole("complementary", { name: "À propos de Noé Flottant-Essai" });
+  await expect(aside).toContainText("Dernière rencontre");
+  await expect(aside).toContainText("Aucune notée");
+  await expect(aside).not.toContainText("Idée cadeau");
+  await expect(aside.getByRole("link", { name: "Fiche complète" })).toHaveAttribute("href", `/contacts/${personId}`);
+  const top = async (locator: typeof aside) => Math.round((await locator.boundingBox())!.y);
+  expect(await top(aside)).toBeLessThan(await top(page.getByRole("heading", { level: 2, name: /Noé Flottant-Essai/ })));
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/messages-panneau-bandeau.png` });
+  // Grand écran, menu replié : la colonne est assez large, le panneau se range à droite avec le nom et la fonction.
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await page.getByRole("button", { name: "Masquer le menu" }).click();
+  await expect.poll(async () => Math.round((await aside.boundingBox())!.width)).toBe(240);
+  await expect(aside).toContainText("Régisseur, Atelier Essai (e2e)");
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/messages-panneau-personne.png` });
+  await page.getByRole("button", { name: "Afficher le menu" }).click();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
   await page.goto(`/contacts/${personId}`);
   const band = page.getByRole("list", { name: "Conversations avec Noé Flottant-Essai" });
   await expect(band.getByRole("listitem")).toHaveCount(1);

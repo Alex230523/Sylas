@@ -33,6 +33,8 @@ export type WorkoutDetail = {
 
 /** Au-delà, un trou entre deux points est une pause (montre en pause, signal perdu) : il ne compte pas. */
 const PAUSE_SECONDS = 30;
+/** En dessous de cette vitesse (mètres par seconde) sur un long trou, c'est un arrêt. */
+const PAUSE_SPEED_MS = 0.5;
 /** Entre deux mesures de cardio, on ne prolonge pas une valeur plus longtemps que ça. */
 const HR_HOLD_SECONDS = 120;
 const MAX_SPLITS = 400;
@@ -109,8 +111,9 @@ export function buildDetail(points: readonly TrackPoint[], samples: readonly Hea
           reference = b.ele;
         } else if (b.ele < reference) reference = b.ele;
       }
-      // Une pause : le temps ne compte pas, la distance (souvent nulle) si.
-      const moving = dt > PAUSE_SECONDS ? 0 : dt;
+      // Une pause : un long trou pendant lequel on n'a presque pas avancé. Le temps ne compte pas, la distance si.
+      // Un long trou où l'on a avancé (montre qui n'enregistre qu'un point par minute) n'est pas une pause.
+      const moving = dt > PAUSE_SECONDS && d / dt < PAUSE_SPEED_MS ? 0 : dt;
       let left = d;
       let time = moving;
       // Un segment peut franchir un (ou plusieurs) kilomètres : son temps se partage au prorata de la distance.

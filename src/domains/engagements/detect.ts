@@ -20,7 +20,7 @@ export function sentences(text: string): string[] {
 const DAYS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
 const VAGUE =
   /\b(?:semaine prochaine|mois prochain|fin du mois|debut du mois|fin de (?:la )?semaine|ce week-?end|le week-?end prochain|bientot|des que possible|dans la semaine)\b/;
-const DATED =
+export const DATED =
   /\b(?:aujourd'hui|ce soir|ce matin|cet apres-midi|demain|dans \d+ (?:jours?|semaines?)|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|\d{1,2}\/\d{1,2}|(?:1er|\d{1,2}) (?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre))\b/;
 
 export type When = { date: string | null; vague: string | null };
@@ -132,7 +132,7 @@ const MOVE =
   /\b(?:deplace\w*|decal\w*|report\w*|avance\w*|change(?:e|ent|ment|ments|ons)?|plutot|au lieu de|finalement|nouvel(?:le)? (?:salle|adresse|heure|horaire|date|lieu)|passe (?:a|au|de)|moved|verplaatst)\b/;
 const PROPOSAL = /\?\s*$|\b(?:on pourrait|je propose|proposition|proposons|peut-etre|si possible|et si|ca (?:te|vous) va|serait-il)\b/;
 const FIRM = /\b(?:c'est (?:decide|confirme|valide|officiel|sur)|confirme|definitif|definitivement|on (?:part|prend))\b/;
-const CLOCK = /\b([01]?\d|2[0-3])\s?(?:h|:)\s?([0-5]\d)?\b/g;
+export const CLOCK = /\b([01]?\d|2[0-3])\s?(?:h|:)\s?([0-5]\d)?\b/g;
 const PLACE =
   /\b(?:salle|hall|local|locaux|gymnase|terrain|stade|cafe|restaurant|bureau|centre|complexe|rue|avenue|boulevard|place|auditoire|sportcentrum)\b[^,.;:!?\n()]{0,50}/i;
 

@@ -1,5 +1,7 @@
 # Importer l'archive Strava (section Trek)
 
+> Depuis le 31 décembre 2026, l'archive se dépose aussi dans SYLAS : Sport › Course › « Importer des courses » › « Archive Strava complète ». Pas besoin de dézipper ni de commande. Ce pas-à-pas reste valable pour le faire depuis le Mac.
+
 Quand : une fois, pour mettre dans **Sport › Treks** toutes les randonnées enregistrées avec Strava avant SYLAS. Rejouable (une activité déjà importée est mise à jour, jamais doublée). Décision : [ADR 0028](../decisions/0028-sport-apple-sante-et-strava.md), complément du 17 décembre 2026.
 
 C'est l'archive de **tes** données : rien ne part sur Internet pendant l'import, et la règle des 7 jours de l'API Strava ne s'y applique pas. Les traces sont chiffrées dans SYLAS et ne vont jamais chez Claude.

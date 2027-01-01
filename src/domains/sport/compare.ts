@@ -1,6 +1,9 @@
+import type { Keyring } from "../../lib/crypto/field-encryption";
 import type { Queryable } from "../../lib/db";
 import { localDate } from "../../lib/time";
 import { feelingLabel, formatDistance, formatDuration, formatPace, sportLabel } from "./format";
+import type { Split } from "./splits";
+import { readDetail } from "./workout-detail";
 import { paceSecondsPerKm } from "./workout-sheet";
 import { getWorkout, type Workout } from "./workouts";
 
@@ -138,12 +141,79 @@ export async function compareChoices(db: Queryable, workout: Workout, limit = 20
   }));
 }
 
-export type CompareData = { a: Workout; b: Workout | null; choices: CompareChoice[] };
+export type SplitCompareRow = {
+  km: number;
+  /** Secondes de chaque séance sur ce kilomètre. */
+  a: number;
+  b: number;
+  /** Négatif : la première est plus rapide sur ce kilomètre. */
+  delta: number;
+  hrA: number | null;
+  hrB: number | null;
+};
+
+export type SplitComparison = {
+  rows: SplitCompareRow[];
+  /** Kilomètres où la première est plus rapide, plus lente, ou à moins de 3 secondes. */
+  faster: number;
+  slower: number;
+  even: number;
+  /** Kilomètres entiers de chaque séance : la comparaison s'arrête au plus court des deux. */
+  kmA: number;
+  kmB: number;
+};
+
+/** Sous cet écart, deux kilomètres sont dits « au même rythme ». */
+const EVEN_SECONDS = 3;
+
+/**
+ * Kilomètre par kilomètre (31/12/2026) : les kilomètres entiers que les deux séances ont en commun, dans
+ * l'ordre. Rien si l'une des deux n'a pas de détail gardé à l'import, ou pas un kilomètre entier.
+ */
+export function compareSplits(a: readonly Split[] | null, b: readonly Split[] | null): SplitComparison | null {
+  const full = (list: readonly Split[] | null) => (list ?? []).filter((s) => s.meters >= 990 && s.seconds > 0);
+  const fa = full(a);
+  const fb = full(b);
+  const count = Math.min(fa.length, fb.length);
+  if (count === 0) return null;
+  const rows = Array.from({ length: count }, (_, i): SplitCompareRow => {
+    const x = fa[i]!;
+    const y = fb[i]!;
+    return { km: i + 1, a: x.seconds, b: y.seconds, delta: x.seconds - y.seconds, hrA: x.hr, hrB: y.hr };
+  });
+  return {
+    rows,
+    faster: rows.filter((r) => r.delta <= -EVEN_SECONDS).length,
+    slower: rows.filter((r) => r.delta >= EVEN_SECONDS).length,
+    even: rows.filter((r) => Math.abs(r.delta) < EVEN_SECONDS).length,
+    kmA: fa.length,
+    kmB: fb.length,
+  };
+}
+
+/** « Plus rapide sur 4 des 6 kilomètres, plus lente sur 1, au même rythme sur 1. » */
+export function splitSentence(c: SplitComparison): string {
+  const total = c.rows.length;
+  const km = (n: number) => `${n} kilomètre${n > 1 ? "s" : ""}`;
+  if (c.faster === 0 && c.slower === 0) return `Au même rythme sur les ${km(total)} comparés.`;
+  const parts = [
+    c.faster ? `plus rapide sur ${c.faster}` : "",
+    c.slower ? `plus lente sur ${c.slower}` : "",
+    c.even ? `au même rythme sur ${c.even}` : "",
+  ].filter(Boolean);
+  const text = `La première est ${parts.join(", ")}, sur ${km(total)} comparé${total > 1 ? "s" : ""}.`;
+  return c.kmA !== c.kmB ? `${text} La plus longue des deux continue au-delà.` : text;
+}
+
+export type CompareData = { a: Workout; b: Workout | null; choices: CompareChoice[]; splits: SplitComparison | null };
 
 /** Les deux séances (faites) et les choix possibles pour la seconde ; null si la première n'existe pas. */
-export async function loadCompare(db: Queryable, aId: string, bId: string | null): Promise<CompareData | null> {
+export async function loadCompare(db: Queryable, keyring: Keyring, aId: string, bId: string | null): Promise<CompareData | null> {
   const a = await getWorkout(db, aId);
   if (!a || a.status !== "done") return null;
-  const [b, choices] = await Promise.all([bId && bId !== aId ? getWorkout(db, bId) : null, compareChoices(db, a)]);
-  return { a, b: b && b.status === "done" ? b : null, choices };
+  const [found, choices] = await Promise.all([bId && bId !== aId ? getWorkout(db, bId) : null, compareChoices(db, a)]);
+  const b = found && found.status === "done" ? found : null;
+  // Le détail (allure de chaque kilomètre) n'existe que pour les séances importées avec leurs heures.
+  const [da, dbb] = b ? await Promise.all([readDetail(db, keyring, a.id), readDetail(db, keyring, b.id)]) : [null, null];
+  return { a, b, choices, splits: b ? compareSplits(da?.splits ?? null, dbb?.splits ?? null) : null };
 }
