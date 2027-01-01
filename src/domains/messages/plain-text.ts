@@ -25,6 +25,20 @@ const ENTITIES: Record<string, string> = {
 };
 const ENTITY = /&(?:nbsp|amp|lt|gt|quot|apos|#39);/g;
 
+/**
+ * Un libellé sans aucune balise. On recommence tant qu'il en reste : « <scr<b>ipt> » redevient « <script> » après
+ * un seul passage. Les chevrons isolés qui restent s'en vont aussi.
+ */
+function withoutTags(label: string): string {
+  let text = label;
+  let before: string;
+  do {
+    before = text;
+    text = text.replace(/<[^<>]*>/g, "");
+  } while (text !== before);
+  return text.replace(/[<>]/g, "");
+}
+
 export function plainMessageText(text: string): string {
   // L'immense majorité des messages n'a aucune marque : on ne les retouche pas.
   if (!HAS_MARKUP.test(text)) return text;
@@ -32,11 +46,7 @@ export function plainMessageText(text: string): string {
     text
       // Le texte du lien quand il dit autre chose que l'adresse ; sinon l'adresse seule, une fois.
       .replace(ANCHOR, (_all, _quote, url: string, label: string) => {
-        // Les balises du libellé s'en vont, puis tout chevron restant : « <scr<b>ipt> » ne doit pas redevenir une balise.
-        const shown = label
-          .replace(/<[^<>]*>/g, "")
-          .replace(/[<>]/g, "")
-          .trim();
+        const shown = withoutTags(label).trim();
         return !shown || shown === url || url.startsWith(shown.replace(/…$/, "")) || shown.startsWith("http") ? url : `${shown} (${url})`;
       })
       .replace(BREAK, "\n")

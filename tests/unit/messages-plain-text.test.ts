@@ -52,7 +52,7 @@ describe("plainMessageText", () => {
 describe("le libellé d'un lien", () => {
   it("ne laisse aucun chevron : des balises imbriquées ne reforment pas une balise", () => {
     const text = plainMessageText('<a href="https://example.test/a"><scr<b>ipt>Voir</scr</b>ipt></a><br>fin');
-    expect(text).toBe("scriptVoir/script (https://example.test/a)\nfin");
+    expect(text).toBe("Voir (https://example.test/a)\nfin");
     expect(text).not.toMatch(/[<>]/);
   });
 });
