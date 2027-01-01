@@ -198,6 +198,62 @@ export function TabLinks({
   );
 }
 
+const LINK_ICONS = {
+  back: "M12.5 5l-5 5 5 5",
+  next: "M7.5 5l5 5-5 5",
+  settings:
+    "M10 12.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM16.2 12.3a1.4 1.4 0 00.3 1.5l.1.1a1.7 1.7 0 11-2.4 2.4l-.1-.1a1.4 1.4 0 00-2.3 1v.1a1.7 1.7 0 11-3.4 0v-.1a1.4 1.4 0 00-2.4-1l-.1.1a1.7 1.7 0 11-2.4-2.4l.1-.1a1.4 1.4 0 00-1-2.3h-.1a1.7 1.7 0 110-3.4h.1a1.4 1.4 0 001-2.4l-.1-.1a1.7 1.7 0 112.4-2.4l.1.1a1.4 1.4 0 002.3-1v-.1a1.7 1.7 0 113.4 0v.1a1.4 1.4 0 002.4 1l.1-.1a1.7 1.7 0 112.4 2.4l-.1.1a1.4 1.4 0 001 2.3h.1a1.7 1.7 0 110 3.4h-.1a1.4 1.4 0 00-1.3.9z",
+} as const;
+
+/**
+ * Un lien qui est seul (raccourci d'en-tête, saut dans la page, retour, « tout voir », « en ajouter ») se dessine
+ * en petit bouton, le même partout (demande d'Alex du 01/01/2027 : plus de mots bleus suivis d'une flèche).
+ * Le nom d'une ligne qui ouvre sa fiche et un mot dans une phrase restent des liens texte.
+ * `count` : ce qu'il y a à traiter, en pastille (rien si zéro). `current` : la page où l'on est.
+ * `icon` : « back » et « next » disent un sens, « settings » mène à un réglage. Jamais de flèche dans le libellé.
+ */
+export function LinkButton({
+  href,
+  children,
+  count,
+  current,
+  icon,
+}: {
+  href: string;
+  children: ReactNode;
+  count?: number | null;
+  current?: boolean;
+  icon?: keyof typeof LINK_ICONS;
+}) {
+  const drawing = icon && (
+    <svg className="btn-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 20 20">
+      <path d={LINK_ICONS[icon]} />
+    </svg>
+  );
+  return (
+    <Link className="btn small" href={href} aria-current={current ? "page" : undefined}>
+      {icon !== "next" && drawing}
+      {children}
+      {count != null && count > 0 && (
+        <span className="count">
+          {count}
+          <span className="sr"> à traiter</span>
+        </span>
+      )}
+      {icon === "next" && drawing}
+    </Link>
+  );
+}
+
+/** Une rangée de boutons-liens : sur téléphone, une seule ligne qui défile de côté (`.quick-links`). */
+export function LinkButtons({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <nav className="cluster quick-links" aria-label={label}>
+      {children}
+    </nav>
+  );
+}
+
 /** Chargement : des lignes grises qui gardent la place, annoncées une fois aux lecteurs d'écran. */
 export function Skeleton({ lines = 3, label = "Chargement…" }: { lines?: number; label?: string }) {
   return (

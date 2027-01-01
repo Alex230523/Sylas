@@ -438,7 +438,7 @@ test("plan 35 : doublons — indices, comparatif champ par champ, fusionner, ign
 
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/contacts");
-  await page.getByRole("link", { name: /^Doublons possibles \(\d+\) →$/ }).click();
+  await page.getByRole("link", { name: /^Doublons\s*\d+ à traiter$/ }).click();
   await expect(page.getByRole("heading", { name: "Doublons possibles", level: 1 })).toBeVisible();
   const list = page.getByRole("region", { name: /À examiner/ });
   const item = (name: string) => list.locator(".dup-item").filter({ hasText: name });

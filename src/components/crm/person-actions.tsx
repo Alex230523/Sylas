@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "@/components/link";
+import { LinkButton } from "@/components/hud";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { MANUAL_INTERACTION_KINDS, INTERACTION_KINDS, RELATIONSHIP_KINDS, RELATIONSHIP_KIND_IDS } from "@/domains/crm/format";
@@ -382,9 +382,9 @@ export function NewOrganizationForm() {
         Créer
       </button>
       <Feedback error={error} />
-      <Link className="lnk tiny" href="/contacts">
-        ← Personnes
-      </Link>
+      <LinkButton href="/contacts" icon="back">
+        Personnes
+      </LinkButton>
     </form>
   );
 }
