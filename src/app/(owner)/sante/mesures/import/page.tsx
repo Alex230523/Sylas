@@ -1,4 +1,4 @@
-import Link from "@/components/link";
+import { LinkButton } from "@/components/hud";
 import { formatTime } from "@/components/format";
 import { ReconfirmIdentity } from "@/components/auth/reconfirm";
 import { ImportForm } from "@/components/health/import-form";
@@ -46,12 +46,10 @@ export default async function ImportPage() {
           </p>
         </div>
         <div className="cluster">
-          <Link className="lnk" href="/sante/mesures">
-            ← Mesures
-          </Link>
-          <Link className="lnk" href="/sante/appareils">
-            Appareils →
-          </Link>
+          <LinkButton href="/sante/mesures" icon="back">
+            Mesures
+          </LinkButton>
+          <LinkButton href="/sante/appareils">Appareils</LinkButton>
         </div>
       </div>
 

@@ -1,6 +1,6 @@
 import Link from "@/components/link";
 import { formatDay, formatTime } from "@/components/format";
-import { Empty } from "@/components/hud";
+import { Empty, LinkButton } from "@/components/hud";
 import { ReconfirmIdentity } from "@/components/auth/reconfirm";
 import { audit } from "@/lib/audit/audit";
 import { isRecentAuth } from "@/lib/auth/owner";
@@ -77,9 +77,9 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
           </p>
         </div>
         <div className="cluster">
-          <Link className="lnk" href="/sante/mesures">
-            ← Mesures
-          </Link>
+          <LinkButton href="/sante/mesures" icon="back">
+            Mesures
+          </LinkButton>
         </div>
       </div>
 
