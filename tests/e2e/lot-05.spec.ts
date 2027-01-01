@@ -2189,7 +2189,12 @@ test("course : sous-onglets, meilleurs temps, prévisions par distance, et la fi
 
 test("plan : la semaine jour par jour, deux couleurs le même jour, la fenêtre d'une séance prévue et « décaler »", async () => {
   const today = localDate();
-  const monday = addDays(startOfWeek(today), 7);
+  // Le premier lundi à venir sans séance déjà prévue : selon le jour de la semaine où l'essai tourne, les parcours
+  // d'avant (semaine proposée, conseil) en laissent une le lundi suivant, et ce lundi garderait alors sa couleur
+  // « salle » après le décalage.
+  const taken = new Set((await listPlannedSessions(pool)).map((p) => localDate(p.start)));
+  let monday = addDays(startOfWeek(today), 7);
+  while (taken.has(monday)) monday = addDays(monday, 7);
   await pool.query(`UPDATE "session" SET "createdAt" = now()`);
   await page.setViewportSize({ width: 1440, height: 1000 });
   const writable = (await pool.query(`SELECT 1 FROM calendars WHERE writable AND sync_enabled AND removed_at IS NULL`)).rowCount;
