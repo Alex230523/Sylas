@@ -1,3 +1,4 @@
+import { AddMenu } from "@/components/add-menu";
 import { Empty, Panel } from "@/components/hud";
 import { formatDay } from "@/components/format";
 import { GenomeUploadForm, MarkerForm } from "@/components/health/dossier-forms";
@@ -27,12 +28,25 @@ export default async function GenomePage() {
 
   return (
     <div className="stack">
-      <div>
-        <h1 className="page-title">Génome</h1>
-        <p className="page-intro">
-          Les données brutes d&apos;un test génétique (23andMe, AncestryDNA, MyHeritage…), rangées chiffrées, et les marqueurs que tu suis.
-          SYLAS n&apos;interprète rien : pour un sens médical, demande à un médecin ou à un conseiller en génétique.
-        </p>
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div>
+          <h1 className="page-title">Génome</h1>
+          <p className="page-intro">
+            Les données brutes d&apos;un test génétique (23andMe, AncestryDNA, MyHeritage…), rangées chiffrées, et les marqueurs que tu
+            suis. SYLAS n&apos;interprète rien : pour un sens médical, demande à un médecin ou à un conseiller en génétique.
+          </p>
+        </div>
+        <AddMenu
+          entries={[
+            {
+              id: "fichier",
+              label: genome ? "Remplacer le fichier brut" : "Le fichier brut",
+              title: genome ? "Remplacer le fichier brut" : "Envoyer le fichier brut",
+              content: <GenomeUploadForm hasGenome={Boolean(genome)} />,
+            },
+            { id: "marqueur", label: "Un marqueur à suivre", title: "Ajouter un marqueur", content: <MarkerForm /> },
+          ]}
+        />
       </div>
       <div className="g">
         <Panel id="fichier" title="Fichier brut" span={6}>
@@ -48,10 +62,8 @@ export default async function GenomePage() {
               <dd>{formatDay(genome.uploadedAt.toISOString().slice(0, 10))}</dd>
             </dl>
           ) : (
-            <Empty>Aucun fichier. Télécharge tes données brutes chez ton fournisseur, puis envoie-les ici.</Empty>
+            <Empty>Aucun fichier. Télécharge tes données brutes chez ton fournisseur, puis envoie-les avec le bouton « Ajouter ».</Empty>
           )}
-          <hr className="divider" />
-          <GenomeUploadForm hasGenome={Boolean(genome)} />
           {genome && (
             <div style={{ marginTop: 12 }}>
               <DeleteRecordButton url="/api/medical/genome" label="le fichier génétique" />
@@ -96,8 +108,6 @@ export default async function GenomePage() {
               </table>
             </div>
           )}
-          <hr className="divider" />
-          <MarkerForm />
         </Panel>
       </div>
     </div>

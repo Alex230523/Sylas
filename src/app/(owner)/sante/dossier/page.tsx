@@ -1,8 +1,8 @@
 import Link from "@/components/link";
 import { formatDateTime, formatDay, formatTime } from "@/components/format";
+import { AddMenu, DialogButton } from "@/components/add-menu";
 import { Empty, Panel } from "@/components/hud";
 import { TrendChart } from "@/components/charts/trend-chart";
-import { Disclosure } from "@/components/disclosure";
 import { LabReportForm } from "@/components/health/dossier-forms";
 import { HealthLocked } from "@/components/health/lock";
 import {
@@ -77,13 +77,39 @@ export default async function MedicalRecordPage() {
           <Link className="lnk" href="/documents?categorie=sante">
             Documents médicaux →
           </Link>
+          <AddMenu
+            entries={[
+              {
+                id: "traitement",
+                label: "Un complément ou un médicament",
+                title: "Ajouter un traitement",
+                wide: true,
+                content: <TreatmentForm today={today} />,
+              },
+              {
+                id: "rendez-vous",
+                label: "Un rendez-vous",
+                title: "Ajouter un rendez-vous",
+                content: <AppointmentForm practitioners={practitionerOptions} today={today} />,
+              },
+              { id: "soignant", label: "Un soignant", title: "Ajouter un soignant", content: <PractitionerForm /> },
+              {
+                id: "prise-de-sang",
+                label: "Une prise de sang",
+                title: "Ajouter une prise de sang",
+                wide: true,
+                content: <LabReportForm practitioners={practitionerOptions} today={today} />,
+              },
+              { id: "probleme", label: "Un problème de santé", title: "Ajouter un problème de santé", content: <ConditionForm /> },
+            ]}
+          />
         </div>
       </div>
 
       <div className="g">
         <Panel id="traitements" title="Compléments et médicaments" aside={<b>{treatments.filter((t) => t.active).length}</b>} span={12}>
           {treatments.length === 0 ? (
-            <Empty>Aucun traitement : ajoute ton premier complément ou médicament ci-dessous.</Empty>
+            <Empty>Aucun traitement : ajoute ton premier complément ou médicament avec le bouton « Ajouter ».</Empty>
           ) : (
             <ul className="list">
               {treatments.map((t) => (
@@ -112,29 +138,19 @@ export default async function MedicalRecordPage() {
                       {t.details}
                     </p>
                   )}
-                  <details>
-                    <summary className="tiny" style={{ cursor: "pointer" }}>
-                      Modifier, stock, arrêter<span className="sr"> : {t.name}</span>
-                    </summary>
-                    <div className="stack" style={{ marginTop: 8 }}>
-                      <RestockForm id={t.id} unitLabel={UNITS[t.unit][1]} />
-                      <TreatmentForm treatment={{ ...t }} today={today} />
-                      <DeleteRecordButton url={`/api/medical/treatments/${t.id}`} label={`« ${t.name} »`} />
-                    </div>
-                  </details>
+                  <div className="cluster">
+                    <DialogButton label="Modifier, stock, arrêter" hidden={` : ${t.name}`} title={t.name} wide>
+                      <div className="stack">
+                        <RestockForm id={t.id} unitLabel={UNITS[t.unit][1]} />
+                        <TreatmentForm treatment={{ ...t }} today={today} />
+                        <DeleteRecordButton url={`/api/medical/treatments/${t.id}`} label={`« ${t.name} »`} />
+                      </div>
+                    </DialogButton>
+                  </div>
                 </li>
               ))}
             </ul>
           )}
-          <hr className="divider" />
-          <details>
-            <summary className="lbl" style={{ cursor: "pointer" }}>
-              <span>Ajouter un traitement</span>
-            </summary>
-            <div style={{ marginTop: 12 }}>
-              <TreatmentForm today={today} />
-            </div>
-          </details>
         </Panel>
 
         <Panel id="rendez-vous" title="Consultations et rendez-vous" aside={<b>{upcoming.length}</b>} span={6}>
@@ -167,18 +183,30 @@ export default async function MedicalRecordPage() {
               <ul className="list" style={{ gap: 10, marginTop: 8 }}>
                 {past.map((a) => (
                   <li key={a.id} className="stack" style={{ gap: 4 }}>
-                    <span>
-                      <span className="mono">{formatDay(localDate(a.startsAt))}</span>
-                      {a.practitioner && <span> · {a.practitioner.name}</span>}
-                    </span>
-                    <AppointmentNotesForm id={a.id} reason={a.reason} notes={a.notes} />
+                    <div className="row" style={{ alignItems: "center" }}>
+                      <span>
+                        <span className="mono">{formatDay(localDate(a.startsAt))}</span>
+                        {a.practitioner && <span> · {a.practitioner.name}</span>}
+                        {a.reason && <span className="soft"> · {a.reason}</span>}
+                      </span>
+                      <DialogButton
+                        label={a.notes ? "Modifier les notes" : "Noter"}
+                        hidden={` : consultation du ${formatDay(localDate(a.startsAt))}`}
+                        title={`Consultation du ${formatDay(localDate(a.startsAt))}`}
+                      >
+                        <AppointmentNotesForm id={a.id} reason={a.reason} notes={a.notes} />
+                      </DialogButton>
+                    </div>
+                    {a.notes && (
+                      <p className="tiny soft" style={{ whiteSpace: "pre-wrap" }}>
+                        {a.notes}
+                      </p>
+                    )}
                   </li>
                 ))}
               </ul>
             </details>
           )}
-          <hr className="divider" />
-          <AppointmentForm practitioners={practitionerOptions} today={today} />
         </Panel>
 
         <Panel id="soignants" title="Soignants" aside={<b>{practitioners.length}</b>} span={6}>
@@ -197,8 +225,6 @@ export default async function MedicalRecordPage() {
               ))}
             </ul>
           )}
-          <hr className="divider" />
-          <PractitionerForm />
         </Panel>
 
         <Panel id="prises-de-sang" title="Prises de sang" aside={<b>{labs.length}</b>} span={12}>
@@ -220,7 +246,7 @@ export default async function MedicalRecordPage() {
             </div>
           )}
           {labs.length === 0 ? (
-            <Empty>Aucune prise de sang : colle le compte rendu ci-dessous, SYLAS remplit le tableau.</Empty>
+            <Empty>Aucune prise de sang : bouton « Ajouter », puis colle le compte rendu, SYLAS remplit le tableau.</Empty>
           ) : (
             <ul className="list" style={{ gap: 12, marginTop: series.length ? 16 : 0 }}>
               {labs.map((r) => (
@@ -289,19 +315,6 @@ export default async function MedicalRecordPage() {
               ))}
             </ul>
           )}
-          <hr className="divider" />
-          <Disclosure
-            defaultOpen={labs.length === 0}
-            summary={
-              <summary className="lbl" style={{ cursor: "pointer" }}>
-                <span>Ajouter une prise de sang</span>
-              </summary>
-            }
-          >
-            <div style={{ marginTop: 12 }}>
-              <LabReportForm practitioners={practitionerOptions} today={today} />
-            </div>
-          </Disclosure>
         </Panel>
 
         <Panel id="problemes" title="Problèmes de santé" aside={<b>{conditions.filter((c) => c.status === "active").length}</b>} span={6}>
@@ -320,21 +333,18 @@ export default async function MedicalRecordPage() {
                       {c.endedOn && ` · jusqu'au ${formatDay(c.endedOn)}`}
                     </span>
                   </span>
-                  <details>
-                    <summary className="tiny" style={{ cursor: "pointer" }}>
-                      Modifier<span className="sr"> : {c.title}</span>
-                    </summary>
-                    <div className="stack" style={{ marginTop: 8 }}>
-                      <ConditionForm condition={c} />
-                      <DeleteRecordButton url={`/api/medical/conditions/${c.id}`} label={`« ${c.title} »`} />
-                    </div>
-                  </details>
+                  <div className="cluster">
+                    <DialogButton label="Modifier" hidden={` : ${c.title}`} title={c.title}>
+                      <div className="stack">
+                        <ConditionForm condition={c} />
+                        <DeleteRecordButton url={`/api/medical/conditions/${c.id}`} label={`« ${c.title} »`} />
+                      </div>
+                    </DialogButton>
+                  </div>
                 </li>
               ))}
             </ul>
           )}
-          <hr className="divider" />
-          <ConditionForm />
         </Panel>
 
         <Panel id="historique" title="Prises des 14 derniers jours" aside={<b>{history.length}</b>} span={6}>

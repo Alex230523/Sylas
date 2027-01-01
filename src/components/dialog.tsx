@@ -15,6 +15,7 @@ export function Dialog({
   subtitle,
   children,
   footer,
+  wide,
 }: {
   open: boolean;
   onClose: () => void;
@@ -22,6 +23,8 @@ export function Dialog({
   subtitle?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
+  /** Fenêtre large, pour un formulaire à plusieurs colonnes. */
+  wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -33,7 +36,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className="sheet"
+      className={wide ? "sheet wide" : "sheet"}
       aria-labelledby="sheet-title"
       onClose={onClose}
       onClick={(event) => {
