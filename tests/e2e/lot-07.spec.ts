@@ -195,6 +195,7 @@ test("graphe des notes : les boules, la même chose en liste, le graphe local d'
 test("citation du jour", async () => {
   await page.goto("/notes/citations");
   await expect(page.getByRole("heading", { name: "Citations", level: 1 })).toBeVisible();
+  await openOnly(page, "Ajouter une citation");
   await page.getByLabel("Citation", { exact: true }).fill("Le meilleur moment pour planter un arbre, c'est maintenant (e2e).");
   await page.getByLabel("Auteur (facultatif)").fill("Proverbe");
   await page.getByRole("button", { name: "Ajouter la citation" }).click();

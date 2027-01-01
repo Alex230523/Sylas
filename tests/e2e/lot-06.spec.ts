@@ -158,8 +158,13 @@ test("billets, bucket list et trophées", async () => {
 });
 
 test("objectif de l'année, frise de vie et récap avec son cadre", async () => {
-  await page.goto("/hall-of-fame/objectifs");
-  await openOnly(page, "Nouvel objectif");
+  // Une ancre qui vise un bloc resté dans la page (la liste des rendez-vous) n'ouvre aucune fenêtre.
+  await page.goto("/sante/dossier#rendez-vous");
+  await expect(page.getByRole("heading", { name: "Dossier médical", level: 1 })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // Un lien d'une autre page vise le formulaire par son ancre : la fenêtre s'ouvre toute seule.
+  await page.goto("/hall-of-fame/objectifs#ajouter");
+  await expect(page.getByRole("dialog", { name: "Nouvel objectif" })).toBeVisible();
   await page.getByLabel("Objectif", { exact: true }).fill("Cocher une ligne de la bucket list (e2e)");
   await page.getByLabel("Mesure").selectOption("bucket");
   await page.getByLabel("Cible").fill("1");

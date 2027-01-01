@@ -1,3 +1,4 @@
+import { AddMenu } from "@/components/add-menu";
 import Link from "@/components/link";
 import { Empty, Panel, Tag } from "@/components/hud";
 import { PropertyForm } from "@/components/finances/property-forms";
@@ -62,15 +63,43 @@ export default async function PropertiesPage() {
 
   return (
     <div className="stack">
-      <div>
-        <p className="mono tiny muted">
-          <Link href="/finances">Finances</Link> / Biens immobiliers
-        </p>
-        <h1 className="page-title">Biens immobiliers</h1>
-        <p className="page-intro">
-          Les logements que tu possèdes, que tu loues ou que tu étudies : leurs baux, leurs charges, ce qu&apos;ils rapportent ou coûtent
-          sur une année.
-        </p>
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div>
+          <p className="mono tiny muted">
+            <Link href="/finances">Finances</Link> / Biens immobiliers
+          </p>
+          <h1 className="page-title">Biens immobiliers</h1>
+          <p className="page-intro">
+            Les logements que tu possèdes, que tu loues ou que tu étudies : leurs baux, leurs charges, ce qu&apos;ils rapportent ou coûtent
+            sur une année.
+          </p>
+        </div>
+        <AddMenu
+          entries={[
+            {
+              id: "ajouter",
+              label: "Ajouter un bien",
+              title: "Ajouter un bien",
+              wide: true,
+              content: (
+                <>
+                  <PropertyForm
+                    choices={{
+                      kinds: options(PROPERTY_KINDS),
+                      roles: options(PROPERTY_ROLES),
+                      stages: options(PROPERTY_STAGES),
+                      regions: options(REGIONS),
+                      pebClasses: PEB_CLASSES.map((c) => ({ id: c, label: c })),
+                    }}
+                  />
+                  <p className="tiny muted" style={{ marginTop: 8 }}>
+                    Le prix, la surface, les baux et les charges se complètent ensuite sur la fiche du bien.
+                  </p>
+                </>
+              ),
+            },
+          ]}
+        />
       </div>
 
       {hasActive && (
@@ -236,20 +265,6 @@ export default async function PropertiesPage() {
             </p>
           </Panel>
         )}
-        <Panel id="ajouter" title="Ajouter un bien" span={12}>
-          <PropertyForm
-            choices={{
-              kinds: options(PROPERTY_KINDS),
-              roles: options(PROPERTY_ROLES),
-              stages: options(PROPERTY_STAGES),
-              regions: options(REGIONS),
-              pebClasses: PEB_CLASSES.map((c) => ({ id: c, label: c })),
-            }}
-          />
-          <p className="tiny muted" style={{ marginTop: 8 }}>
-            Le prix, la surface, les baux et les charges se complètent ensuite sur la fiche du bien.
-          </p>
-        </Panel>
       </div>
     </div>
   );

@@ -31,7 +31,7 @@ import { saveDetail } from "../../src/domains/sport/workout-detail";
 import { createItem } from "../../src/lib/items/items";
 import { createTrip, removeTrip } from "../../src/domains/travel/trips";
 import { syncCalendarList } from "../../src/domains/calendar/calendars";
-import { closeWindow, openAdd, openFrom } from "./fenetres";
+import { closeWindow, openAdd, openFrom, openOnly } from "./fenetres";
 
 /**
  * Parcours du lot 5 (sport et journal), dans l'ordre d'une journée d'Alex :
@@ -244,7 +244,7 @@ test("à la salle : l'arrivée prépare la séance A, confirmée d'un clic", asy
 test("une course d'Apple Santé sur les chaussures par défaut, corrigée, et un objectif de distance", async () => {
   await page.goto("/sport/materiel");
   await expect(page.getByRole("heading", { name: "Matériel", level: 1 })).toBeVisible();
-  const add = page.getByRole("region", { name: /Ajouter du matériel/ });
+  const add = await openOnly(page, "Ajouter du matériel");
   await add.getByLabel("Sorte").selectOption("shoes");
   await add.getByLabel("Nom", { exact: true }).fill("Chaussures de course fictives");
   await add.getByLabel("Kilomètres déjà faits").fill("120");
@@ -687,10 +687,11 @@ test("Santé › Rapport de suivi : zone protégée, mesures de la période, fic
 test("habitudes et journal du soir : une habitude cochée seule, l'humeur et le texte chiffrés", async () => {
   await page.goto("/journal/habitudes");
   await expect(page.getByRole("heading", { name: "Habitudes", level: 1 })).toBeVisible();
-  const add = page.getByRole("region", { name: /Ajouter une habitude/ });
+  let add = await openOnly(page, "Ajouter une habitude");
   await add.getByLabel("Habitude", { exact: true }).fill("Lire 10 pages");
   await add.getByRole("button", { name: "Ajouter l'habitude" }).click();
   await expect(page.getByRole("region", { name: /Lire 10 pages/ })).toBeVisible();
+  add = await openOnly(page, "Ajouter une habitude");
   await add.getByLabel("Habitude", { exact: true }).fill("Bouger 30 minutes");
   await add.getByLabel("Cochée seule").selectOption({ label: "Après une séance de sport" });
   await add.getByLabel("Au moins (min)").fill("30");
@@ -698,8 +699,10 @@ test("habitudes et journal du soir : une habitude cochée seule, l'humeur et le 
   const move = page.getByRole("region", { name: /Bouger 30 minutes/ });
   await expect(move.getByText(/cochée seule après une séance/i)).toBeVisible();
   // Le formulaire repart de zéro : plus de règle affichée.
+  add = await openOnly(page, "Ajouter une habitude");
   await expect(add.getByLabel("Cochée seule")).toHaveValue("");
   await expectNoA11yViolations(page);
+  await closeWindow(page);
 
   // Travail du worker (22 h, ou à la réception d'une séance) : la séance du jour coche « Bouger 30 minutes ».
   expect(await autoHabits(pool, keyring, today, "automation:habitudes-automatiques", false)).toBeGreaterThanOrEqual(1);
