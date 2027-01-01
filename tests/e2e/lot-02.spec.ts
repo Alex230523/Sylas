@@ -737,7 +737,7 @@ test("Slack (lot 20) : jeton essayé, ce qui t'attend dans « À traiter », une
   const reply = page.getByRole("textbox", { name: /^Message à Léa Témoin · Slack/ });
   await reply.fill("Réponse privée");
   await expect(page.getByRole("status").filter({ hasText: "Brouillon enregistré." })).toBeVisible();
-  const back = page.getByRole("button", { name: "← Conversations" });
+  const back = page.getByRole("button", { name: "Conversations", exact: true });
   if (await back.isVisible()) await back.click();
   await inbox.getByRole("checkbox", { name: "Messages privés" }).uncheck();
   await inbox.getByRole("checkbox", { name: "Mentions" }).check();

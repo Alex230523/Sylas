@@ -208,11 +208,11 @@ test("classer dans une catégorie : une vue, sans rien déplacer", async () => {
   await expect(row("Question seule (e2e-05a)")).toHaveCount(1);
 });
 
-test("sur téléphone, le fil prend l'écran et « ← Liste » y ramène", async () => {
+test("sur téléphone, le fil prend l'écran et « Liste » y ramène", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/mails?compte=e2e-05a&fil=${ids["t1-c"]}`);
   await expect(page.getByRole("navigation", { name: "Vues des mails" })).toBeHidden();
-  await page.getByRole("link", { name: "← Liste" }).click();
+  await page.getByRole("link", { name: "Liste", exact: true }).click();
   await expect(page.getByRole("navigation", { name: "Vues des mails" })).toBeVisible();
   await expectNoA11yViolations(page);
   await page.setViewportSize({ width: 1440, height: 1000 });

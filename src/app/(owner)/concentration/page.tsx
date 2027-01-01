@@ -151,8 +151,8 @@ export default async function FocusPage({ searchParams }: { searchParams: Promis
           )}
           {tache && !task && <Empty>Cette tâche n&apos;existe plus. Le minuteur marche quand même.</Empty>}
           {task && (
-            <Link className="focus-link" href={`/taches/${task.id}`}>
-              Fiche de la tâche →
+            <Link className="btn small focus-ghost" href={`/taches/${task.id}`}>
+              Fiche de la tâche
             </Link>
           )}
         </section>

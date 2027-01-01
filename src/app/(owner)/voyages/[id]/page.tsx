@@ -186,7 +186,7 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
             </p>
           )}
           <details style={{ marginTop: 12 }}>
-            <summary className="lnk">Ajouter une étape</summary>
+            <summary className="btn small">Ajouter une étape</summary>
             <div style={{ marginTop: 8 }}>
               <StopForm
                 tripId={trip.id}
@@ -238,7 +238,7 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
               </ul>
             )}
             <details style={{ marginTop: 12 }}>
-              <summary className="lnk">Noter un accompagnant</summary>
+              <summary className="btn small">Noter un accompagnant</summary>
               <div style={{ marginTop: 8 }}>
                 <CompanionForm
                   tripId={trip.id}
@@ -341,7 +341,7 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
             )}
             {spending.suggestions.length > 0 && (
               <details>
-                <summary className="lnk">
+                <summary className="btn small">
                   {spending.suggestions.length} dépense{spending.suggestions.length > 1 ? "s" : ""} pendant le voyage, à relier ?
                 </summary>
                 <ul className="list" style={{ gap: 6, marginTop: 8 }}>

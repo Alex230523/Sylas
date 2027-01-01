@@ -5,15 +5,23 @@ import { describe, expect, it } from "vitest";
 /**
  * Garde-fou des boutons-liens (demande d'Alex du 01/01/2027) : un lien qui est seul (raccourci d'en-tête, saut
  * dans la page, retour, « tout voir ») est un bouton, `LinkButton` de `src/components/hud.tsx`, jamais un mot
- * bleu (`className="lnk"`) ni un libellé qui finit par « → » ou commence par « ← ».
+ * bleu (`className="lnk"`) ni un libellé avec une flèche « → » ou « ← ».
  *
- * Chaque plafond est le nombre mesuré le jour où la règle a été posée ; il ne peut que baisser. Si ce test
- * échoue, un lien texte seul vient d'être ajouté : le remplacer par `LinkButton`. Quand un lot en convertit,
- * baisser le plafond dans la même pull request, jusqu'à zéro.
+ * La conversion est finie : il n'y a plus de plafond, mais la liste exacte des liens texte voulus. Si ce test
+ * échoue, un lien texte vient d'être ajouté : le remplacer par `LinkButton`. N'allonger la liste que pour le nom
+ * d'une ligne ou un mot dans une phrase, avec sa raison.
  */
-/** Mesurés le 1er janvier 2027, après la conversion de Contacts, Réglages, Documents, Finances, Aujourd'hui, Santé, Sport, Mails, Journal, Inventaire et Hub. */
-const TEXT_LINKS_MAX = 32;
-const ARROW_LABELS_MAX = 3;
+const TEXT_LINKS: Record<string, { count: number; why: string }> = {
+  "src/app/(owner)/documents/page.tsx": { count: 2, why: "arbre des dossiers : des noms dans une liste" },
+  "src/app/(owner)/reglages/budget/page.tsx": { count: 1, why: "nom d'un modèle et son prix, qui se déplie" },
+  "src/app/(owner)/sante/appareils/page.tsx": { count: 1, why: "sources d'un appareil, dans une phrase" },
+  "src/app/(owner)/sport/page.tsx": { count: 1, why: "« Voir sur Strava » au bout de chaque ligne" },
+  "src/components/crm/proposals.tsx": { count: 1, why: "« Inverser », dans une phrase" },
+  "src/components/health/dossier-forms.tsx": { count: 1, why: "numéro de téléphone" },
+  "src/components/homestead/plan/panes.tsx": { count: 3, why: "noms des parties du plan" },
+  "src/components/inventory/bookcase.tsx": { count: 1, why: "titre d'un livre dans une liste" },
+  "src/components/messages/relay.tsx": { count: 2, why: "mots dans une phrase" },
+};
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
@@ -34,21 +42,34 @@ function bodies(source: string): string[] {
 const ARROW_END = /→(?:\s|["'`}]|<\/[a-z]+>)*$/;
 const ARROW_START = /^(?:\s|["'`{]|<[a-z][^>]*>)*←/;
 
+/** Une flèche au début ou au bout d'une ligne de texte (libellé d'un bouton, écrit sur sa propre ligne). */
+const ARROW_LINE = /^\s*← \S|\S →\s*$/;
+const COMMENT_LINE = /^\s*(?:\/\/|\*|\/\*|\{\/\*)/;
+
 describe("boutons-liens", () => {
   it("n'ajoute pas de lien texte seul (classe `lnk`)", () => {
-    const found = sources.flatMap(({ path, source }) =>
-      [...source.matchAll(/className=(?:"[^"]*\blnk\b[^"]*"|\{[^}]*\blnk\b[^}]*\})/g)].map(() => path),
-    );
-    expect(found.length, "remplacer par LinkButton (src/components/hud.tsx)").toBeLessThanOrEqual(TEXT_LINKS_MAX);
+    const found: Record<string, number> = {};
+    for (const { path, source } of sources) {
+      const count = [...source.matchAll(/className=(?:"[^"]*\blnk\b[^"]*"|\{[^}]*\blnk\b[^}]*\})/g)].length;
+      if (count) found[path] = count;
+    }
+    const expected = Object.fromEntries(Object.entries(TEXT_LINKS).map(([path, { count }]) => [path, count]));
+    expect(found, "remplacer par LinkButton (src/components/hud.tsx)").toEqual(expected);
   });
 
-  it("n'ajoute pas de libellé de lien avec une flèche", () => {
-    const found = sources.flatMap(({ path, source }) =>
+  it("n'ajoute pas de flèche dans le libellé d'un lien ou d'un bouton", () => {
+    const links = sources.flatMap(({ path, source }) =>
       bodies(source)
         .filter((label) => ARROW_END.test(label) || ARROW_START.test(label))
         .map((label) => `${path} : ${label.slice(0, 60)}`),
     );
-    expect(found.length, "une icône de LinkButton (back, next), pas une flèche dans le texte").toBeLessThanOrEqual(ARROW_LABELS_MAX);
+    const lines = sources.flatMap(({ path, source }) =>
+      source
+        .split("\n")
+        .filter((line) => ARROW_LINE.test(line) && !COMMENT_LINE.test(line))
+        .map((line) => `${path} : ${line.trim().slice(0, 60)}`),
+    );
+    expect([...links, ...lines], "icône back ou next (LinkButton, ButtonIcon), pas une flèche dans le texte").toEqual([]);
   });
 
   it("le bouton-lien reste le petit bouton de toujours", () => {

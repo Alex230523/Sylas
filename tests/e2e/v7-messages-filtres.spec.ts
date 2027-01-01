@@ -138,11 +138,11 @@ test("le portrait d'un groupe : qui y a écrit, dans la liste, l'en-tête et les
   await page.getByText("Ont écrit récemment").evaluate((e) => e.scrollIntoView({ block: "center" }));
   await capture("telephone");
   await expectNoA11yViolations(page);
-  await page.getByRole("button", { name: "← Conversations" }).click();
+  await page.getByRole("button", { name: "Conversations", exact: true }).click();
   await rows().filter({ hasText: "Équipe" }).click();
-  await page.getByRole("button", { name: "← Résumé" }).click();
+  await page.getByRole("button", { name: "Résumé", exact: true }).click();
   await expect(recap()).toBeVisible();
-  await page.getByRole("button", { name: "← Conversations" }).click();
+  await page.getByRole("button", { name: "Conversations", exact: true }).click();
   await list()
     .getByRole("button", { name: /^Filtres/ })
     .click();

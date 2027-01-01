@@ -113,7 +113,9 @@ Un lien qui est **seul** se dessine en bouton, le même partout : `LinkButton`, 
 
 Restent des liens texte : le nom d'une ligne qui ouvre sa fiche (une tâche, une personne) et un mot dans une phrase. Les flèches qui ne sont pas des boutons (un trajet « A → B », une marche à suivre) ne changent pas.
 
-`tests/unit/liens-boutons.test.ts` compte les liens `lnk` et les libellés à flèche qui restent : les plafonds ne font que baisser, module après module.
+Un bloc qui se déplie (« Ajouter une étape », « Changer l'horaire ») porte `<summary className="btn small">`. Un vrai `<button>` prend son icône avec `ButtonIcon`.
+
+`tests/unit/liens-boutons.test.ts` refuse toute flèche dans un libellé et nomme, un par un, les liens texte voulus avec leur raison.
 
 ## Casquettes (lot 14B)
 
