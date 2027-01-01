@@ -1,5 +1,5 @@
 import Link from "@/components/link";
-import { Empty } from "@/components/hud";
+import { Empty, LinkButton } from "@/components/hud";
 import { listSharedTrips } from "@/domains/travel/shared-trips";
 import { formatDateRange, TRIP_STATUS_LABELS } from "@/domains/travel/format";
 import { withMemberScope } from "@/lib/db/member-scope";
@@ -15,9 +15,9 @@ export default async function SharedTripsPage() {
   return (
     <div className="stack">
       <div>
-        <p className="tiny">
-          <Link href="/proches">← Mes espaces</Link>
-        </p>
+        <LinkButton href="/proches" icon="back">
+          Mes espaces
+        </LinkButton>
         <h1 className="page-title">Vacances</h1>
         <p className="page-intro">Les voyages qu&apos;Alex partage avec toi.</p>
       </div>

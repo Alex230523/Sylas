@@ -1,4 +1,5 @@
 import Link from "@/components/link";
+import { LinkButton } from "@/components/hud";
 import type { CSSProperties } from "react";
 import { formatAgo, formatDay, formatDayLong } from "@/components/format";
 import { MonthGrid } from "@/components/calendar/month-grid";
@@ -31,9 +32,9 @@ const MONTH_LABEL = new Intl.DateTimeFormat("fr-BE", { month: "long", year: "num
 
 /** Les mots de la navigation, par vue : « la semaine précédente » mais « le jour précédent ». */
 const PERIOD_WORDS = {
-  jour: { label: "Changer de jour", previous: "← Précédent", current: "Aujourd'hui", next: "Suivant →" },
-  semaine: { label: "Changer de semaine", previous: "← Précédente", current: "Cette semaine", next: "Suivante →" },
-  mois: { label: "Changer de mois", previous: "← Précédent", current: "Ce mois", next: "Suivant →" },
+  jour: { label: "Changer de jour", previous: "Précédent", current: "Aujourd'hui", next: "Suivant" },
+  semaine: { label: "Changer de semaine", previous: "Précédente", current: "Cette semaine", next: "Suivante" },
+  mois: { label: "Changer de mois", previous: "Précédent", current: "Ce mois", next: "Suivant" },
 } as const;
 
 /**
@@ -202,15 +203,15 @@ export default async function AgendaPage({
             ))}
           </nav>
           <nav className="cluster" aria-label={words.label}>
-            <Link className="btn small" href={agendaHref(view, range.previous, hidden)}>
+            <LinkButton href={agendaHref(view, range.previous, hidden)} icon="back">
               {words.previous}
-            </Link>
+            </LinkButton>
             <Link className="btn small" href={agendaHref(view, null, hidden)} aria-current={range.isCurrent ? "page" : undefined}>
               {words.current}
             </Link>
-            <Link className="btn small" href={agendaHref(view, range.next, hidden)}>
+            <LinkButton href={agendaHref(view, range.next, hidden)} icon="next">
               {words.next}
-            </Link>
+            </LinkButton>
           </nav>
         </div>
       </div>
@@ -237,9 +238,9 @@ export default async function AgendaPage({
             );
           })}
           {hidden.length > 0 && (
-            <Link className="lnk tiny" href={agendaHref(view, range.isCurrent ? null : range.anchor)} scroll={false}>
+            <LinkButton href={agendaHref(view, range.isCurrent ? null : range.anchor)} scroll={false}>
               Tout afficher
-            </Link>
+            </LinkButton>
           )}
         </nav>
       )}

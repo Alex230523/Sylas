@@ -1,6 +1,5 @@
-import Link from "@/components/link";
 import { formatCents } from "@/domains/finances/format";
-import { Empty } from "@/components/hud";
+import { Empty, LinkButton } from "@/components/hud";
 import { WishButton } from "@/components/spaces/wish-button";
 import { listSharedWishes } from "@/domains/inventory/shared-wishlist";
 import { allowsSpace } from "@/lib/spaces";
@@ -25,9 +24,9 @@ export default async function SharedWishlistPage() {
   return (
     <div className="stack">
       <div>
-        <p className="tiny">
-          <Link href="/proches">← Mes espaces</Link>
-        </p>
+        <LinkButton href="/proches" icon="back">
+          Mes espaces
+        </LinkButton>
         <h1 className="page-title">Wishlist d&apos;Alex</h1>
         <p className="page-intro">
           Ce qui ferait plaisir à Alex.

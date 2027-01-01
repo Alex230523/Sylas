@@ -1,6 +1,5 @@
-import Link from "@/components/link";
 import { formatDayLong, formatTime } from "@/components/format";
-import { Empty } from "@/components/hud";
+import { Empty, LinkButton } from "@/components/hud";
 import { listSharedOccurrences, type SharedOccurrence } from "@/domains/calendar/shared-calendar";
 import { addDays, localDate, startOfLocalDay } from "@/lib/time";
 import { withMemberScope } from "@/lib/db/member-scope";
@@ -31,9 +30,9 @@ export default async function SharedCalendarPage() {
   return (
     <div className="stack">
       <div>
-        <p className="tiny">
-          <Link href="/proches">← Mes espaces</Link>
-        </p>
+        <LinkButton href="/proches" icon="back">
+          Mes espaces
+        </LinkButton>
         <h1 className="page-title">Calendrier</h1>
         <p className="page-intro">Les événements communs des {WEEKS} prochaines semaines.</p>
       </div>

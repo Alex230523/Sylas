@@ -1,6 +1,5 @@
-import Link from "@/components/link";
 import { formatDay } from "@/components/format";
-import { Empty } from "@/components/hud";
+import { Empty, LinkButton } from "@/components/hud";
 import { listSharedBucket } from "@/domains/halloffame/shared-bucket";
 import { withMemberScope } from "@/lib/db/member-scope";
 import { getPool } from "@/server/runtime";
@@ -22,9 +21,9 @@ export default async function SharedBucketPage() {
   return (
     <div className="stack">
       <div>
-        <p className="tiny">
-          <Link href="/proches">← Mes espaces</Link>
-        </p>
+        <LinkButton href="/proches" icon="back">
+          Mes espaces
+        </LinkButton>
         <h1 className="page-title">Bucket list d&apos;Alex</h1>
         <p className="page-intro">Ce qu&apos;Alex rêve de vivre. Une idée de week-end ou de cadeau ? Parles-en avec lui.</p>
       </div>
