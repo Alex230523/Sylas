@@ -6,6 +6,7 @@ import { DEADLINE_SUGGESTIONS, listDeadlines } from "@/domains/tasks/deadlines";
 import { listTemplates } from "@/domains/tasks/templates";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { SettingsStage } from "@/components/settings/stages";
 
 export const metadata = { title: "Tâches — réglages" };
 
@@ -29,7 +30,7 @@ export default async function TaskSettingsPage() {
           échéances récurrentes créent la tâche quelques semaines avant chaque date.
         </p>
       </div>
-      <div className="g">
+      <SettingsStage stage="comportement">
         <Panel id="categories" title="Catégories" span={4}>
           <CategoriesEditor categories={categories.map((c) => ({ id: c.id, label: c.label, archived: c.archived }))} />
         </Panel>
@@ -61,7 +62,7 @@ export default async function TaskSettingsPage() {
             }))}
           />
         </Panel>
-      </div>
+      </SettingsStage>
     </div>
   );
 }

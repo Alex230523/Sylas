@@ -5,6 +5,7 @@ import { publicUrl } from "@/lib/env";
 import { listCaptureTokens } from "@/domains/tasks/capture";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { SettingsAdvanced, SettingsStage } from "@/components/settings/stages";
 
 export const metadata = { title: "Raccourcis iOS" };
 
@@ -37,7 +38,7 @@ export default async function ShortcutsPage() {
           joignable uniquement par Tailscale.
         </p>
       </div>
-      <div className="g">
+      <SettingsStage stage="branchements">
         <Panel id="jetons" title="Jetons de capture" span={6}>
           <CaptureTokens
             endpoint={endpoint}
@@ -81,6 +82,8 @@ export default async function ShortcutsPage() {
             pas complet : docs/runbooks/raccourci-siri.md.
           </p>
         </Panel>
+      </SettingsStage>
+      <SettingsAdvanced summary="Le mode d'emploi de chaque raccourci : Siri, Homestead, Pin Traveler, « Range ce ticket ».">
         <Panel id="siri-assistant" title="« Dis Siri, SYLAS »" span={12}>
           <ol className="steps">
             <li>Créer un jeton de portée « Assistant » (à gauche).</li>
@@ -156,7 +159,7 @@ export default async function ShortcutsPage() {
             un document, ni de ranger un papier d&apos;identité ou un document de santé. Pas à pas : docs/runbooks/installer-paperless.md.
           </p>
         </Panel>
-      </div>
+      </SettingsAdvanced>
     </div>
   );
 }

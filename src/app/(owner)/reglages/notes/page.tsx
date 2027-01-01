@@ -4,6 +4,7 @@ import { embeddingsService, publicUrl } from "@/lib/env";
 import { embeddingStatus } from "@/domains/notes/semantic";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { SettingsStage } from "@/components/settings/stages";
 
 export const metadata = { title: "Réglages · Notes" };
 
@@ -23,12 +24,12 @@ export default async function NotesSettingsPage() {
         <h1 className="page-title">Notes</h1>
         <p className="page-intro">La recherche par le sens tourne sur le NAS : rien de tes notes ne part ailleurs.</p>
       </div>
-      <div className="g">
+      <SettingsStage stage="etat">
         <Panel
           id="sens"
           title="Recherche par le sens"
           aside={<StatusDot status={service ? "ok" : "warning"} label={service ? "Branchée" : "À installer"} />}
-          span={6}
+          span={12}
         >
           {service && status ? (
             <ul className="list" style={{ gap: 6 }}>
@@ -57,7 +58,9 @@ export default async function NotesSettingsPage() {
             Les notes modifiées sont indexées toutes les deux minutes.
           </p>
         </Panel>
-        <Panel id="memo" title="Mémo vocal" span={6}>
+      </SettingsStage>
+      <SettingsStage stage="branchements">
+        <Panel id="memo" title="Mémo vocal" span={12}>
           <ol className="stack" style={{ gap: 6, paddingLeft: 18 }}>
             <li>
               Crée un jeton de portée « Notes » dans <Link href="/reglages/raccourcis">Réglages › Raccourcis iOS</Link>.
@@ -71,7 +74,7 @@ export default async function NotesSettingsPage() {
             <li>Après une réunion : « Dis Siri, mémo pour SYLAS ». Le compte rendu arrive dans la note de la réunion.</li>
           </ol>
         </Panel>
-      </div>
+      </SettingsStage>
     </div>
   );
 }

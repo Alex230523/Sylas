@@ -6,6 +6,7 @@ import { formatCents } from "@/domains/finances/format";
 import { pendingAmazonLines } from "@/domains/inventory/amazon";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { SettingsStage } from "@/components/settings/stages";
 
 export const metadata = { title: "Exports de tes services" };
 
@@ -27,7 +28,7 @@ export default async function ExportsSettingsPage() {
           complète ton historique, et ne garde pas le fichier. À refaire une ou deux fois par an ; rien n&apos;est compté deux fois.
         </p>
       </div>
-      <div className="g">
+      <SettingsStage stage="branchements">
         <Panel id="netflix" title="Netflix" span={6}>
           <div className="stack">
             <ol className="steps">
@@ -86,7 +87,9 @@ export default async function ExportsSettingsPage() {
             />
           </div>
         </Panel>
-        {amazon.total > 0 && (
+      </SettingsStage>
+      {amazon.total > 0 && (
+        <SettingsStage stage="comportement">
           <Panel id="amazon-a-trier" title={`Commandes Amazon à trier (${amazon.total})`} span={12}>
             <div className="stack">
               <ul className="facts-list" aria-label="Articles Amazon à trier">
@@ -115,8 +118,8 @@ export default async function ExportsSettingsPage() {
               </div>
             </div>
           </Panel>
-        )}
-      </div>
+        </SettingsStage>
+      )}
     </div>
   );
 }

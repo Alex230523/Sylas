@@ -9,6 +9,7 @@ import { CONTACTS_CONNECTOR_ID } from "@/connectors/contacts-accounts";
 import { listConnectors } from "@/connectors/store";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { SettingsStage } from "@/components/settings/stages";
 
 export const metadata = { title: "Contacts — réglages" };
 
@@ -40,41 +41,7 @@ export default async function ContactsSettingsPage() {
           la fiche d&apos;iCloud est gardée et tu es prévenu.
         </p>
       </div>
-      <div className="g">
-        <Panel
-          id="icloud-contacts"
-          title="Contacts iCloud"
-          span={6}
-          aside={
-            contacts && status ? (
-              <StatusDot status={status} label={contacts.status === "needs_auth" ? "À réautoriser" : undefined} />
-            ) : undefined
-          }
-        >
-          {contacts && (
-            <p className="tiny mono muted" style={{ marginBottom: 12 }}>
-              Dernière synchronisation réussie {formatAgo(contacts.last_success_at)}
-              {contacts.last_error && ` · ${contacts.last_error}`}
-            </p>
-          )}
-          <ContactsConnectForm connected={Boolean(contacts)} calendarConnected={Boolean(calendar)} />
-        </Panel>
-        <Panel id="carnets" title="Carnets d'adresses" span={6} aside={books.length}>
-          {books.length === 0 ? (
-            <Empty>Aucun carnet : branche les contacts iCloud.</Empty>
-          ) : (
-            <AddressBooksTable
-              books={books.map((b) => ({
-                id: b.id,
-                displayName: b.displayName,
-                syncEnabled: b.syncEnabled,
-                writable: b.writable,
-                isDefault: b.isDefault,
-                personCount: b.personCount,
-              }))}
-            />
-          )}
-        </Panel>
+      <SettingsStage stage="etat">
         <Panel id="envois" title="Envois vers iCloud" span={12} aside={outbox.length}>
           {outbox.length === 0 ? (
             <Empty>Rien en attente, aucun conflit ni échec ces 30 derniers jours.</Empty>
@@ -111,6 +78,42 @@ export default async function ContactsSettingsPage() {
             </div>
           )}
         </Panel>
+      </SettingsStage>
+      <SettingsStage stage="branchements">
+        <Panel
+          id="icloud-contacts"
+          title="Contacts iCloud"
+          span={6}
+          aside={
+            contacts && status ? (
+              <StatusDot status={status} label={contacts.status === "needs_auth" ? "À réautoriser" : undefined} />
+            ) : undefined
+          }
+        >
+          {contacts && (
+            <p className="tiny mono muted" style={{ marginBottom: 12 }}>
+              Dernière synchronisation réussie {formatAgo(contacts.last_success_at)}
+              {contacts.last_error && ` · ${contacts.last_error}`}
+            </p>
+          )}
+          <ContactsConnectForm connected={Boolean(contacts)} calendarConnected={Boolean(calendar)} />
+        </Panel>
+        <Panel id="carnets" title="Carnets d'adresses" span={6} aside={books.length}>
+          {books.length === 0 ? (
+            <Empty>Aucun carnet : branche les contacts iCloud.</Empty>
+          ) : (
+            <AddressBooksTable
+              books={books.map((b) => ({
+                id: b.id,
+                displayName: b.displayName,
+                syncEnabled: b.syncEnabled,
+                writable: b.writable,
+                isDefault: b.isDefault,
+                personCount: b.personCount,
+              }))}
+            />
+          )}
+        </Panel>
         <Panel id="linkedin" title="LinkedIn" span={12}>
           <p className="tiny muted" style={{ marginBottom: 12 }}>
             Seulement le lien du profil, et seulement pour tes contacts : SYLAS ne crée aucune fiche et ne garde rien d&apos;autre du
@@ -119,7 +122,7 @@ export default async function ContactsSettingsPage() {
           </p>
           <LinkedinImport />
         </Panel>
-      </div>
+      </SettingsStage>
     </div>
   );
 }

@@ -16,6 +16,7 @@ import { listReceipts } from "@/domains/sport/apple-health";
 import { listCaptureTokens } from "@/domains/tasks/capture";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { SettingsStage } from "@/components/settings/stages";
 
 export const metadata = { title: "Réglages du sport" };
 
@@ -71,7 +72,7 @@ export default async function SportSettingsPage({
       )}
       {erreur && reconfirmer && <ReconfirmIdentity label="Reconfirmer mon identité" />}
 
-      <div className="g">
+      <SettingsStage stage="branchements">
         <Panel
           id="apple-sante"
           title="Apple Santé (Health Auto Export)"
@@ -172,7 +173,6 @@ export default async function SportSettingsPage({
             )}
           </div>
         </Panel>
-
         <Panel
           id="arrivee"
           title="Arrivée à la salle (Raccourci)"
@@ -198,7 +198,6 @@ export default async function SportSettingsPage({
             Pas à pas : docs/runbooks/raccourci-basic-fit.md.
           </p>
         </Panel>
-
         <Panel
           id="strava"
           title="Strava"
@@ -248,7 +247,6 @@ export default async function SportSettingsPage({
             <p className="tiny soft">Pas à pas : docs/runbooks/brancher-strava.md.</p>
           </div>
         </Panel>
-
         <Panel
           id="garmin"
           title="Garmin"
@@ -293,7 +291,7 @@ export default async function SportSettingsPage({
             <p className="tiny soft">Pas à pas : docs/runbooks/brancher-garmin.md.</p>
           </div>
         </Panel>
-      </div>
+      </SettingsStage>
     </div>
   );
 }
