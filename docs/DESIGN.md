@@ -102,6 +102,19 @@ Classes utilitaires : `.stack` (pile verticale), `.cluster` (ligne qui passe à 
 
 Graphiques (lot 4, `.chart`, `.chart-tick`, `.chart-value`, `.chart-tip`) : une série = un trait de 2 px dans l'accent, un voile à 10 %, un point final cerclé de la couleur de la carte, la valeur de fin écrite à côté ; grille et axes en filets du ton des bordures ; le texte garde les encres du texte, jamais la couleur de la série. Survol ou flèches du clavier : un réticule et une bulle (valeur d'abord, mois ensuite) ; « Voir les valeurs » ouvre le tableau, pour lire sans survol. Exemple : `src/components/finances/net-worth-chart.tsx`.
 
+### Boutons-liens (1er janvier 2027)
+
+Un lien qui est **seul** se dessine en bouton, le même partout : `LinkButton`, qui rend le `.btn.small` de toujours. Sont concernés : les raccourcis d'un en-tête de page, les sauts vers une partie de la page, les retours, les « tout voir » d'un bloc (en bas à droite, `.row-end`), les « en ajouter ». Une rangée s'écrit avec `LinkButtons` : sur téléphone, une seule ligne qui défile, boutons de 44 px.
+
+- `count` : ce qu'il y a à traiter, en pastille pleine (rien si zéro) ; lu « 3 à traiter ». Un simple total reste dans le libellé.
+- `current` : la page où l'on est (fond bleu clair).
+- `icon` : `back` et `next` disent un sens, `settings` mène à un réglage. Jamais de flèche « → » ou « ← » écrite dans un libellé.
+- Dans une rangée : ce qu'il y a à traiter d'abord, le réglage au bout.
+
+Restent des liens texte : le nom d'une ligne qui ouvre sa fiche (une tâche, une personne) et un mot dans une phrase. Les flèches qui ne sont pas des boutons (un trajet « A → B », une marche à suivre) ne changent pas.
+
+`tests/unit/liens-boutons.test.ts` compte les liens `lnk` et les libellés à flèche qui restent : les plafonds ne font que baisser, module après module.
+
 ## Casquettes (lot 14B)
 
 Chaque contexte a sa couleur, une **donnée** (Réglages › Contextes), transmise par `--chip` : Tigerstorm orange `#EA580C`, Prêt vert foncé `#166534`, sport gris `#4B5563`, perso rose `#BE185D`, santé vert `#047857`, Parasport Manager bleu `#0369A1`. Elle marque le bord d'un rendez-vous, d'une échéance ou d'une carte de projet, jamais un texte : le nom du contexte est toujours écrit à côté.

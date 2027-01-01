@@ -45,7 +45,7 @@ const capture = async (name: string) => {
 
 test("Qui connaît qui : un chemin par une connaissance, une demande préparée au clic, puis aucun chemin", async () => {
   await page.goto("/contacts/reseau");
-  await page.getByRole("link", { name: "Qui connaît qui →" }).click();
+  await page.getByRole("navigation", { name: "Autour de la carte" }).getByRole("link", { name: "Qui connaît qui" }).click();
   await expect(page.getByRole("heading", { name: "Qui connaît qui", level: 1 })).toBeVisible();
   await page.getByLabel("Arrivée").fill("boris chemin");
   await page.getByRole("button", { name: "Choisir Boris Chemin e2e09" }).click();
