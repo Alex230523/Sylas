@@ -594,6 +594,21 @@ test("automatisations : règles de SYLAS, essai à blanc, briefing lancé, règl
   await expect(page.getByRole("heading", { name: /^Briefing du matin/, level: 3 })).toBeVisible();
   await expectNoA11yViolations(page);
 
+  // Veille légale (ADR 0084) : sans contrôle noté pour l'année, Alex peut le noter lui-même ; l'écran le dit ensuite.
+  const legalYear = Number(localDate().slice(0, 4));
+  await pool.query("DELETE FROM legal_reviews WHERE year = $1", [legalYear]);
+  await page.reload();
+  const legal = page.getByRole("article", { name: /^Veille légale : contrôle de janvier manquant/ });
+  await expect(legal.getByText(`Aucun contrôle noté pour ${legalYear}.`)).toBeVisible();
+  await legal.getByRole("button", { name: `J'ai fait le contrôle de ${legalYear}` }).click();
+  await expect(legal.getByText(new RegExp(`^Contrôle de ${legalYear} noté le `))).toBeVisible();
+  await expect(legal.getByRole("button", { name: /J'ai fait le contrôle/ })).toHaveCount(0);
+  expect((await pool.query("SELECT count(*)::int AS n FROM legal_reviews WHERE year = $1", [legalYear])).rows[0].n).toBe(1);
+  // Noté à la main : aucune notification.
+  expect((await pool.query("SELECT count(*)::int AS n FROM notifications WHERE source = 'veille-legale'")).rows[0].n).toBe(0);
+  await expectNoA11yViolations(page);
+  await pool.query("DELETE FROM legal_reviews WHERE year = $1", [legalYear]);
+
   // Essai à blanc : rien n'est modifié ni envoyé.
   await page.getByRole("button", { name: "Tester Secrets qui expirent" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Essai à blanc :" })).toContainText("Rien n'a été modifié ni envoyé.");
