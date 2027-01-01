@@ -1,5 +1,5 @@
 import Link from "@/components/link";
-import { Panel, StatusDot } from "@/components/hud";
+import { Panel, StatusDot, LinkButton } from "@/components/hud";
 import { SlackChannels, SlackConnectForm } from "@/components/settings/slack-settings";
 import { formatAgo } from "@/components/format";
 import { slackConfigSchema } from "@/connectors/slack";
@@ -95,17 +95,15 @@ export default async function MessageSettings() {
   }));
   return (
     <div className="stack">
-      <Link className="lnk" href="/messages">
-        ← Messages
-      </Link>
+      <LinkButton href="/messages" icon="back">
+        Messages
+      </LinkButton>
       <h1 className="page-title">Réglages des messages</h1>
       <p className="page-intro">
         Slack relève les messages privés et mentions sans réponse toutes les dix minutes. Après le premier relevé, SYLAS regroupe les
         nouveautés de Slack en une alerte, sans extrait de message. Tu peux autoriser le nom du contact et le contexte pour chaque
         conversation privée.
-        <Link href="/reglages/notifications" className="lnk">
-          Configurer les notifications iPhone
-        </Link>
+        <Link href="/reglages/notifications">Configurer les notifications iPhone</Link>
       </p>
       <Panel id="etat" title="État des plateformes" span={12}>
         <MessageDiagnostic rows={diagnosticRows} slackId={slack?.enabled ? slack.id : null} />
@@ -163,10 +161,8 @@ export default async function MessageSettings() {
       <Panel id="mac" title="Partager un message à la main" span={12}>
         <p>
           Depuis WhatsApp personnel, Messenger, Instagram ou LinkedIn, copie le texte puis ouvre{" "}
-          <Link className="lnk" href="/messages?partage=WhatsApp">
-            Ajouter un message
-          </Link>
-          . Tu peux aussi choisir un fichier exporté. Seul l’extrait confirmé est enregistré.{" "}
+          <Link href="/messages?partage=WhatsApp">Ajouter un message</Link>. Tu peux aussi choisir un fichier exporté. Seul l’extrait
+          confirmé est enregistré.{" "}
         </p>
       </Panel>
       <Panel id="releve" title="Relève automatique (Beeper sur le Mac)" span={12}>
@@ -174,13 +170,10 @@ export default async function MessageSettings() {
         {relay.state !== "never" && <RelayCatchup catchup={catchup} supported={relaySupportsCatchup(relay.report?.version)} />}
         <p>
           Un agent du Mac lit dans Beeper Desktop les conversations des comptes personnels choisis, toutes les deux minutes, et les dépose
-          ici avec un jeton « Messages » créé dans{" "}
-          <Link className="lnk" href="/reglages/raccourcis">
-            Raccourcis iOS
-          </Link>
-          . Il ne marque rien comme lu et n&apos;envoie rien. Depuis la version 2 de la relève, il garde les deux sens (tes réponses, même
-          écrites depuis le téléphone) et les groupes, puis remonte l&apos;historique peu à peu. L&apos;installation et la mise à jour se
-          font dans le Terminal du Mac : voir <code>mac/messages/README.md</code>.
+          ici avec un jeton « Messages » créé dans <Link href="/reglages/raccourcis">Raccourcis iOS</Link>. Il ne marque rien comme lu et
+          n&apos;envoie rien. Depuis la version 2 de la relève, il garde les deux sens (tes réponses, même écrites depuis le téléphone) et
+          les groupes, puis remonte l&apos;historique peu à peu. L&apos;installation et la mise à jour se font dans le Terminal du Mac :
+          voir <code>mac/messages/README.md</code>.
         </p>
       </Panel>
       <Panel

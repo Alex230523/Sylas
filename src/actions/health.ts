@@ -64,6 +64,7 @@ import {
   reorderEmergencyContacts,
   updateEmergencyContact,
 } from "../domains/health/emergency";
+import { ingestHealthExport } from "../domains/sport/apple-health";
 import { defineAction, keyringOf } from "./action";
 
 /**
@@ -521,6 +522,25 @@ export const saveTodayTilesAction = defineAction({
   effect: "update",
   input: todayTilesSchema,
   run: (ctx, input) => saveTodayTiles(ctx.db, input, ctx.actor),
+});
+
+/** Un lot de l'export complet de l'app Santé, au format de Health Auto Export (src/domains/health/apple-export.ts). */
+export const APPLE_EXPORT_BATCH_MAX_BYTES = 16 * 1024 * 1024;
+
+export const importAppleExportAction = defineAction({
+  ...health,
+  name: "health.apple_export.import",
+  summary: "Vérifier ou importer un lot de l'export complet de l'app Santé d'Apple (historique)",
+  effect: "create",
+  input: z.strictObject({ apply: z.boolean(), payload: z.unknown() }),
+  // L'historique ne remplace jamais une mesure du jour déjà là ; `apply: false` calcule puis défait tout.
+  run: (ctx, input) =>
+    ingestHealthExport(ctx.db, keyringOf(ctx), input.payload, {
+      automation: "Export de l'app Santé",
+      actor: ctx.actor,
+      fillOnly: true,
+      dryRun: !input.apply,
+    }),
 });
 
 export const importFileAction = defineAction({

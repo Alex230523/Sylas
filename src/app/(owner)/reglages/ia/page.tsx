@@ -1,5 +1,4 @@
-import Link from "@/components/link";
-import { Panel } from "@/components/hud";
+import { Panel, LinkButton } from "@/components/hud";
 import { formatDateTime } from "@/components/format";
 import { ApiKeyForm, WeatherForm } from "@/components/settings/ai-settings";
 import { ProviderForm, RoutesTable, type ProviderView, type RouteView } from "@/components/settings/ai-routing";
@@ -71,9 +70,9 @@ export default async function AiSettingsPage() {
   return (
     <div className="stack">
       <div>
-        <Link className="lnk" href="/reglages">
-          ← Réglages
-        </Link>
+        <LinkButton href="/reglages" icon="back">
+          Réglages
+        </LinkButton>
         <h1 className="page-title">IA</h1>
         <p className="page-intro">
           Claude trie les mails (Haiku), rédige brouillons et briefings, et répond dans l&apos;assistant (Sonnet). Les données sensibles
@@ -94,9 +93,7 @@ export default async function AiSettingsPage() {
           <div className="bar" aria-hidden="true">
             <span style={{ width: `${share}%` }} />
           </div>
-          <Link className="lnk" href="/reglages/budget">
-            Régler le plafond dans Budget
-          </Link>
+          <LinkButton href="/reglages/budget">Régler le plafond dans Budget</LinkButton>
         </Panel>
         <Panel id="usages" title="Dépense par usage" span={6}>
           {usage.byPurpose.length === 0 ? (
