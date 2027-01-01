@@ -12,6 +12,7 @@ import { callClaudeJson, type AiDeps } from "../ai/gateway";
 import { PURPOSES } from "../ai/models";
 import { captureJsonSchema, captureResultSchema, captureSystemPrompt, captureUserContent } from "../ai/prompts/sort-capture";
 import { createMorningBriefing, createWeeklyReview, gatherMorningFacts } from "../domains/assistant/briefings";
+import { remindMissingLegalReview } from "../domains/tasks/legal-review";
 import { planFlowFills } from "../domains/calendar/flow";
 import { createProposal } from "../domains/assistant/proposals";
 import type { WeatherDeps } from "../domains/assistant/weather";
@@ -948,6 +949,14 @@ export const BUILTIN_HANDLERS: Record<string, BuiltinHandler> = {
       if (result.skipped) return { status: "skipped", summary: result.skipped };
       if (ctx.dryRun) return { summary: result.notified ? "rappellerait d'exporter une course" : "ne rappellerait rien aujourd'hui" };
       // Le journal dit seulement s'il y a eu un rappel : ni nombre ni course (rien du cache Strava ne se garde).
+      return result.notified ? { summary: "rappel envoyé" } : { status: "skipped", summary: "rien à rappeler aujourd'hui" };
+    },
+  },
+
+  "veille-legale-manquante": {
+    async onSchedule(ctx) {
+      const result = await remindMissingLegalReview(ctx.pool, ctx.today, ctx.dryRun);
+      if (ctx.dryRun) return { summary: result.notified ? "rappellerait le contrôle de janvier" : "ne rappellerait rien aujourd'hui" };
       return result.notified ? { summary: "rappel envoyé" } : { status: "skipped", summary: "rien à rappeler aujourd'hui" };
     },
   },

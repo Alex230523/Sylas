@@ -48,6 +48,7 @@ const ACTIONS = {
   "tasks.focus.change": tasks.changeFocusAction,
   "tasks.focus.end": tasks.endFocusAction,
   "tasks.archive": tasks.archiveTaskAction,
+  "tasks.legal_review.record": tasks.recordLegalReviewAction,
   "tasks.plan": tasks.planTaskAction,
   "tasks.unplan": tasks.unplanTaskAction,
   "tasks.move_day": tasks.moveTaskDayAction,

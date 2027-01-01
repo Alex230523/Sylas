@@ -24,6 +24,8 @@ import {
   focusStartSchema,
   startFocusSession,
 } from "../domains/tasks/focus";
+import { legalReviewSchema, recordLegalReview } from "../domains/tasks/legal-review";
+import { localDate } from "../lib/time";
 import { defineAction } from "./action";
 
 /**
@@ -185,4 +187,18 @@ export const maintenanceDoneAction = defineAction({
       if (task && task.status !== "done" && task.status !== "cancelled") await setTaskStatus(db, taskItemId, "done", actor);
     }
   },
+});
+
+/**
+ * Veille légale (ADR 0084) : l'agent qui a fait le contrôle de janvier le note. Seul : cela n'écrit aucun
+ * montant, seulement qu'un passage a eu lieu, et prévient Alex. Les modifications, elles, restent sur validation.
+ */
+export const recordLegalReviewAction = defineAction({
+  name: "tasks.legal_review.record",
+  module: "taches",
+  summary: "Noter qu'un contrôle de la veille légale a été fait (année, modifications proposées, repères pas encore publiés, non vérifiés)",
+  effect: "create",
+  agents: "autonomous",
+  input: legalReviewSchema,
+  run: ({ db, actor }, input) => recordLegalReview(db, input, actor, localDate()),
 });

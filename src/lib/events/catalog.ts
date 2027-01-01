@@ -100,6 +100,8 @@ export const EVENT_SCHEMAS = {
   "task.status_changed": z.object({ from: taskStatus, to: taskStatus }),
   "task.completed": z.object({ recurring: z.boolean(), nextTaskId: id.nullable() }),
   "task.captured": z.object({ via: z.enum(["shortcut", "quick-add"]) }),
+  // Veille légale (ADR 0084) : un passage du contrôle de janvier ; des comptes, jamais un montant ni une source.
+  "task.legal_review_recorded": z.object({ year: z.number().int(), proposals: count, pending: count }),
   // Plan unique 24 · Concentration : une séance, jamais le titre de la tâche.
   "focus.started": z.object({ sessionId: id, taskId: id.nullable(), minutes: count }),
   "focus.changed": z.object({ sessionId: id, change: z.enum(["paused", "resumed", "extended"]) }),
@@ -740,6 +742,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "flow.task_removed": "Agenda : tâche sortie d'une période de flow",
   "task.completed": "Tâche faite",
   "task.captured": "Tâche capturée",
+  "task.legal_review_recorded": "Veille légale : contrôle de janvier noté",
   "focus.started": "Concentration commencée",
   "focus.changed": "Concentration : pause, reprise ou prolongation",
   "focus.ended": "Concentration finie",
