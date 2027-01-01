@@ -1,6 +1,6 @@
 import Link from "@/components/link";
 import { formatDateTime } from "@/components/format";
-import { Empty, Panel } from "@/components/hud";
+import { Empty, LinkButton, Panel } from "@/components/hud";
 import { ForgetWatch } from "@/components/home/settings";
 import { Watchlist } from "@/components/home/watchlist";
 import { listWatchlist, WATCHLIST_KINDS, type WatchlistKind } from "@/domains/streameo/watchlist";
@@ -35,9 +35,14 @@ export default async function StreameoPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="stack">
-      <div>
-        <h1 className="page-title">Streameo</h1>
-        <p className="page-intro">Ce que tu regardes sur Streameo : où tu en es, ce que tu as fini, et tes chiffres de l&apos;année.</p>
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div>
+          <h1 className="page-title">Streameo</h1>
+          <p className="page-intro">Ce que tu regardes sur Streameo : où tu en es, ce que tu as fini, et tes chiffres de l&apos;année.</p>
+        </div>
+        <LinkButton href="/reglages/streameo" icon="settings">
+          Réglages
+        </LinkButton>
       </div>
 
       {profiles.length > 1 && (

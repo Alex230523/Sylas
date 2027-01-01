@@ -1,7 +1,7 @@
 import Link from "@/components/link";
 import { Suspense } from "react";
 import { AddMenu } from "@/components/add-menu";
-import { Empty, Panel } from "@/components/hud";
+import { Empty, LinkButton, Panel } from "@/components/hud";
 import { TripForm } from "@/components/memory/trip-forms";
 import { FicheButton, FicheHost } from "@/components/today/fiche-dialog";
 import { formatDue } from "@/components/format";
@@ -112,9 +112,14 @@ export default async function TravelPage() {
             carte et le carnet que Claude t&apos;écrit à la fin.
           </p>
         </div>
-        <AddMenu
-          entries={[{ id: "nouveau", label: "Nouveau voyage", title: "Nouveau voyage", wide: true, content: <TripForm today={today} /> }]}
-        />
+        <div className="cluster">
+          <LinkButton href="/reglages/photos" icon="settings">
+            Réglages
+          </LinkButton>
+          <AddMenu
+            entries={[{ id: "nouveau", label: "Nouveau voyage", title: "Nouveau voyage", wide: true, content: <TripForm today={today} /> }]}
+          />
+        </div>
       </div>
       {!immich.connected && (
         <p className="alert" data-tone="warning">

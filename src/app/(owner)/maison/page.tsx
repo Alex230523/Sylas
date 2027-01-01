@@ -1,6 +1,6 @@
 import Link from "@/components/link";
 import { formatAgo, formatDay } from "@/components/format";
-import { Empty, Panel, StatusDot } from "@/components/hud";
+import { Empty, LinkButton, Panel, StatusDot } from "@/components/hud";
 import {
   CancelAway,
   EntityControls,
@@ -157,6 +157,9 @@ export default async function HomePage() {
             </a>
           )}
           {status.connected && <RefreshHome />}
+          <LinkButton href="/reglages/maison" icon="settings">
+            Réglages
+          </LinkButton>
         </div>
       </div>
 

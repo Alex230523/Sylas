@@ -114,6 +114,30 @@ test("réglages : sept groupes, la recherche filtre, une ligne mène à sa page"
   if (folder) await page.screenshot({ path: `${folder}/reglages-budget-etages.png`, fullPage: true });
   await page.goto("/reglages/raccourcis");
 
+  // La palette ⌘K tient ses réglages du registre : par le nom, ou par un mot-clé (après les éléments trouvés).
+  await page.getByRole("button", { name: /Demande à SYLAS/ }).click();
+  const palette = page.getByRole("combobox", { name: /Rechercher dans SYLAS/ });
+  await palette.fill("proches");
+  await expect(page.getByRole("option", { name: /Réglages › Proches/ })).toBeVisible();
+  await palette.fill("strava");
+  await expect(page.getByRole("option", { name: /Réglages › Sport/ })).toBeVisible();
+  await expectNoA11yViolations(page);
+  if (folder) await page.screenshot({ path: `${folder}/reglages-palette.png` });
+  await page.getByRole("option", { name: /Réglages › Sport/ }).click();
+  await expect(page).toHaveURL(/\/reglages\/sport$/);
+  // Chaque module mène à sa page de réglage (règle 10) : Tâches et Notes n'avaient aucun lien.
+  for (const [module, settings] of [
+    ["/taches", "/reglages/taches"],
+    ["/notes", "/reglages/notes"],
+    ["/streameo", "/reglages/streameo"],
+    ["/voyages", "/reglages/photos"],
+  ] as const) {
+    await page.goto(module);
+    await expect(main.getByRole("link", { name: "Réglages", exact: true })).toHaveAttribute("href", settings);
+  }
+  if (folder) await page.screenshot({ path: `${folder}/reglages-bouton-module.png` });
+  await page.goto("/reglages/raccourcis");
+
   // De retour : la page ouverte est proposée en tête, et les lignes sans connecteur disent aussi leur état.
   await page.goto("/reglages");
   const recent = page.getByRole("navigation", { name: "Ouverts récemment" });

@@ -3,6 +3,7 @@ import Link from "@/components/link";
 import { BarChart } from "@/components/charts/bar-chart";
 import { formatDay } from "@/components/format";
 import { Disclosure } from "@/components/disclosure";
+import { LinkButton } from "@/components/hud";
 import { QuickAdd } from "@/components/tasks/quick-add";
 import { TaskComposer } from "@/components/tasks/task-composer";
 import { TaskKpisPanel } from "@/components/tasks/task-kpis";
@@ -76,6 +77,9 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
             Urgence calculée (échéance × importance). Une phrase suffit : « Payer l&apos;assurance le 15/11 #perso !haute ».
           </p>
         </div>
+        <LinkButton href="/reglages/taches" icon="settings">
+          Réglages
+        </LinkButton>
       </div>
       <section className="panel" aria-label="Saisie rapide">
         <QuickAdd today={today} contexts={contexts} categories={categories} destination={view === "a-trier" ? "inbox" : "todo"} />

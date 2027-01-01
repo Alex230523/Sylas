@@ -1,7 +1,7 @@
 import Link from "@/components/link";
 import type { CSSProperties } from "react";
 import { formatAgo } from "@/components/format";
-import { Empty } from "@/components/hud";
+import { Empty, LinkButton } from "@/components/hud";
 import { NewNote, NoteCardActions, NoteSearch } from "@/components/notes/note-forms";
 import { embeddingsService } from "@/lib/env";
 import { BUILTIN_TEMPLATES, BUILTIN_TEMPLATE_IDS } from "@/domains/notes/format";
@@ -80,6 +80,9 @@ export default async function NotesPage({ searchParams }: { searchParams: Promis
           <p className="page-intro">
             « / » pour un bloc, « [[ » pour relier une tâche, un contact, un voyage. Les mémos vocaux arrivent ici avec leur compte rendu.
           </p>
+          <LinkButton href="/reglages/notes" icon="settings">
+            Réglages
+          </LinkButton>
         </div>
         <section className="notes-new" aria-label="Nouvelle note">
           <NewNote
