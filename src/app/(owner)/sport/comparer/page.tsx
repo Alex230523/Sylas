@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "@/components/link";
 import { formatDay, formatLongDateTime } from "@/components/format";
-import { Empty, Panel } from "@/components/hud";
+import { Empty, Panel, LinkButton } from "@/components/hud";
 import { compareRows, compareSentence, loadCompare, splitSentence } from "@/domains/sport/compare";
 import { formatRaceTime, targetPace } from "@/domains/sport/progress";
 import { formatDistance, formatDuration, sportLabel } from "@/domains/sport/format";
@@ -27,9 +27,9 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
     <div className="stack">
       <div>
         <p className="tiny">
-          <Link className="lnk" href={`/sport/seances/${a.id}/fiche`}>
-            ← {a.title}
-          </Link>
+          <LinkButton href={`/sport/seances/${a.id}/fiche`} icon="back">
+            {a.title}
+          </LinkButton>
         </p>
         <h1 className="page-title">Comparer deux séances</h1>
         <p className="page-intro">

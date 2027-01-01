@@ -1,7 +1,6 @@
-import Link from "@/components/link";
 import { ProgramChanges } from "@/components/engagements/changes";
 import { Commitments } from "@/components/engagements/commitments";
-import { Panel } from "@/components/hud";
+import { Panel, LinkButton } from "@/components/hud";
 import { listChanges } from "@/domains/engagements/changes";
 import { listCommitments } from "@/domains/engagements/commitments";
 import { listContexts } from "@/lib/contexts/contexts";
@@ -24,9 +23,9 @@ export default async function EngagementsPage() {
   return (
     <div className="stack">
       <div>
-        <Link className="lnk" href="/messages">
-          ← Messages
-        </Link>
+        <LinkButton href="/messages" icon="back">
+          Messages
+        </LinkButton>
         <h1 className="page-title">Promesses et changements</h1>
         <p className="page-intro">Ce que tes mails et tes messages annoncent. Rien ne s&apos;enregistre sans toi.</p>
       </div>

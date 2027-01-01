@@ -1,7 +1,7 @@
 import Link from "@/components/link";
 import { TransformButton } from "@/components/transform/transform-dialog";
 import { notFound } from "next/navigation";
-import { ContextChip, Panel } from "@/components/hud";
+import { ContextChip, Panel, LinkButton } from "@/components/hud";
 import { formatDateTime } from "@/components/format";
 import { MailActions, ReplyPanel, TriageEditor } from "@/components/mail/mail-detail";
 import { MailBodyRead } from "@/components/mail/thread-view";
@@ -74,9 +74,9 @@ export default async function MailPage({ params }: { params: Promise<{ id: strin
   return (
     <div className="stack">
       <div>
-        <Link className="lnk" href="/mails">
-          ← Mails
-        </Link>
+        <LinkButton href="/mails" icon="back">
+          Mails
+        </LinkButton>
         <h1 className="page-title">{mail.subject || "(sans objet)"}</h1>
         <p className="page-intro">
           De{" "}

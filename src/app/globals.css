@@ -11599,9 +11599,9 @@ strong.pw-amount {
 }
 .proposal-item {
   display: grid;
-  grid-template-columns: auto minmax(220px, 1.2fr) minmax(200px, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 12px 16px;
-  align-items: center;
+  align-items: start;
   padding: 14px 0;
   border-bottom: 1px solid var(--border);
 }
@@ -11613,10 +11613,38 @@ strong.pw-amount {
   min-height: 44px;
   justify-content: center;
 }
+.proposal-body {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.proposal-body > p {
+  margin: 0;
+}
 .proposal-names {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px 12px;
+  align-items: start;
+}
+.proposal-role {
+  min-width: 0;
+}
+.proposal-role select + select {
+  margin-top: 8px;
+}
+.proposal-sort {
+  flex-direction: row;
+  align-items: center;
   gap: 8px;
+  margin-left: auto;
+}
+.proposal-facts {
+  display: grid;
+  gap: 4px;
+}
+.proposal-grouped {
+  font-weight: 600;
 }
 .proposal-facts p {
   margin: 0;
@@ -11625,25 +11653,13 @@ strong.pw-amount {
   overflow-wrap: anywhere;
 }
 .proposal-actions {
-  justify-content: flex-end;
+  justify-content: flex-start;
 }
 .proposal-footer {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-}
-@media (max-width: 900px) {
-  .proposal-item {
-    grid-template-columns: auto 1fr;
-  }
-  .proposal-facts,
-  .proposal-actions {
-    grid-column: 2;
-  }
-  .proposal-actions {
-    justify-content: flex-start;
-  }
 }
 .dup-list {
   gap: 14px;
@@ -13654,9 +13670,15 @@ strong.pw-amount {
   margin: 0;
   padding: 0;
 }
-/* Un groupe court ne s'étire pas à la hauteur de son voisin. */
-.settings-groups {
-  align-items: start;
+/* Deux colonnes qui se remplissent l'une après l'autre : un groupe court ne laisse pas de trou à côté d'un long. */
+.g.settings-groups {
+  display: block;
+  columns: 420px 2;
+  column-gap: var(--gap);
+}
+.settings-groups > .panel {
+  break-inside: avoid;
+  margin-bottom: var(--gap);
 }
 .settings-rows li + li {
   border-top: 1px solid var(--border);

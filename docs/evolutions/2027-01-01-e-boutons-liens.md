@@ -24,8 +24,19 @@ Demande d'Alex : il n'aime pas les mots bleus (avec ou sans flèche) qui servent
 
 Le test voit la classe `lnk` et les flèches. Il ne voit pas un lien seul écrit sans classe et sans flèche : pour celui-là, c'est la règle écrite et la relecture qui comptent.
 
+## Lot 3, même jour : Santé (après la fusion de #382)
+
+- Santé (accueil), Dossier médical, Mesures, Rapport, Import, Appareils : raccourcis d'en-tête, retours, « tout voir » des blocs. Sur **Mesures**, les neuf sauts vers une partie de la page sont des boutons (une ligne qui défile sur téléphone).
+- Restés du texte : les sources d'un appareil (des noms dans une liste) et le numéro d'un contact d'urgence.
+- Plafonds du test : 48 liens `lnk`, 30 libellés à flèche.
+
+## Lot 4, même jour (nouvelle PR : #387 a été fusionnée avant le lot 3, qui est repris ici)
+
+- Sport (accueil, objectifs, plan, fiches, comparaison), Mails (retour d'un fil), Journal (jour précédent, jour suivant), Inventaire (« Tous les prêts »), Hub, Engagements, Recherche de fichiers, préparation d'un rendez-vous.
+- Plafonds du test : 34 liens `lnk`, 15 libellés à flèche (départ : 110 et 96).
+
 ## Reste à faire
 
-- Santé (accueil, Mesures, Dossier, Appareils) : **après la fusion de #382**, qui modifie les mêmes pages (boutons « + Ajouter » et fenêtres, autre session).
-- Agenda et Tâches après #385 ; Messages et Mails après #383 et #388 ; Inventaire et Sport après #380.
-- Puis Homestead, Hall of Fame, Hub, le reste. À chaque lot, baisser les plafonds.
+- Agenda : « Tout afficher » (il garde la position de défilement, ce que `LinkButton` ne sait pas encore faire) ; ses boutons « ← Précédent / Suivant → » existaient déjà en boutons et n'ont pas été touchés (consigne d'Alex : ne pas changer les boutons existants).
+- Contacts (reste, après #384), Messages (après #388 et #393), Homestead, Hall of Fame et Voyages (après #392), Réglages (reste).
+- Les `<summary className="lnk">` et deux boutons `lnk` (bibliothèque) ne sont pas des liens : à voir avec les fenêtres d'ajout.

@@ -1,7 +1,7 @@
 import Link from "@/components/link";
 import { CloseInApp, RequestStatus } from "@/components/hub/hub-actions";
 import { ListenButton } from "@/components/assistant/chat";
-import { Empty, StatusDot, type Status } from "@/components/hud";
+import { Empty, StatusDot, type Status, LinkButton } from "@/components/hud";
 import { formatAgo, formatDue } from "@/components/format";
 import { localDate } from "@/lib/time";
 import { latestBriefing } from "@/domains/assistant/briefings";
@@ -92,9 +92,7 @@ export default async function HubPage({
             {counts.overdueTasks} en retard ; {counts.newRequests} nouvelle(s) demande(s).
           </p>
         </div>
-        <Link className="lnk" href="/reglages/hub">
-          Brancher une application →
-        </Link>
+        <LinkButton href="/reglages/hub">Brancher une application</LinkButton>
       </div>
 
       <ProjectsPanel

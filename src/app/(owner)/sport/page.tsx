@@ -7,7 +7,7 @@ import { sportWeek } from "@/lib/today";
 import type { CSSProperties } from "react";
 import Link from "@/components/link";
 import { formatAgo, formatDay, formatTime } from "@/components/format";
-import { Empty, Panel } from "@/components/hud";
+import { Empty, Panel, LinkButton } from "@/components/hud";
 import { MuscleMap } from "@/components/sport/muscle-map";
 import { ConfirmAllPending, PendingWorkoutActions } from "@/components/sport/workout-forms";
 import { spokenMinutes } from "@/domains/sport/checkins";
@@ -99,9 +99,9 @@ export default async function SportPage({ searchParams }: { searchParams: Promis
             seule ; la forme du jour propose une version allégée après une mauvaise nuit.
           </p>
         </div>
-        <Link className="lnk" href="/reglages/sport">
-          Réglages →
-        </Link>
+        <LinkButton href="/reglages/sport" icon="settings">
+          Réglages
+        </LinkButton>
       </div>
 
       {receipts.length === 0 && (
@@ -365,9 +365,7 @@ export default async function SportPage({ searchParams }: { searchParams: Promis
               </ul>
             </div>
           )}
-          <Link className="lnk" href="/sport/seances">
-            Toutes les séances →
-          </Link>
+          <LinkButton href="/sport/seances">Toutes les séances</LinkButton>
         </Panel>
 
         <Panel id="objectifs" title="Objectifs" span={6} aside={<Link href="/sport/progres">Progrès</Link>}>

@@ -1,5 +1,5 @@
 import Link from "@/components/link";
-import { Empty, Panel } from "@/components/hud";
+import { Empty, Panel, LinkButton } from "@/components/hud";
 import { formatDay } from "@/components/format";
 import { localDate } from "@/lib/time";
 import { listDocuments } from "@/domains/documents/documents";
@@ -131,9 +131,7 @@ export default async function InventoryPage() {
               ))}
             </ul>
           )}
-          <Link className="lnk" href="/inventaire/prets">
-            Tous les prêts →
-          </Link>
+          <LinkButton href="/inventaire/prets">Tous les prêts</LinkButton>
         </Panel>
 
         <Panel id="garanties" title={`Garanties qui finissent (${WARRANTY_NOTICE_DAYS} jours)`} aside={<b>{ending.length}</b>} span={6}>

@@ -1,7 +1,7 @@
 import Link from "@/components/link";
 import { formatDateTime, formatDay, formatTime } from "@/components/format";
 import { AddMenu, DialogButton } from "@/components/add-menu";
-import { Empty, Panel } from "@/components/hud";
+import { Empty, Panel, LinkButton } from "@/components/hud";
 import { TrendChart } from "@/components/charts/trend-chart";
 import { LabReportForm } from "@/components/health/dossier-forms";
 import { HealthLocked } from "@/components/health/lock";
@@ -71,12 +71,8 @@ export default async function MedicalRecordPage() {
           </p>
         </div>
         <div className="cluster">
-          <Link className="lnk" href="/courses">
-            Liste de courses →
-          </Link>
-          <Link className="lnk" href="/documents?categorie=sante">
-            Documents médicaux →
-          </Link>
+          <LinkButton href="/courses">Liste de courses</LinkButton>
+          <LinkButton href="/documents?categorie=sante">Documents médicaux</LinkButton>
           <AddMenu
             entries={[
               {

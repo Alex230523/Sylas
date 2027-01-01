@@ -65,6 +65,11 @@ const writesGoThroughActions = {
             message: "Écriture d'une tâche : passer par une action (ownerAction, ADR 0045).",
           },
           {
+            name: "@/domains/tasks/legal-review",
+            importNames: ["recordLegalReview"],
+            message: "Noter un contrôle de la veille légale : action « tasks.legal_review.record » (ADR 0045).",
+          },
+          {
             name: "@/domains/tasks/focus",
             importNames: ["startFocusSession", "changeFocusSession", "endFocusSession"],
             message: "Séance de concentration : passer par une action (ownerAction, ADR 0045).",

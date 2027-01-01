@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runAction } from "@/actions/run";
 import { createPerson, getPerson } from "@/domains/crm/people";
-import { countContactProposals, listContactProposals } from "@/domains/crm/proposals";
+import { countContactProposals, listContactProposals, type ContactProposal } from "@/domains/crm/proposals";
 import { receiveThreads } from "@/domains/messages/bridge";
 import { relayBatchInput, setThreadPrivate } from "@/domains/messages/threads";
 import { generateKey, parseKeyring } from "@/lib/crypto/field-encryption";
@@ -20,7 +20,7 @@ let n = 0;
 
 async function mail(
   folder: "inbox" | "sent",
-  o: { from?: string; name?: string; to?: string; bulk?: boolean; days?: number; list?: boolean },
+  o: { from?: string; name?: string; to?: string; bulk?: boolean; days?: number; list?: boolean; body?: string },
 ) {
   const key = `p-${++n}`;
   const item = await createItem(
@@ -30,8 +30,8 @@ async function mail(
   );
   await db.pool.query(
     `INSERT INTO mail_messages (item_id, connector_id, provider_id, thread_id, folder, from_address, from_name, to_addresses, subject, is_bulk,
-                                list_id, attachments, received_at)
-     VALUES ($1, 'mail-a', $2, $2, $3, $4, $5, $6, 'Sujet', $7, $8, '[]', now() - make_interval(days => $9))`,
+                                list_id, attachments, received_at, body_text)
+     VALUES ($1, 'mail-a', $2, $2, $3, $4, $5, $6, 'Sujet', $7, $8, '[]', now() - make_interval(days => $9), $10)`,
     [
       item.id,
       key,
@@ -42,12 +42,13 @@ async function mail(
       o.bulk ?? false,
       o.list ? "liste.example.test" : null,
       o.days ?? 1,
+      o.body ?? null,
     ],
   );
 }
 /** Un échange dans les deux sens avec cette adresse. */
-async function exchange(address: string, name: string | undefined, received = 1, sent = 1) {
-  for (let i = 0; i < received; i++) await mail("inbox", { from: address, name });
+async function exchange(address: string, name: string | undefined, received = 1, sent = 1, body?: string) {
+  for (let i = 0; i < received; i++) await mail("inbox", { from: address, name, body });
   for (let i = 0; i < sent; i++) await mail("sent", { to: address });
 }
 async function conversation(chat: string, title: string, o: { reply?: boolean; type?: "single" | "group" } = {}) {
@@ -71,7 +72,9 @@ async function conversation(chat: string, title: string, o: { reply?: boolean; t
   return (await db.pool.query<{ id: string }>("SELECT id FROM message_threads ORDER BY created_at DESC, id DESC LIMIT 1")).rows[0]!.id;
 }
 const list = () => listContactProposals(db.pool, keyring);
-const sources = async () => (await list()).map((p) => (p.kind === "mail" ? p.source : `${p.givenName} ${p.familyName}`.trim() || p.phone));
+const first = (p: ContactProposal) => p.sources[0]!;
+const sources = async () =>
+  (await list()).map((p) => (first(p).kind === "mail" ? first(p).source : `${p.givenName} ${p.familyName}`.trim() || first(p).phone));
 
 beforeAll(async () => {
   db = await createTestDatabase("contacts_proposes");
@@ -94,8 +97,8 @@ describe("fiches proposées : qui est proposé", () => {
     const [p] = await list();
     expect(p).toMatchObject({
       key: "mail:camille@example.test",
-      kind: "mail",
-      source: "camille@example.test",
+      sources: [{ key: "mail:camille@example.test", kind: "mail", source: "camille@example.test", received: 3, sent: 2 }],
+      nameKind: "person",
       givenName: "Camille",
       familyName: "Fictive",
       received: 3,
@@ -135,21 +138,23 @@ describe("fiches proposées : qui est proposé", () => {
     const secret = await conversation("fil-prive", "Privée Fictive");
     await setThreadPrivate(db.pool, { id: secret, value: true }, "owner");
     expect(await sources()).toEqual(["camille@example.test", "Sam Fictif"]);
-    const sam = (await list()).find((p) => p.kind === "thread")!;
-    expect(sam).toMatchObject({ source: "WhatsApp", received: 1, sent: 1, phone: null });
+    const sam = (await list()).find((p) => first(p).kind === "thread")!;
+    expect(sam).toMatchObject({ received: 1, sent: 1, sources: [{ source: "WhatsApp", phone: null }] });
     expect(await countContactProposals(db.pool)).toBe(2);
   });
 
   it("un numéro donné pour nom reste un numéro : pas de nom inventé", async () => {
     await conversation("fil-numero", "+32 470 00 00 00");
-    const p = (await list()).find((x) => x.phone);
-    expect(p).toMatchObject({ givenName: "", familyName: "", phone: "+32 470 00 00 00" });
+    const p = (await list()).find((x) => first(x).phone);
+    expect(p).toMatchObject({ givenName: "", familyName: "", sources: [{ phone: "+32 470 00 00 00" }] });
   });
 
   it("signale une fiche qui porte déjà ce nom", async () => {
     await exchange("lou.autre@example.test", "FICTIVE Lou");
-    const p = (await list()).find((x) => x.source === "lou.autre@example.test")!;
+    const p = (await list()).find((x) => first(x).source === "lou.autre@example.test")!;
     expect(p.match?.name).toBe("Lou Fictive");
+    // « FICTIVE Lou » : les capitales redeviennent lisibles, le nom de famille passe en second.
+    expect(p).toMatchObject({ givenName: "Lou", familyName: "Fictive", written: "FICTIVE Lou", doubt: null });
   });
 });
 
@@ -162,8 +167,8 @@ describe("fiches proposées : décider", () => {
       "crm.proposals.accept",
       {
         entries: [
-          { key: "mail:camille@example.test", givenName: "Camille", familyName: "Fictive-Corrigée" },
-          { key: sam.key, givenName: "Sam", familyName: "Fictif" },
+          { keys: ["mail:camille@example.test"], givenName: "Camille", familyName: "Fictive-Corrigée" },
+          { keys: [sam.key], givenName: "Sam", familyName: "Fictif" },
         ],
         inICloud: false,
       },
@@ -189,7 +194,7 @@ describe("fiches proposées : décider", () => {
   });
 
   it("refuse une fiche sans nom pour une conversation, et n'écrit rien du lot", async () => {
-    const numero = (await list()).find((p) => p.phone)!;
+    const numero = (await list()).find((p) => first(p).phone)!;
     const before = (await db.pool.query("SELECT 1 FROM crm_people")).rowCount;
     await expect(
       runAction(
@@ -198,8 +203,8 @@ describe("fiches proposées : décider", () => {
         "crm.proposals.accept",
         {
           entries: [
-            { key: "mail:lou.autre@example.test", givenName: "Lou", familyName: "Autre" },
-            { key: numero.key, givenName: "", familyName: "" },
+            { keys: ["mail:lou.autre@example.test"], givenName: "Lou", familyName: "Autre" },
+            { keys: [numero.key], givenName: "", familyName: "" },
           ],
           inICloud: false,
         },
@@ -211,12 +216,12 @@ describe("fiches proposées : décider", () => {
   });
 
   it("crée la fiche d'un numéro avec le nom donné par Alex, numéro compris", async () => {
-    const numero = (await list()).find((p) => p.phone)!;
+    const numero = (await list()).find((p) => first(p).phone)!;
     await runAction(
       db.pool,
       OWNER,
       "crm.proposals.accept",
-      { entries: [{ key: numero.key, givenName: "Noé", familyName: "Fictif" }], inICloud: false },
+      { entries: [{ keys: [numero.key], givenName: "Noé", familyName: "Fictif" }], inICloud: false },
       {},
       services,
     );
@@ -235,7 +240,7 @@ describe("fiches proposées : décider", () => {
         db.pool,
         OWNER,
         "crm.proposals.accept",
-        { entries: [{ key: "mail:camille@example.test", givenName: "Camille", familyName: "Bis" }], inICloud: false },
+        { entries: [{ keys: ["mail:camille@example.test"], givenName: "Camille", familyName: "Bis" }], inICloud: false },
         {},
         services,
       ),
@@ -243,8 +248,8 @@ describe("fiches proposées : décider", () => {
   });
 
   it("relie une proposition à la fiche qui existe : l'adresse s'y ajoute, sans doublon", async () => {
-    const p = (await list()).find((x) => x.source === "lou.autre@example.test")!;
-    await runAction(db.pool, OWNER, "crm.proposals.attach", { key: p.key, personId: p.match!.id }, {}, services);
+    const p = (await list()).find((x) => first(x).source === "lou.autre@example.test")!;
+    await runAction(db.pool, OWNER, "crm.proposals.attach", { keys: [p.key], personId: p.match!.id }, {}, services);
     const lou = await getPerson(db.pool, p.match!.id);
     expect(lou?.emails.map((e) => e.value).sort()).toEqual(["lou.autre@example.test", "lou@example.test"]);
     expect(await sources()).not.toContain("lou.autre@example.test");
@@ -274,5 +279,144 @@ describe("fiches proposées : décider", () => {
   it("un agent ne décide rien seul", async () => {
     const { acceptProposalsAction, attachProposalAction, dismissProposalsAction } = await import("@/actions/crm");
     for (const action of [acceptProposalsAction, attachProposalAction, dismissProposalsAction]) expect(action.agents).toBe("validation");
+  });
+});
+
+describe("fiches proposées : lecture critique, regroupement, signature et projet (1er janvier 2027)", () => {
+  const SIGNED = "Bonjour,\n\nVoici le devis demandé.\n\nBien à vous,\n\nLaura Démo\nCheffe de projet | Société Fictive\n+32 470 00 00 01";
+
+  it("réunit deux adresses et une conversation du même nom en une seule ligne, et lit la signature", async () => {
+    await exchange("laura.demo@societe-fictive.example.test", "DÉMO Laura", 4, 2, SIGNED);
+    await exchange("laura.d@example.test", "Laura Démo", 1, 1);
+    await conversation("fil-laura", "Laura Demo");
+    const laura = (await list()).filter((p) => p.familyName.startsWith("D") && p.givenName === "Laura");
+    expect(laura).toHaveLength(1);
+    expect(laura[0]).toMatchObject({
+      givenName: "Laura",
+      familyName: "Démo",
+      organization: "Société Fictive",
+      organizationFrom: "signature",
+      jobTitle: "Cheffe de projet",
+      jobTitleFrom: "signature",
+      received: 6,
+      sent: 4,
+    });
+    // La source la plus active d'abord ; les trois y sont.
+    expect(laura[0]!.sources.map((x) => (x.kind === "mail" ? x.source : x.kind))).toEqual([
+      "laura.demo@societe-fictive.example.test",
+      "laura.d@example.test",
+      "thread",
+    ]);
+  });
+
+  it("créer la ligne fait UNE fiche : les adresses, la conversation, l'organisation, la fonction et le rôle dans le projet", async () => {
+    const laura = (await list()).find((p) => p.givenName === "Laura" && p.sources.length === 3)!;
+    const before = (await db.pool.query("SELECT 1 FROM crm_people")).rowCount!;
+    await runAction(
+      db.pool,
+      OWNER,
+      "crm.proposals.accept",
+      {
+        entries: [
+          {
+            keys: laura.sources.map((x) => x.key),
+            givenName: laura.givenName,
+            familyName: laura.familyName,
+            organization: laura.organization,
+            jobTitle: laura.jobTitle,
+            role: { contextId: "tigerstorm", typeId: "partenaire" },
+          },
+        ],
+        inICloud: false,
+      },
+      {},
+      services,
+    );
+    expect((await db.pool.query("SELECT 1 FROM crm_people")).rowCount).toBe(before + 1);
+    const id = (await db.pool.query<{ id: string }>("SELECT person_item_id AS id FROM crm_emails WHERE email = 'laura.d@example.test'"))
+      .rows[0]!.id;
+    const person = (await getPerson(db.pool, id))!;
+    expect(person).toMatchObject({ givenName: "Laura", familyName: "Démo", organization: "Société Fictive", jobTitle: "Cheffe de projet" });
+    expect(person.emails.map((e) => e.value).sort()).toEqual(["laura.d@example.test", "laura.demo@societe-fictive.example.test"]);
+    const thread = laura.sources.find((x) => x.kind === "thread")!;
+    expect(
+      (await db.pool.query("SELECT 1 FROM message_threads WHERE id = $1 AND person_id = $2", [thread.key.slice(7), id])).rowCount,
+    ).toBe(1);
+    expect(
+      (
+        await db.pool.query(
+          "SELECT 1 FROM crm_person_roles WHERE person_item_id = $1 AND type_id = 'partenaire' AND context_id = 'tigerstorm'",
+          [id],
+        )
+      ).rowCount,
+    ).toBe(1);
+    expect((await list()).some((p) => p.givenName === "Laura")).toBe(false);
+  });
+
+  it("marque une entreprise au lieu de lui inventer un prénom ; sa fiche se crée avec l'organisation seule", async () => {
+    await exchange("compta@engie-fictif.example.test", "Facturation ENGIE Fictif", 2, 1);
+    const org = (await list()).find((p) => first(p).source === "compta@engie-fictif.example.test")!;
+    expect(org).toMatchObject({
+      nameKind: "organization",
+      givenName: "",
+      familyName: "",
+      organization: "Facturation Engie Fictif",
+      doubt: "Entreprise ?",
+      match: null,
+    });
+    await runAction(
+      db.pool,
+      OWNER,
+      "crm.proposals.accept",
+      { entries: [{ keys: [org.key], givenName: "", familyName: "", organization: org.organization }], inICloud: false },
+      {},
+      services,
+    );
+    const id = (
+      await db.pool.query<{ id: string }>("SELECT person_item_id AS id FROM crm_emails WHERE email = 'compta@engie-fictif.example.test'")
+    ).rows[0]!.id;
+    expect(await getPerson(db.pool, id)).toMatchObject({ givenName: null, familyName: null, organization: "Facturation Engie Fictif" });
+  });
+
+  it("deux personnes au même prénom seul ne sont pas réunies ; un rôle sur un projet inconnu annule tout", async () => {
+    await exchange("sam.un@example.test", "Sam", 1, 1);
+    await exchange("sam.deux@example.test", "Sam", 1, 1);
+    expect((await list()).filter((p) => p.givenName === "Sam" && !p.familyName)).toHaveLength(2);
+    const before = (await db.pool.query("SELECT 1 FROM crm_people")).rowCount;
+    await expect(
+      runAction(
+        db.pool,
+        OWNER,
+        "crm.proposals.accept",
+        {
+          entries: [
+            {
+              keys: ["mail:sam.un@example.test"],
+              givenName: "Sam",
+              familyName: "Un",
+              role: { contextId: "projet-inconnu", typeId: "partenaire" },
+            },
+          ],
+          inICloud: false,
+        },
+        {},
+        services,
+      ),
+    ).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    expect((await db.pool.query("SELECT 1 FROM crm_people")).rowCount).toBe(before);
+  });
+
+  it("relier un groupe à une fiche qui existe y met toutes ses sources", async () => {
+    const existing = await createPerson(db.pool, { givenName: "Nico", familyName: "Témoin", inICloud: false }, "owner");
+    await exchange("nico.t@example.test", "Nico Témoin", 1, 1);
+    await exchange("n.temoin@example.test", "TÉMOIN Nico", 1, 1);
+    const nico = (await list()).find((p) => p.givenName === "Nico")!;
+    expect(nico.sources).toHaveLength(2);
+    expect(nico.match?.id).toBe(existing.id);
+    await runAction(db.pool, OWNER, "crm.proposals.attach", { keys: nico.sources.map((x) => x.key), personId: existing.id }, {}, services);
+    expect((await getPerson(db.pool, existing.id))!.emails.map((e) => e.value).sort()).toEqual([
+      "n.temoin@example.test",
+      "nico.t@example.test",
+    ]);
   });
 });
