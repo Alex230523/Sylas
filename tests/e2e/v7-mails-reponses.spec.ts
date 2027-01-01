@@ -31,7 +31,7 @@ test.beforeAll(async ({ browser }) => {
   page = await context.newPage();
   pool = createPool({ connectionString: process.env.SYLAS_E2E_DATABASE_URL!, applicationName: "sylas-e2e" });
   await pool.query(
-    `INSERT INTO connectors (id, kind, label, enabled, config) VALUES ('e2e-07c', 'gmail', 'Gmail e2e-07c', true, '{"address":"alex.e2e07c@example.test","provider":"google"}')
+    `INSERT INTO connectors (id, kind, label, enabled, config) VALUES ('e2e-07c', 'gmail', 'Gmail e2e-07c', true, '{"address":"alex.e2e07c@example.test","provider":"google","triageFrom":"2026-01-01T00:00:00.000Z"}')
      ON CONFLICT (id) DO UPDATE SET enabled = true, config = EXCLUDED.config`,
   );
   const item = await createItem(
@@ -203,6 +203,20 @@ test("joindre un fichier et insérer une image : texte alternatif, largeur, aper
 
 test("signatures : réglées par compte, proposées selon les destinataires, retouchées pour un mail sans être écrasées", async () => {
   await page.goto("/reglages/mails");
+  // Les réglages d'une boîte se lisent sur sa ligne et se changent dans une fenêtre (règle 8 des Réglages).
+  const boxes = page.getByRole("region", { name: /^Boîtes branchées/ });
+  await expect(boxes.getByText(/archive importée : tout/).first()).toBeVisible();
+  await boxes.getByRole("button", { name: "Modifier : Gmail e2e-07c" }).click();
+  const edit = page.getByRole("dialog", { name: "Modifier « Gmail e2e-07c »" });
+  await edit.getByLabel("Archive importée (mois)").fill("12");
+  await expectNoA11yViolations(page);
+  const shots = process.env.SYLAS_E2E_CAPTURES;
+  if (shots) await page.screenshot({ path: `${shots}/reglages-mails-fenetre.png` });
+  await edit.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(edit).toBeHidden();
+  await expect(boxes.getByRole("status").filter({ hasText: "Boîte mise à jour." })).toBeVisible();
+  await expect(boxes.getByText(/archive importée : 12 mois/)).toBeVisible();
+  if (shots) await page.screenshot({ path: `${shots}/reglages-mails-boites.png` });
   const panel = page.getByRole("region", { name: "Gmail e2e-07c — alex.e2e07c@example.test" });
   await panel.getByRole("textbox", { name: "Complète (Gmail e2e-07c)", exact: true }).fill("Alex Essai\nClub fictif");
   await panel.getByRole("button", { name: "Enregistrer : Complète (Gmail e2e-07c)" }).click();
