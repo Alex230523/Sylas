@@ -149,7 +149,7 @@ export default async function MailPage({ params }: { params: Promise<{ id: strin
             </p>
           )}
           <details>
-            <summary className="lnk">Corriger le tri</summary>
+            <summary className="btn small">Corriger le tri</summary>
             <TriageEditor
               id={id}
               type={t.type}

@@ -2,7 +2,7 @@ import Link from "@/components/link";
 import type { CSSProperties } from "react";
 import { formatDay } from "@/components/format";
 import { AddMenu } from "@/components/add-menu";
-import { Empty, Panel } from "@/components/hud";
+import { Empty, Panel, LinkButton } from "@/components/hud";
 import { TrophyForm, TrophyRemove } from "@/components/memory/hall-forms";
 import { localDate } from "@/lib/time";
 import { LIFE_GOAL_LABELS, monthLabel, PACE_LABELS, TROPHY_CATEGORIES, TROPHY_LABELS } from "@/domains/halloffame/format";
@@ -117,9 +117,9 @@ export default async function HallOfFamePage() {
                 {idea.done ? " ✓" : ""}
               </p>
               {idea.reason && <p className="tiny soft">{idea.reason}</p>}
-              <Link className="lnk" href="/hall-of-fame/bucket-list">
-                Bucket list →
-              </Link>
+              <p>
+                <LinkButton href="/hall-of-fame/bucket-list">Bucket list</LinkButton>
+              </p>
             </div>
           ) : (
             <Empty>

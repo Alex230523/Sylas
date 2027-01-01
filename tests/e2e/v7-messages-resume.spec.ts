@@ -148,7 +148,7 @@ test("le filtre « À répondre » et l'aller-retour avec une conversation garde
     .click();
   await expect(page.getByRole("log", { name: `Messages de ${salle}` })).toBeVisible();
   await expect(recap()).toBeHidden();
-  await page.getByRole("button", { name: "← Résumé" }).click();
+  await page.getByRole("button", { name: "Résumé", exact: true }).click();
   await expect(recap()).toBeVisible();
   await expect(filters.getByRole("button", { name: "À répondre" })).toHaveAttribute("aria-pressed", "true");
   await expect(cardOf(noe)).toHaveCount(0);
@@ -239,7 +239,7 @@ test("sur téléphone : le résumé d'abord, les conversations à un geste", asy
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/messages?periode=7j");
   await expect(recap()).toBeVisible();
-  await page.getByRole("button", { name: "← Conversations" }).click();
+  await page.getByRole("button", { name: "Conversations", exact: true }).click();
   await expect(page.getByRole("region", { name: "Conversations" })).toBeVisible();
   await expect(recap()).toBeHidden();
   await expectNoA11yViolations(page);

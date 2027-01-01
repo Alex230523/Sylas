@@ -91,12 +91,12 @@ export default async function AutomationsPage() {
         <RuleControls id={rule.id} name={rule.name} enabled={rule.enabled} runnable={Boolean(rule.schedule)} custom={!rule.builtin} />
         {rule.schedule && rule.catalog?.schedule && (
           <details>
-            <summary className="lnk">Changer l&apos;horaire</summary>
+            <summary className="btn small">Changer l&apos;horaire</summary>
             <ScheduleEditor id={rule.id} schedule={rule.schedule} custom={Boolean(rule.customSchedule)} />
           </details>
         )}
         <details>
-          <summary className="lnk">Journal ({ruleRuns.length})</summary>
+          <summary className="btn small">Journal ({ruleRuns.length})</summary>
           {ruleRuns.length === 0 ? (
             <Empty>Aucun passage enregistré.</Empty>
           ) : (

@@ -1,5 +1,6 @@
 "use client";
 
+import { LinkButton } from "@/components/hud";
 import Link from "@/components/link";
 import { useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { formatCents } from "@/domains/finances/format";
@@ -254,11 +255,7 @@ function Overview({ part, view, onSelect }: PaneProps) {
         </div>
       )}
       {part.notes && <p className="tiny">{part.notes}</p>}
-      {part.spaceId && (
-        <Link className="lnk" href={`/homestead/espaces/${part.spaceId}`}>
-          Ouvrir la fiche de l&apos;espace
-        </Link>
-      )}
+      {part.spaceId && <LinkButton href={`/homestead/espaces/${part.spaceId}`}>Ouvrir la fiche de l&apos;espace</LinkButton>}
     </div>
   );
 }
@@ -699,9 +696,7 @@ function Todo({ part, view, run, busy }: PaneProps) {
             Ajouter les étapes types
           </button>
         )}
-        <Link className="lnk" href={`/homestead/espaces/${part.spaceId}`}>
-          Gérer les étapes
-        </Link>
+        <LinkButton href={`/homestead/espaces/${part.spaceId}`}>Gérer les étapes</LinkButton>
       </div>
     </div>
   );
@@ -738,9 +733,7 @@ function Budget({ part }: PaneProps) {
           <span style={{ width: `${Math.min(100, (spentCents / budgetCents) * 100)}%` }} />
         </div>
       )}
-      <Link className="lnk" href={`/homestead/espaces/${part.spaceId}`}>
-        Budget et éléments de l&apos;espace
-      </Link>
+      <LinkButton href={`/homestead/espaces/${part.spaceId}`}>Budget et éléments de l&apos;espace</LinkButton>
     </div>
   );
 }
@@ -780,9 +773,7 @@ function Finds({ part, view }: PaneProps) {
           ))}
         </ul>
       )}
-      <Link className="lnk" href={more}>
-        {finds.length > 12 ? `Les ${finds.length} trouvailles de l'espace` : "Trouvailles de l'espace"}
-      </Link>
+      <LinkButton href={more}>{finds.length > 12 ? `Les ${finds.length} trouvailles de l'espace` : "Trouvailles de l'espace"}</LinkButton>
     </div>
   );
 }
