@@ -135,6 +135,8 @@ export default defineConfig({
       dependencies: ["socle"],
       use: { ...devices["Desktop Chrome"] },
     },
+    // Accueil des Réglages : sept groupes, recherche, états (01/01/2027).
+    { name: "reglages-accueil", testMatch: "reglages-accueil.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Style Givre, lot 6 : titre des fiches, trophées du Hall of Fame.
     { name: "givre-fiches", testMatch: "givre-fiches.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Finances › Biens immobiliers (ADR 0068) : fiche, bail, charges, « j'utilise ce logement ».
