@@ -4,6 +4,7 @@ import { Panel, StatusDot } from "@/components/hud";
 import { mapDirectory } from "@/lib/env";
 import { mapSetup, type CheckState } from "@/domains/travel/map-setup";
 import { requireOwnerPage } from "@/server/session";
+import { SettingsStage } from "@/components/settings/stages";
 
 export const metadata = { title: "Réglages · Fond de carte" };
 export const dynamic = "force-dynamic";
@@ -33,7 +34,7 @@ export default async function MapSetupPage() {
           gestes ci-dessous se font dans le Terminal.
         </p>
       </div>
-      <div className="g">
+      <SettingsStage stage="etat">
         <Panel
           id="etat"
           title="Ce que SYLAS trouve"
@@ -84,7 +85,8 @@ export default async function MapSetupPage() {
             )}
           </p>
         </Panel>
-
+      </SettingsStage>
+      <SettingsStage stage="branchements">
         <Panel id="dossier" title="1. Le dossier" span={6}>
           <ol className="steps">
             <li>
@@ -100,7 +102,6 @@ export default async function MapSetupPage() {
             </li>
           </ol>
         </Panel>
-
         <Panel id="polices" title="2. Les polices et les icônes" span={6}>
           <ol className="steps">
             <li>
@@ -114,7 +115,6 @@ export default async function MapSetupPage() {
           </ol>
           <p className="tiny soft">Polices sous licence SIL Open Font License, icônes sous licence MIT.</p>
         </Panel>
-
         <Panel id="fond" title="3. Le fond de carte" span={12}>
           <ol className="steps">
             <li>
@@ -165,7 +165,7 @@ export default async function MapSetupPage() {
             viennent du pas à pas docs/runbooks/carte-sur-le-nas.md : la page affichera le poids réel une fois le fichier posé.
           </p>
         </Panel>
-      </div>
+      </SettingsStage>
     </div>
   );
 }

@@ -91,6 +91,29 @@ test("réglages : sept groupes, la recherche filtre, une ligne mène à sa page"
   await page.goto("/reglages/messages#conversations");
   await expect(page.getByRole("region", { name: "Conversations relevées" })).toBeVisible();
 
+  // Les pages plus courtes suivent les mêmes étages ; aucune n'affiche un étage vide.
+  const staged = ["agenda", "agents", "budget", "carte", "contacts", "documents", "finances", "hub", "ia", "imports"];
+  staged.push("maison", "notes", "notifications", "photos", "proches", "sport", "streameo", "taches", "raccourcis");
+  for (const name of staged) {
+    await page.goto(`/reglages/${name}`);
+    const stages = page.locator(".settings-stage");
+    await expect(stages.first(), name).toBeVisible();
+    for (const stage of await stages.all()) expect(await stage.locator(".panel").count(), name).toBeGreaterThan(0);
+  }
+  // Raccourcis : les jetons d'abord, le mode d'emploi de chaque raccourci replié et ouvert par le lien qui le vise.
+  await expect(page.getByRole("region", { name: "Jetons de capture" })).toBeVisible();
+  await expect(page.locator("#range-ce-ticket")).toBeHidden();
+  await expectNoA11yViolations(page);
+  if (folder) await page.screenshot({ path: `${folder}/reglages-raccourcis-etages.png`, fullPage: true });
+  await page.goto("/reglages/raccourcis#range-ce-ticket");
+  await expect(page.getByRole("region", { name: "« Range ce ticket »" })).toBeVisible();
+  await page.goto("/reglages/budget");
+  await expect(page.getByRole("group", { name: /^1 · État/ }).getByRole("region", { name: /Ce mois-ci/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: /Prix des modèles/ })).toBeHidden();
+  await expectNoA11yViolations(page);
+  if (folder) await page.screenshot({ path: `${folder}/reglages-budget-etages.png`, fullPage: true });
+  await page.goto("/reglages/raccourcis");
+
   // De retour : la page ouverte est proposée en tête, et les lignes sans connecteur disent aussi leur état.
   await page.goto("/reglages");
   const recent = page.getByRole("navigation", { name: "Ouverts récemment" });

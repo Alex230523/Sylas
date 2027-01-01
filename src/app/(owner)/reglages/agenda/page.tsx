@@ -16,6 +16,7 @@ import { listOAuthApps } from "@/connectors/oauth";
 import { listConnectors } from "@/connectors/store";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { SettingsStage } from "@/components/settings/stages";
 
 export const metadata = { title: "Agenda — réglages" };
 
@@ -67,7 +68,45 @@ export default async function AgendaSettingsPage({
         </p>
       )}
       {erreur && reconfirmer && <ReconfirmIdentity label="Reconfirmer mon identité" />}
-      <div className="g">
+      <SettingsStage stage="etat">
+        <Panel id="envois" title="Envois vers les agendas" span={12} aside={outbox.length}>
+          {outbox.length === 0 ? (
+            <Empty>Rien en attente, aucun conflit ni échec ces 30 derniers jours.</Empty>
+          ) : (
+            <div className="table-wrap">
+              <table className="table">
+                <caption className="sr">Envois en attente, en échec ou en conflit</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Événement</th>
+                    <th scope="col">Opération</th>
+                    <th scope="col">État</th>
+                    <th scope="col">Détail</th>
+                    <th scope="col">
+                      <span className="sr">Action</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {outbox.map((o) => (
+                    <tr key={o.id}>
+                      <td>{o.title}</td>
+                      <td>{OPERATION[o.operation]}</td>
+                      <td>{STATUS[o.status]}</td>
+                      <td className="tiny mono muted">
+                        {o.lastError ?? formatDateTime(o.createdAt)}
+                        {o.attempts > 0 && ` · ${o.attempts} essai(s)`}
+                      </td>
+                      <td>{o.status === "failed" && <OutboxRetry id={o.id} title={o.title} />}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
+      </SettingsStage>
+      <SettingsStage stage="branchements">
         <Panel
           id="icloud"
           title="Apple Calendar (iCloud)"
@@ -131,43 +170,7 @@ export default async function AgendaSettingsPage({
             />
           )}
         </Panel>
-        <Panel id="envois" title="Envois vers les agendas" span={12} aside={outbox.length}>
-          {outbox.length === 0 ? (
-            <Empty>Rien en attente, aucun conflit ni échec ces 30 derniers jours.</Empty>
-          ) : (
-            <div className="table-wrap">
-              <table className="table">
-                <caption className="sr">Envois en attente, en échec ou en conflit</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Événement</th>
-                    <th scope="col">Opération</th>
-                    <th scope="col">État</th>
-                    <th scope="col">Détail</th>
-                    <th scope="col">
-                      <span className="sr">Action</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {outbox.map((o) => (
-                    <tr key={o.id}>
-                      <td>{o.title}</td>
-                      <td>{OPERATION[o.operation]}</td>
-                      <td>{STATUS[o.status]}</td>
-                      <td className="tiny mono muted">
-                        {o.lastError ?? formatDateTime(o.createdAt)}
-                        {o.attempts > 0 && ` · ${o.attempts} essai(s)`}
-                      </td>
-                      <td>{o.status === "failed" && <OutboxRetry id={o.id} title={o.title} />}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Panel>
-      </div>
+      </SettingsStage>
     </div>
   );
 }

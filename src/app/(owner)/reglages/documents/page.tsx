@@ -14,6 +14,7 @@ import { PAPERLESS_CONNECTOR_ID } from "@/connectors/documents-accounts";
 import { getConnector } from "@/connectors/store";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { SettingsStage } from "@/components/settings/stages";
 
 export const metadata = { title: "Documents — réglages" };
 
@@ -52,11 +53,29 @@ export default async function DocumentsSettingsPage() {
           contrats, garanties, avec OCR et classement). Pas à pas : docs/runbooks/installer-paperless.md.
         </p>
       </div>
-      <div className="g">
+      <SettingsStage stage="etat">
+        <Panel id="coffre" title="Coffre chiffré" span={12}>
+          <ul className="list" style={{ gap: 6 }}>
+            <li className="row">
+              <span>Documents</span>
+              <span className="mono">{usage.count}</span>
+            </li>
+            <li className="row">
+              <span>Taille totale</span>
+              <span className="mono">{usage.bytes ? formatSize(usage.bytes) : "—"}</span>
+            </li>
+          </ul>
+          <p className="tiny soft" style={{ marginTop: 12 }}>
+            Chaque fichier est chiffré (AES-256-GCM) avec la clé de SYLAS, dans la base et donc dans chaque sauvegarde. Sans la clé
+            (Bitwarden), une sauvegarde ne rend aucun fichier lisible.
+          </p>
+        </Panel>
+      </SettingsStage>
+      <SettingsStage stage="branchements">
         <Panel
           id="paperless"
           title="Paperless-ngx"
-          span={6}
+          span={12}
           aside={
             connector && status ? (
               <StatusDot status={status} label={connector.status === "needs_auth" ? "À réautoriser" : undefined} />
@@ -80,28 +99,14 @@ export default async function DocumentsSettingsPage() {
             </div>
           )}
         </Panel>
-        <Panel id="coffre" title="Coffre chiffré" span={6}>
-          <ul className="list" style={{ gap: 6 }}>
-            <li className="row">
-              <span>Documents</span>
-              <span className="mono">{usage.count}</span>
-            </li>
-            <li className="row">
-              <span>Taille totale</span>
-              <span className="mono">{usage.bytes ? formatSize(usage.bytes) : "—"}</span>
-            </li>
-          </ul>
-          <p className="tiny soft" style={{ marginTop: 12 }}>
-            Chaque fichier est chiffré (AES-256-GCM) avec la clé de SYLAS, dans la base et donc dans chaque sauvegarde. Sans la clé
-            (Bitwarden), une sauvegarde ne rend aucun fichier lisible.
-          </p>
-        </Panel>
         <Panel id="raccourci" title="Raccourci « Range ce ticket »" span={12}>
           <p className="tiny soft">
             Une photo de ticket ou de garantie depuis l&apos;iPhone, rangée en un geste : jeton de portée « Documents » et mode
             d&apos;emploi dans <Link href="/reglages/raccourcis#range-ce-ticket">Réglages › Raccourcis iOS</Link>.
           </p>
         </Panel>
+      </SettingsStage>
+      <SettingsStage stage="comportement">
         <Panel id="lecture" title="Lecture par Claude" span={12}>
           <div className="stack" style={{ gap: 8 }}>
             <p className="tiny soft">
@@ -116,7 +121,7 @@ export default async function DocumentsSettingsPage() {
             </p>
           </div>
         </Panel>
-      </div>
+      </SettingsStage>
     </div>
   );
 }

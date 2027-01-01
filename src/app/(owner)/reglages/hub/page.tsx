@@ -9,6 +9,7 @@ import { GITHUB_CONNECTOR_ID } from "@/connectors/hub-accounts";
 import { listHubApps } from "@/domains/hub/hub";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { SettingsStage } from "@/components/settings/stages";
 
 export const metadata = { title: "Applications des projets" };
 
@@ -31,44 +32,48 @@ export default async function HubSettingsPage() {
           docs/runbooks/brancher-une-app.md.
         </p>
       </div>
-      <Panel id="brancher-app" title="Brancher une application" span={12}>
-        <ConnectAppForm contexts={projectContexts(contexts.filter((c) => !c.archived_at)).map((c) => ({ id: c.id, label: c.label }))} />
-      </Panel>
-      <section className="panel" aria-labelledby="apps">
-        <h2 id="apps" className="lbl">
-          <span>Applications branchées</span>
-          <span>{apps.length}</span>
-        </h2>
-        {apps.length === 0 ? (
-          <p className="empty">Aucune application pour l&apos;instant.</p>
-        ) : (
-          <ul className="list" style={{ gap: 12 }}>
-            {apps.map((app) => (
-              <li key={app.connectorId} className="row" style={{ alignItems: "center", flexWrap: "wrap" }}>
-                <span>
-                  <strong>{app.label}</strong>{" "}
-                  <span className="mono tiny muted">
-                    {app.appId} · {app.capabilities.join(", ") || "aucune capacité"} · lue {formatAgo(app.lastSuccessAt)}
+      <SettingsStage stage="etat">
+        <section className="panel s12" aria-labelledby="apps">
+          <h2 id="apps" className="lbl">
+            <span>Applications branchées</span>
+            <span>{apps.length}</span>
+          </h2>
+          {apps.length === 0 ? (
+            <p className="empty">Aucune application pour l&apos;instant.</p>
+          ) : (
+            <ul className="list" style={{ gap: 12 }}>
+              {apps.map((app) => (
+                <li key={app.connectorId} className="row" style={{ alignItems: "center", flexWrap: "wrap" }}>
+                  <span>
+                    <strong>{app.label}</strong>{" "}
+                    <span className="mono tiny muted">
+                      {app.appId} · {app.capabilities.join(", ") || "aucune capacité"} · lue {formatAgo(app.lastSuccessAt)}
+                    </span>
+                    {app.lastError && <span className="tiny warn"> — {app.lastError}</span>}
                   </span>
-                  {app.lastError && <span className="tiny warn"> — {app.lastError}</span>}
-                </span>
-                <ConnectorActions id={app.connectorId} enabled={app.enabled} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      <Panel
-        id="github"
-        title="GitHub (lecture seule)"
-        span={12}
-        aside={github ? <span>lu {formatAgo(github.last_success_at)}</span> : undefined}
-      >
-        <GithubForm repos={repos} />
-        <p className="tiny muted">
-          Jeton « fine-grained » limité aux dépôts choisis, permissions en lecture seule : Contents, Pull requests, Issues, Actions.
-        </p>
-      </Panel>
+                  <ConnectorActions id={app.connectorId} enabled={app.enabled} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </SettingsStage>
+      <SettingsStage stage="branchements">
+        <Panel id="brancher-app" title="Brancher une application" span={12}>
+          <ConnectAppForm contexts={projectContexts(contexts.filter((c) => !c.archived_at)).map((c) => ({ id: c.id, label: c.label }))} />
+        </Panel>
+        <Panel
+          id="github"
+          title="GitHub (lecture seule)"
+          span={12}
+          aside={github ? <span>lu {formatAgo(github.last_success_at)}</span> : undefined}
+        >
+          <GithubForm repos={repos} />
+          <p className="tiny muted">
+            Jeton « fine-grained » limité aux dépôts choisis, permissions en lecture seule : Contents, Pull requests, Issues, Actions.
+          </p>
+        </Panel>
+      </SettingsStage>
     </div>
   );
 }

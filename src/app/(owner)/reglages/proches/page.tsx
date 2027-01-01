@@ -13,6 +13,7 @@ import { listInvitations, listMembers, MAX_MEMBERS, SPACES } from "@/domains/mem
 import { isRecentAuth } from "@/lib/auth/owner";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { SettingsStage } from "@/components/settings/stages";
 
 export const metadata = { title: "Proches" };
 
@@ -50,7 +51,7 @@ export default async function MembersSettingsPage() {
           <ReconfirmIdentity />
         </section>
       )}
-      <div className="g">
+      <SettingsStage stage="branchements">
         <Panel
           id="proches"
           title={`Proches (${members.length + invitations.filter((i) => i.status === "pending").length}/${MAX_MEMBERS})`}
@@ -67,6 +68,8 @@ export default async function MembersSettingsPage() {
             full={members.length + invitations.filter((i) => i.status === "pending").length >= MAX_MEMBERS}
           />
         </Panel>
+      </SettingsStage>
+      <SettingsStage stage="comportement">
         <Panel id="calendriers" title="Calendrier commun" span={12}>
           <p className="tiny soft">
             Les proches qui ont l&apos;espace « Calendrier » voient les événements des calendriers partagés : titre, moment, lieu. Jamais
@@ -95,7 +98,7 @@ export default async function MembersSettingsPage() {
             members={members.map((m) => ({ id: m.id, name: m.name }))}
           />
         </Panel>
-      </div>
+      </SettingsStage>
     </div>
   );
 }

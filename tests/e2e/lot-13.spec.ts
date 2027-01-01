@@ -69,6 +69,8 @@ test("réglages › budget : plafonds et prix d'un modèle", async () => {
   const saved = await pool.query(`SELECT ai_cap_eur::float AS cap, usd_eur_rate::float AS rate FROM budget_settings`);
   expect(saved.rows[0]).toEqual({ cap: 3, rate: 0.87 });
 
+  // Les prix des modèles sont dans l'étage « Avancé », replié.
+  await page.locator("details.settings-advanced > summary").click();
   await page.getByText("claude-haiku-5-5 ·").click();
   const form = page.getByRole("form", { name: "Prix de claude-haiku-5-5" });
   await form.getByLabel("Entrée ($ / M jetons)").fill("0.12");

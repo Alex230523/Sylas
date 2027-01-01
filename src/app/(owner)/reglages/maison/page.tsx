@@ -8,6 +8,7 @@ import { homeAssistantStatus } from "@/connectors/home-accounts";
 import { listConnectors } from "@/connectors/store";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { SettingsStage } from "@/components/settings/stages";
 
 export const metadata = { title: "Réglages · Maison" };
 
@@ -36,12 +37,12 @@ export default async function HomeSettingsPage() {
           Home Assistant tourne sur le NAS ; SYLAS lit ses appareils et ne les pilote que sur ton clic ou une règle que tu as réglée ici.
         </p>
       </div>
-      <div className="g">
+      <SettingsStage stage="branchements">
         <Panel
           id="home-assistant"
           title="Home Assistant"
           aside={<StatusDot status={dot} label={status.connected ? (status.enabled ? "Branché" : "Coupé") : "Non branché"} />}
-          span={6}
+          span={12}
         >
           <div className="stack">
             {status.connected && (
@@ -60,7 +61,9 @@ export default async function HomeSettingsPage() {
             </p>
           </div>
         </Panel>
-        <Panel id="regles" title="Soirée et absence" span={6}>
+      </SettingsStage>
+      <SettingsStage stage="comportement">
+        <Panel id="regles" title="Soirée et absence" span={12}>
           {scenes.length === 0 && (
             <p className="tiny soft" style={{ marginBottom: 8 }}>
               Aucune scène connue : branche Home Assistant et crée tes scènes (« Soirée film », « Absence »…) dans Home Assistant.
@@ -83,7 +86,7 @@ export default async function HomeSettingsPage() {
             être rebranchée une fois (Réglages › Mails) pour autoriser la réponse automatique.
           </p>
         </Panel>
-      </div>
+      </SettingsStage>
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { vapidConfig } from "@/lib/env";
 import { listPushDevices } from "@/lib/notifications/push";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { SettingsStage } from "@/components/settings/stages";
 
 export const metadata = { title: "Notifications" };
 
@@ -26,7 +27,7 @@ export default async function NotificationsSettingsPage() {
           appareils abonnés. Le message ne contient qu&apos;un titre court : jamais de donnée sensible sur l&apos;écran verrouillé.
         </p>
       </div>
-      <div className="g">
+      <SettingsStage stage="branchements">
         <section className="panel s6" aria-labelledby="t-device">
           <h2 id="t-device" className="lbl">
             <span>Cet appareil</span>
@@ -57,7 +58,7 @@ export default async function NotificationsSettingsPage() {
             </ul>
           )}
         </section>
-      </div>
+      </SettingsStage>
     </div>
   );
 }
