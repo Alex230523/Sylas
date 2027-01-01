@@ -233,6 +233,8 @@ export function LinkPanel({
       aria-labelledby={`${uid}-t`}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
+          // Dans une fenêtre (signature des Réglages), Échap ne ferme que ce panneau, pas la fenêtre et sa saisie.
+          e.preventDefault();
           e.stopPropagation();
           onCancel();
         }
