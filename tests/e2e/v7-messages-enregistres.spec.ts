@@ -159,6 +159,16 @@ test("deux projets pour une conversation : choisie dans Infos, visible dans chac
   await page.keyboard.press("Escape");
   await pool.query("UPDATE message_threads SET context_id = $2 WHERE account_id = $1", [accountId, main.id]);
   await openThread();
+  // La liste des conversations va jusqu'au bas de la carte : pas de grand vide sous elle quand le fil est long.
+  const bottom = async (locator: ReturnType<typeof page.locator>) => {
+    const box = (await locator.boundingBox())!;
+    return Math.round(box.y + box.height);
+  };
+  const detail = page.getByRole("region", { name: "Détail du message" });
+  expect((await detail.boundingBox())!.height).toBeGreaterThan(900);
+  expect(
+    Math.abs((await bottom(page.getByRole("region", { name: "Conversations" }).locator('[class*="rows"]'))) - (await bottom(detail))),
+  ).toBeLessThanOrEqual(2);
   await openProjects();
   await infos.getByLabel(other.label, { exact: true }).check();
   await infos.getByRole("button", { name: "Enregistrer les projets" }).click();

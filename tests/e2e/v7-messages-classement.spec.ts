@@ -122,6 +122,8 @@ test("trier, regrouper, replier, choisir un compte ; le choix tient au retour", 
 });
 
 test("un projet proposé avec son motif : rien ne change avant la réponse, puis tout le fil est rangé", async () => {
+  // Sans conversation ouverte, la liste garde une vraie hauteur : ses lignes se voient et se cliquent.
+  expect((await list().boundingBox())!.height).toBeGreaterThan(300);
   await rows().filter({ hasText: "Ada" }).click();
   await expect(page.getByRole("log", { name: /Ada/ })).toContainText("Bonjour");
   await expect(proposal()).toHaveCount(0);
