@@ -49,6 +49,14 @@ describe("plainMessageText", () => {
   });
 });
 
+describe("le libellé d'un lien", () => {
+  it("ne laisse aucun chevron : des balises imbriquées ne reforment pas une balise", () => {
+    const text = plainMessageText('<a href="https://example.test/a"><scr<b>ipt>Voir</scr</b>ipt></a><br>fin');
+    expect(text).toBe("scriptVoir/script (https://example.test/a)\nfin");
+    expect(text).not.toMatch(/[<>]/);
+  });
+});
+
 describe("parseEntry", () => {
   it("nettoie le texte et garde le reste du contenu", () => {
     expect(parseEntry(JSON.stringify({ author: "Camille", text: "Un<br>Deux", media: [] }))).toEqual({

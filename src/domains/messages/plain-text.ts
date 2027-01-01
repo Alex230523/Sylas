@@ -32,7 +32,11 @@ export function plainMessageText(text: string): string {
     text
       // Le texte du lien quand il dit autre chose que l'adresse ; sinon l'adresse seule, une fois.
       .replace(ANCHOR, (_all, _quote, url: string, label: string) => {
-        const shown = label.replace(/<[^<>]*>/g, "").trim();
+        // Les balises du libellé s'en vont, puis tout chevron restant : « <scr<b>ipt> » ne doit pas redevenir une balise.
+        const shown = label
+          .replace(/<[^<>]*>/g, "")
+          .replace(/[<>]/g, "")
+          .trim();
         return !shown || shown === url || url.startsWith(shown.replace(/…$/, "")) || shown.startsWith("http") ? url : `${shown} (${url})`;
       })
       .replace(BREAK, "\n")

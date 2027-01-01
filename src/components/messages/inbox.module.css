@@ -108,6 +108,8 @@
     contain: size;
     display: flex;
     flex-direction: column;
+    /* Sans conversation ouverte, la colonne de droite est courte : la liste garde sa hauteur d'avant. */
+    min-height: 65vh;
   }
   .rows {
     flex: 1;
