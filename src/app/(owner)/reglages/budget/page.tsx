@@ -1,6 +1,5 @@
-import Link from "@/components/link";
 import { formatDayLong } from "@/components/format";
-import { Panel } from "@/components/hud";
+import { Panel, LinkButton } from "@/components/hud";
 import { CapsForm, FixedCostActions, FixedCostForm, PriceForm } from "@/components/settings/budget-settings";
 import { listModelPrices } from "@/ai/prices";
 import { FIXED_COST_KIND_LABELS, monthBudget } from "@/domains/budget/budget";
@@ -29,9 +28,9 @@ export default async function BudgetPage() {
   return (
     <div className="stack">
       <div>
-        <Link className="lnk" href="/reglages">
-          ← Réglages
-        </Link>
+        <LinkButton href="/reglages" icon="back">
+          Réglages
+        </LinkButton>
         <h1 className="page-title">Budget</h1>
         <p className="page-intro">
           Tout ce que SYLAS coûte par mois, TTC : serveur, stockage, abonnements et IA. Le plafond est strict : l&apos;IA ne dépense que ce

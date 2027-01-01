@@ -1,10 +1,16 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { createContext, useContext, useEffect, useState, useTransition } from "react";
 import { checkAuthorizeUrl, type AuthorizeProvider } from "@/lib/oauth-hosts";
 import { ReconfirmIdentity } from "./auth/reconfirm";
 import { ApiError } from "./use-api";
+
+/**
+ * Prévenir ce qui entoure un formulaire qu'une action a réussi : une fenêtre de saisie (add-menu.tsx) s'en sert
+ * pour se fermer et afficher la confirmation à côté de son bouton. Absent partout ailleurs : rien ne change.
+ */
+export const ActionDone = createContext<((notice: string) => void) | null>(null);
 
 /**
  * État commun des petites actions d'un écran (enregistrer, cocher,
@@ -13,6 +19,7 @@ import { ApiError } from "./use-api";
  */
 export function useAction() {
   const router = useRouter();
+  const done = useContext(ActionDone);
   const [busy, setBusy] = useState(false);
   // Vrai tant que la page relue n'est pas affichée. Avant, le bouton redevenait actif dès l'écriture finie, alors
   // que l'écran ne montrait encore rien : un temps mort où l'on ne savait pas si le clic avait pris (audit de
@@ -43,6 +50,7 @@ export function useAction() {
       await work();
       setNotice(success);
       if (options.refresh !== false) startRefresh(() => router.refresh());
+      done?.(success);
       return true;
     } catch (e) {
       fail(e, "L'opération a échoué : réessaie.");

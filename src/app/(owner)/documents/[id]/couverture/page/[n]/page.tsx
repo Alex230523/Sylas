@@ -1,3 +1,4 @@
+import { LinkButton } from "@/components/hud";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { ReconfirmIdentity } from "@/components/auth/reconfirm";
@@ -108,8 +109,16 @@ export default async function CoveragePageText({ params }: { params: Promise<{ i
         )}
       </section>
       <nav className="cluster" aria-label="Pages">
-        {page > 1 && <Link href={`/documents/${id}/couverture/page/${page - 1}`}>← Page {page - 1}</Link>}
-        {page < Math.min(read.pages, 60) && <Link href={`/documents/${id}/couverture/page/${page + 1}`}>Page {page + 1} →</Link>}
+        {page > 1 && (
+          <LinkButton href={`/documents/${id}/couverture/page/${page - 1}`} icon="back">
+            Page {page - 1}
+          </LinkButton>
+        )}
+        {page < Math.min(read.pages, 60) && (
+          <LinkButton href={`/documents/${id}/couverture/page/${page + 1}`} icon="next">
+            Page {page + 1}
+          </LinkButton>
+        )}
       </nav>
     </div>
   );

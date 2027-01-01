@@ -2,6 +2,7 @@
 
 import { forgetOfflineCopy } from "@/components/offline/sync";
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { authClient } from "../auth/auth-client";
 
@@ -235,88 +236,92 @@ export function CommandPalette() {
           ⌘K
         </span>
       </button>
-      {open && (
-        <div
-          className="palette-backdrop"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) close();
-          }}
-        >
-          <div className="panel palette" role="dialog" aria-modal="true" aria-label="Recherche et commandes">
-            <label htmlFor={`${listId}-input`} className="sr">
-              Rechercher dans SYLAS ou lancer une commande
-            </label>
-            <input
-              id={`${listId}-input`}
-              ref={inputRef}
-              className="input"
-              role="combobox"
-              aria-expanded="true"
-              aria-controls={listId}
-              aria-activedescendant={options.length ? optionId(Math.min(active, options.length - 1)) : undefined}
-              aria-autocomplete="list"
-              placeholder="Rechercher un élément, une page, une commande…"
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value);
-                setActive(0);
-              }}
-              onKeyDown={onInputKey}
-              autoComplete="off"
-              spellCheck={false}
-            />
-            <ul id={listId} role="listbox" aria-label="Résultats">
-              {options.map((option, index) => {
-                const group = (o: Option) => (o.type === "result" ? "Éléments" : o.command.id === "question" ? "Recherche" : "Commandes");
-                const firstOfGroup = index === 0 || group(options[index - 1]!) !== group(option);
-                const header = firstOfGroup ? (
-                  <li key={`g-${group(option)}`} className="group" role="presentation">
-                    {group(option)}
+      {open &&
+        // Dans la page, pas dans le menu (01/01/2027) : le menu défile, s'arrondit et devient flou selon l'écran,
+        // et une fenêtre « fixe » dessinée dedans peut y rester enfermée. Ici, rien ne la découpe ni ne la décale.
+        createPortal(
+          <div
+            className="palette-backdrop"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) close();
+            }}
+          >
+            <div className="panel palette" role="dialog" aria-modal="true" aria-label="Recherche et commandes">
+              <label htmlFor={`${listId}-input`} className="sr">
+                Rechercher dans SYLAS ou lancer une commande
+              </label>
+              <input
+                id={`${listId}-input`}
+                ref={inputRef}
+                className="input"
+                role="combobox"
+                aria-expanded="true"
+                aria-controls={listId}
+                aria-activedescendant={options.length ? optionId(Math.min(active, options.length - 1)) : undefined}
+                aria-autocomplete="list"
+                placeholder="Rechercher un élément, une page, une commande…"
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setActive(0);
+                }}
+                onKeyDown={onInputKey}
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <ul id={listId} role="listbox" aria-label="Résultats">
+                {options.map((option, index) => {
+                  const group = (o: Option) => (o.type === "result" ? "Éléments" : o.command.id === "question" ? "Recherche" : "Commandes");
+                  const firstOfGroup = index === 0 || group(options[index - 1]!) !== group(option);
+                  const header = firstOfGroup ? (
+                    <li key={`g-${group(option)}`} className="group" role="presentation">
+                      {group(option)}
+                    </li>
+                  ) : null;
+                  const item =
+                    option.type === "command" ? (
+                      <li
+                        key={`c-${option.command.id}`}
+                        id={optionId(index)}
+                        role="option"
+                        aria-selected={active === index}
+                        onMouseEnter={() => setActive(index)}
+                        onClick={() => activate(option)}
+                      >
+                        <span>{option.command.label}</span>
+                        <span className="chip">{option.command.hint}</span>
+                      </li>
+                    ) : (
+                      <li
+                        key={`r-${option.result.id}`}
+                        id={optionId(index)}
+                        role="option"
+                        aria-selected={active === index}
+                        onMouseEnter={() => setActive(index)}
+                        onClick={() => activate(option)}
+                      >
+                        <span>{option.result.title}</span>
+                        <span className="cluster">
+                          {option.result.contextLabel && <span className="chip">{option.result.contextLabel}</span>}
+                          <span className="chip">{option.result.kindLabel}</span>
+                        </span>
+                      </li>
+                    );
+                  return header ? [header, item] : item;
+                })}
+                {searching && !loading && shownResults.length === 0 && (
+                  <li className="group" role="presentation">
+                    Aucun élément ne correspond
                   </li>
-                ) : null;
-                const item =
-                  option.type === "command" ? (
-                    <li
-                      key={`c-${option.command.id}`}
-                      id={optionId(index)}
-                      role="option"
-                      aria-selected={active === index}
-                      onMouseEnter={() => setActive(index)}
-                      onClick={() => activate(option)}
-                    >
-                      <span>{option.command.label}</span>
-                      <span className="chip">{option.command.hint}</span>
-                    </li>
-                  ) : (
-                    <li
-                      key={`r-${option.result.id}`}
-                      id={optionId(index)}
-                      role="option"
-                      aria-selected={active === index}
-                      onMouseEnter={() => setActive(index)}
-                      onClick={() => activate(option)}
-                    >
-                      <span>{option.result.title}</span>
-                      <span className="cluster">
-                        {option.result.contextLabel && <span className="chip">{option.result.contextLabel}</span>}
-                        <span className="chip">{option.result.kindLabel}</span>
-                      </span>
-                    </li>
-                  );
-                return header ? [header, item] : item;
-              })}
-              {searching && !loading && shownResults.length === 0 && (
-                <li className="group" role="presentation">
-                  Aucun élément ne correspond
-                </li>
-              )}
-            </ul>
-            <p className="sr" aria-live="polite">
-              {loading ? "Recherche en cours" : `${options.length} résultat${options.length > 1 ? "s" : ""}`}
-            </p>
-          </div>
-        </div>
-      )}
+                )}
+              </ul>
+              <p className="sr" aria-live="polite">
+                {loading ? "Recherche en cours" : `${options.length} résultat${options.length > 1 ? "s" : ""}`}
+              </p>
+            </div>
+          </div>,
+          document.body,
+        )}
     </>
   );
 }

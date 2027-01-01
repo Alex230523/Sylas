@@ -870,11 +870,13 @@ export async function upsertHealthWorkouts(db: Queryable, workouts: readonly Hea
         continue;
       }
 
-      // La même activité, déjà reçue d'une autre source d'Apple Santé : on la complète sans rien écraser.
+      // La même activité, déjà reçue d'une autre source d'Apple Santé ou venue de l'archive Strava (01/01/2027 :
+      // l'export complet de l'app Santé rapporte aussi les sorties de Strava) : on la complète sans rien écraser.
       const nearby = (
         await client.query<{ item_id: string; sport: Sport; started_at: Date; duration_seconds: number | null }>(
           `SELECT w.item_id, w.sport, w.started_at, w.duration_seconds FROM workouts w JOIN items i ON i.id = w.item_id
-            WHERE w.status = 'done' AND w.health_workout_id IS NOT NULL AND i.archived_at IS NULL
+            WHERE w.status = 'done' AND (w.health_workout_id IS NOT NULL OR w.strava_activity_id IS NOT NULL)
+              AND i.archived_at IS NULL
               AND w.started_at BETWEEN $1 AND $2
             ORDER BY abs(extract(epoch FROM w.started_at - $3::timestamptz)) FOR UPDATE OF w`,
           [
