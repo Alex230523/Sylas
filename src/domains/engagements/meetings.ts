@@ -32,7 +32,7 @@ type Thread = { hidden: boolean; direct: boolean; personId: string | null; name:
 async function threadOf(db: Queryable, threadId: string): Promise<Thread> {
   const row = (
     await db.query<{ hidden: boolean; direct: boolean; person_id: string | null; name: string | null }>(
-      `SELECT t.private_mode OR t.excluded_at IS NOT NULL AS hidden, t.kind = 'direct' AS direct, t.person_id, pi.title AS name
+      `SELECT t.private_mode OR t.excluded_at IS NOT NULL OR t.muted_at IS NOT NULL AS hidden, t.kind = 'direct' AS direct, t.person_id, pi.title AS name
          FROM message_threads t LEFT JOIN items pi ON pi.id = t.person_id AND pi.archived_at IS NULL WHERE t.id = $1`,
       [threadId],
     )
@@ -43,7 +43,7 @@ async function threadOf(db: Queryable, threadId: string): Promise<Thread> {
 
 /** Les rendez-vous à venir lus dans la conversation, sans réponse d'Alex et absents de l'agenda. Le plus récent d'abord. */
 async function candidates(db: Queryable, keys: Keyring, threadId: string, thread: Thread, now: Date): Promise<MeetingProposal[]> {
-  // Mode privé ou conversation exclue : elle se lit, rien n'en est tiré. Sans agenda, rien à proposer.
+  // Mode privé, conversation exclue ou en sourdine : elle se lit, rien n'en est tiré. Sans agenda, rien à proposer.
   if (thread.hidden || !(await isModuleEnabled(db, "agenda"))) return [];
   const { texts } = await messageTexts(db, keys, { since: new Date(now.getTime() - MEETING_DAYS * 86_400_000), threadId });
   const today = localDate(now);

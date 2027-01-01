@@ -3,6 +3,7 @@ import { createCaptureToken, revokeCaptureToken } from "../../src/domains/tasks/
 import { createPool, type Pool } from "../../src/lib/db";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
+import { moreAction } from "../support/messages-actions";
 
 /**
  * Communication V7, étape 05C : le menu de Messages (MSG5), la conversation ouverte en bulles (MSG7) et la lecture
@@ -159,6 +160,8 @@ test("ouvrir une conversation : bulles par jour, « Nouveaux messages », liens 
 test("chercher dans la conversation, puis Infos : onglets, catégories du fil entier, focus rendu", async () => {
   await page.goto("/messages?plateforme=WhatsApp");
   await rowOf(lou).click();
+  // La recherche s'ouvre par la loupe.
+  await page.getByRole("button", { name: "Chercher dans la conversation" }).click();
   const search = page.getByRole("searchbox", { name: "Chercher dans la conversation" });
   await search.fill("11 h");
   await expect(page.getByRole("status").filter({ hasText: "1 sur 2" })).toBeVisible();
@@ -166,8 +169,9 @@ test("chercher dans la conversation, puis Infos : onglets, catégories du fil en
   await expect(page.getByRole("status").filter({ hasText: "2 sur 2" })).toBeVisible();
   await page.getByRole("button", { name: "Fermer la recherche" }).click();
 
-  const opener = page.getByRole("button", { name: "Infos" });
-  await opener.click();
+  // « Infos » est derrière « Plus d'actions » : c'est ce bouton qui reprend le focus à la fermeture.
+  const opener = page.getByRole("button", { name: "Plus d'actions" });
+  await moreAction(page, "Infos");
   const dialog = page.getByRole("dialog", { name: lou });
   await dialog.getByRole("tab", { name: "Catégories" }).click();
   await dialog.getByRole("checkbox", { name: "Amis" }).check();
@@ -182,10 +186,12 @@ test("chercher dans la conversation, puis Infos : onglets, catégories du fil en
 test("favori et épinglage : distincts, dans le menu, l'épinglée en tête ; un lien direct ouvre la conversation", async () => {
   await page.goto("/messages?plateforme=WhatsApp");
   await rowOf(lou).click();
-  await page.getByRole("button", { name: "☆ Favori" }).click();
-  await expect(page.getByRole("button", { name: "★ Favori" })).toBeVisible();
-  await page.getByRole("button", { name: "Épingler" }).click();
-  await expect(page.getByRole("button", { name: "Désépingler" })).toBeVisible();
+  // Des icônes : l'étoile et l'épingle se remplissent (`aria-pressed`) au lieu de changer de nom.
+  const tools = page.getByRole("toolbar", { name: "Actions de la conversation" });
+  await tools.getByRole("button", { name: "Favori" }).click();
+  await expect(tools.getByRole("button", { name: "Favori" })).toHaveAttribute("aria-pressed", "true");
+  await tools.getByRole("button", { name: "Épingler" }).click();
+  await expect(tools.getByRole("button", { name: "Épingler" })).toHaveAttribute("aria-pressed", "true");
   const nav = page.getByRole("navigation", { name: "Vues des messages" });
   await nav.getByRole("link", { name: /^Favoris/ }).click();
   await expect(rowOf(lou)).toBeVisible();
@@ -198,4 +204,24 @@ test("favori et épinglage : distincts, dans le menu, l'épinglée en tête ; un
     .click();
   await expect(page).toHaveURL(/fil=/);
   await expect(page.getByRole("log", { name: `Messages de ${lou}` })).toBeVisible();
+});
+
+test("sourdine : la conversation quitte la liste et les compteurs, se retrouve sous « En sourdine », et en ressort", async () => {
+  await page.goto("/messages?plateforme=WhatsApp");
+  await rowOf(sam).click();
+  const tools = page.getByRole("toolbar", { name: "Actions de la conversation" });
+  await tools.getByRole("button", { name: "Sourdine" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "En sourdine : plus dans les résumés" })).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Vues des messages" });
+  await page.goto("/messages?plateforme=WhatsApp");
+  await expect(inbox().getByRole("button", { name: literally(sam) })).toHaveCount(0);
+  await nav.getByRole("link", { name: /^En sourdine/ }).click();
+  await expect(rowOf(sam)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await rowOf(sam).click();
+  await expect(tools.getByRole("button", { name: "Sourdine" })).toHaveAttribute("aria-pressed", "true");
+  await tools.getByRole("button", { name: "Sourdine" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Sourdine retirée." })).toBeVisible();
+  await page.goto("/messages?plateforme=WhatsApp");
+  await expect(rowOf(sam)).toBeVisible();
 });

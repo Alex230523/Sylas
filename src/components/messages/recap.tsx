@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "@/components/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Avatar, Tag } from "../hud";
 import { useAction, Feedback } from "../use-action";
 import { api } from "../use-api";
 import { formatDayYear } from "../format";
 import styles from "./catch-up.module.css";
 import { ScrollTabs } from "@/components/scroll-tabs";
+import { ToolButton } from "./tool-icons";
 
 /**
  * « Derniers messages reçus » (Communication V7, MSG6), dans la grande surface de droite quand aucune conversation
@@ -59,6 +60,7 @@ export type RecapView = {
       state: "attend" | "repondu" | "a-verifier";
     }[];
     entryIds: string[];
+    read: boolean;
   }[];
 };
 
@@ -84,7 +86,7 @@ export function MessageRecap({
   relay,
   keep,
   onOpen,
-  onReply,
+  reply,
 }: {
   /** Le lot figé, affiché. */
   recap: RecapView;
@@ -95,12 +97,16 @@ export function MessageRecap({
   /** Les conversations retenues par les filtres de la liste (16B) ; absent : aucun filtre. */
   keep?: ReadonlySet<string>;
   onOpen: (key: string) => boolean;
-  /** MSG9 : ouvre l'éditeur de réponse de cette conversation, sans rien transmettre. */
-  onReply?: (key: string) => boolean;
+  /** La zone de réponse d'une conversation, ouverte sous sa ligne par la flèche (1er janvier 2027). */
+  reply?: (key: string) => ReactNode;
 }) {
   const lot = recap;
   const [filter, setFilter] = useState<"toutes" | "a-repondre" | "mentions" | "demandes" | "changements">("toutes");
   const [open, setOpen] = useState<Set<string>>(() => new Set());
+  const [replyTo, setReplyTo] = useState<string | null>(null);
+  // Dites « lues » depuis cette page : elles sortent de la liste tout de suite (le lot affiché, lui, est figé).
+  const [done, setDone] = useState<Set<string>>(() => new Set());
+  const [withRead, setWithRead] = useState(false);
   const { busy, error, notice, run } = useAction();
   const sent = useRef(false);
   const filtered = Boolean(keep);
@@ -143,7 +149,7 @@ export function MessageRecap({
     };
   }, [lot, filtered]);
 
-  const cards =
+  const matching =
     filter === "a-repondre"
       ? scoped.filter((c) => c.answered === false)
       : filter === "mentions"
@@ -153,6 +159,9 @@ export function MessageRecap({
           : filter === "changements"
             ? scoped.filter((c) => c.changes.length > 0)
             : scoped;
+  // Une conversation déjà lue sort du résumé ; « Afficher aussi les lues » la remontre (rien n'est supprimé).
+  const readCount = matching.filter((c) => c.read || done.has(c.key)).length;
+  const cards = withRead ? matching : matching.filter((c) => !c.read && !done.has(c.key));
   // Avec un filtre, « marquer lus » et les nombres ne portent que sur ce qui est montré.
   const entryIds = scoped.flatMap((c) => c.entryIds);
   const totals = keep
@@ -181,28 +190,37 @@ export function MessageRecap({
           </p>
           {lot.firstVisit && <p className="tiny">Premier résumé : il couvre les dernières 24 heures.</p>}
         </div>
-        <div className="cluster">
-          <ScrollTabs label="Période du résumé">
-            {PERIODS.map(([id, label]) => (
-              <Link
-                key={id}
-                href={id === "depuis" ? "/messages" : `/messages?periode=${id}`}
-                aria-current={!lot.firstVisit && lot.period === id ? "page" : undefined}
-              >
-                {label}
+        {/* Rangés (1er janvier 2027) : la période et la façon dont le résumé est fait ne servent pas à chaque visite. */}
+        <details className="recap-options">
+          <summary className="btn small">Période et options</summary>
+          <div className="cluster">
+            <ScrollTabs label="Période du résumé">
+              {PERIODS.map(([id, label]) => (
+                <Link
+                  key={id}
+                  href={id === "depuis" ? "/messages" : `/messages?periode=${id}`}
+                  aria-current={!lot.firstVisit && lot.period === id ? "page" : undefined}
+                >
+                  {label}
+                </Link>
+              ))}
+            </ScrollTabs>
+            {lot.hasPrevious && lot.period !== "precedent" && (
+              <Link className="btn small" href="/messages?periode=precedent">
+                Revoir le résumé précédent
               </Link>
-            ))}
-          </ScrollTabs>
-          {lot.hasPrevious && lot.period !== "precedent" && (
-            <Link className="btn small" href="/messages?periode=precedent">
-              Revoir le résumé précédent
-            </Link>
-          )}
-          {/* Un rechargement complet : c'est le seul geste qui remplace le lot figé. */}
-          <a className="btn small" href={lot.period === "depuis" ? "/messages" : `/messages?periode=${lot.period}`}>
-            Actualiser
-          </a>
-        </div>
+            )}
+            {/* Un rechargement complet : c'est le seul geste qui remplace le lot figé. */}
+            <a className="btn small" href={lot.period === "depuis" ? "/messages" : `/messages?periode=${lot.period}`}>
+              Actualiser
+            </a>
+          </div>
+          <p className="tiny muted">
+            Résumé fait d&apos;extraits et de règles : aucune IA n&apos;a lu ces messages. Les compteurs portent sur toute la période
+            affichée
+            {keep ? ", avec les filtres de la liste" : ""}.
+          </p>
+        </details>
       </header>
 
       {/* La synthèse générale : des faits comptés, chaque indicateur ouvre son sous-ensemble. */}
@@ -230,10 +248,6 @@ export function MessageRecap({
             </button>
           </>
         )}
-      </p>
-      <p className="tiny muted">
-        Résumé fait d&apos;extraits et de règles : aucune IA n&apos;a lu ces messages. Les compteurs portent sur toute la période affichée
-        {keep ? ", avec les filtres de la liste" : ""}.
       </p>
 
       <div className="cluster recap-filters">
@@ -270,21 +284,33 @@ export function MessageRecap({
         </p>
       )}
 
+      {readCount > 0 && (
+        <p className="tiny">
+          <button type="button" className="link-button" aria-pressed={withRead} onClick={() => setWithRead(!withRead)}>
+            {withRead ? "Masquer" : "Afficher aussi"}{" "}
+            {readCount > 1 ? `les ${readCount} conversations déjà lues` : "la conversation déjà lue"}
+          </button>
+        </p>
+      )}
       {cards.length === 0 ? (
         <p className="recap-empty">
-          {lot.cards.length > 0
-            ? "Aucune conversation ne correspond à ce filtre."
-            : relay.late
-              ? "Rien de neuf, mais la relève du Mac est en retard : des messages peuvent attendre de l'autre côté."
-              : "Rien de neuf depuis ta dernière consultation."}
+          {matching.length > 0
+            ? "Tout est lu."
+            : lot.cards.length > 0
+              ? "Aucune conversation ne correspond à ce filtre."
+              : relay.late
+                ? "Rien de neuf, mais la relève du Mac est en retard : des messages peuvent attendre de l'autre côté."
+                : "Rien de neuf depuis ta dernière consultation."}
         </p>
       ) : (
         <ol className="recap-cards">
           {cards.map((c) => {
             const expanded = open.has(c.key);
-            const shown = expanded ? c.excerpts : c.excerpts.slice(-2);
+            const shown = expanded ? c.excerpts : c.excerpts.slice(-1);
+            const more = c.excerpts.length > 1;
+            const replying = replyTo === c.key;
             return (
-              <li key={c.key} className="recap-card">
+              <li key={c.key} className="recap-card" data-read={c.read || undefined}>
                 <div className="recap-card-head">
                   <Avatar name={c.title} photo={c.photo} members={c.members} memberPhotos={c.memberPhotos} channel={c.platform} />
                   <div className="grow" style={{ minWidth: 0 }}>
@@ -293,12 +319,51 @@ export function MessageRecap({
                       {c.context ?? "Sans projet"}
                       {c.categories.length ? ` · ${c.categories.join(", ")}` : ""} · {c.incoming} nouveau{c.incoming > 1 ? "x" : ""} message
                       {c.incoming > 1 ? "s" : ""}
-                      {c.group && c.authors.length ? ` · de ${c.authors.join(", ")}` : ""}
+                      {c.group && c.authors.length ? ` · de ${c.authors.join(", ")}` : ""} ·{" "}
+                      <time dateTime={c.lastAt}>{when.format(new Date(c.lastAt))}</time>
                     </p>
                   </div>
-                  <time className="tiny muted" dateTime={c.lastAt}>
-                    {when.format(new Date(c.lastAt))}
-                  </time>
+                  {/* Une ligne par conversation (1er janvier 2027) : répondre sur place, ouvrir, ou dire « lu ». */}
+                  <div className="cluster recap-card-actions">
+                    {reply && (
+                      <ToolButton
+                        icon="reply"
+                        label={`Répondre ici : ${c.title}`}
+                        pressed={replying}
+                        onClick={() => setReplyTo(replying ? null : c.key)}
+                      />
+                    )}
+                    {c.threadId ? (
+                      <Link
+                        className="btn small"
+                        href={`/messages?fil=${c.threadId}`}
+                        onClick={(event) => {
+                          if (onOpen(c.key)) event.preventDefault();
+                        }}
+                      >
+                        Ouvrir le fil<span className="sr"> : {c.title}</span>
+                      </Link>
+                    ) : (
+                      <button type="button" className="btn small" onClick={() => onOpen(c.key)}>
+                        Ouvrir<span className="sr"> : {c.title}</span>
+                      </button>
+                    )}
+                    {c.threadId && !c.read && (
+                      <button
+                        type="button"
+                        className="btn small"
+                        disabled={busy}
+                        onClick={() =>
+                          void run(async () => {
+                            await api("/api/messages/resume/lu", { body: { entryIds: c.entryIds } });
+                            setDone((prev) => new Set(prev).add(c.key));
+                          }, `${c.title} : marquée lue, retirée d'ici.`)
+                        }
+                      >
+                        ✓ Lu<span className="sr"> : {c.title}</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
                 {(!c.channel || c.answered === false) && (
                   <p>
@@ -315,6 +380,7 @@ export function MessageRecap({
                     )}
                   </p>
                 )}
+                {/* Ce qui a changé, ce qui est demandé, ce qui est décidé : toujours visibles, c'est l'essentiel d'un résumé. */}
                 {c.changes.length + c.demands.length > 0 && (
                   <ul className={styles.points} aria-label={`À retenir de ${c.title}`}>
                     {c.changes.slice(-2).map((x) => (
@@ -363,8 +429,8 @@ export function MessageRecap({
                     </li>
                   ))}
                 </ul>
-                <div className="cluster">
-                  {c.excerpts.length > 2 && (
+                {more && (
+                  <div className="cluster">
                     <button
                       type="button"
                       className="btn small"
@@ -378,30 +444,11 @@ export function MessageRecap({
                         })
                       }
                     >
-                      {expanded ? "Replier l'extrait" : `Voir l'extrait (${c.excerpts.length} messages)`}
+                      {expanded ? "Replier l'extrait" : `Voir l'extrait (${c.excerpts.length} message${c.excerpts.length > 1 ? "s" : ""})`}
                     </button>
-                  )}
-                  {c.threadId ? (
-                    <Link
-                      className="btn small primary"
-                      href={`/messages?fil=${c.threadId}`}
-                      onClick={(event) => {
-                        if (onOpen(c.key)) event.preventDefault();
-                      }}
-                    >
-                      Ouvrir le fil<span className="sr"> : {c.title}</span>
-                    </Link>
-                  ) : (
-                    <button type="button" className="btn small primary" onClick={() => onOpen(c.key)}>
-                      Ouvrir<span className="sr"> : {c.title}</span>
-                    </button>
-                  )}
-                  {onReply && (
-                    <button type="button" className="btn small" onClick={() => onReply(c.key)}>
-                      Répondre<span className="sr"> : {c.title}</span>
-                    </button>
-                  )}
-                </div>
+                  </div>
+                )}
+                {replying && reply && <div className="recap-reply">{reply(c.key)}</div>}
               </li>
             );
           })}

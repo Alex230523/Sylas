@@ -53,6 +53,7 @@ export type Conversation = {
   favorite?: boolean;
   pinned?: boolean;
   archived?: boolean;
+  muted?: boolean;
   translate?: boolean;
   categories?: string[];
   /** Le dernier message vient d'Alex : rien n'attend sa réponse. */
@@ -125,6 +126,7 @@ export function fromThread(thread: ThreadSummary): Conversation {
     favorite: thread.favorite,
     pinned: thread.pinned,
     archived: thread.archived,
+    muted: thread.muted,
     translate: thread.translate,
     categories: thread.categories,
     lastFromMe: thread.last?.direction === "out",
@@ -137,7 +139,17 @@ export function fromThread(thread: ThreadSummary): Conversation {
 const servesProject = (row: Conversation, id: string) => row.contextId === id || (row.otherProjects ?? []).includes(id);
 
 /** Les vues du menu de Messages (MSG5). « Conversations » montre tout ; les autres restreignent. */
-export const MESSAGE_VIEWS = ["tous", "non-lus", "a-repondre", "mentions", "groupes", "favoris", "sans-classement", "archivees"] as const;
+export const MESSAGE_VIEWS = [
+  "tous",
+  "non-lus",
+  "a-repondre",
+  "mentions",
+  "groupes",
+  "favoris",
+  "sans-classement",
+  "sourdine",
+  "archivees",
+] as const;
 export type MessageView = (typeof MESSAGE_VIEWS)[number];
 export const MESSAGE_VIEW_LABELS: Record<MessageView, string> = {
   tous: "Conversations",
@@ -147,6 +159,7 @@ export const MESSAGE_VIEW_LABELS: Record<MessageView, string> = {
   groupes: "Groupes",
   favoris: "Favoris",
   "sans-classement": "Sans classement",
+  sourdine: "En sourdine",
   archivees: "Archivées",
 };
 
@@ -159,6 +172,8 @@ export type NavFilter = { view: MessageView; platform?: string; projectId?: stri
 export function inView(row: Conversation, filter: NavFilter): boolean {
   // Une conversation archivée n'est que dans sa vue, et ne compte dans aucune autre.
   if (Boolean(row.archived) !== (filter.view === "archivees")) return false;
+  // Une conversation en sourdine aussi (1er janvier 2027) : lisible sous « En sourdine », comptée nulle part ailleurs.
+  if (!row.archived && Boolean(row.muted) !== (filter.view === "sourdine")) return false;
   if (filter.platform && row.channel !== filter.platform) return false;
   if (filter.projectId && !servesProject(row, filter.projectId)) return false;
   if (filter.categoryId && !(row.categories ?? []).includes(filter.categoryId)) return false;
@@ -186,7 +201,10 @@ export function navCounts(rows: readonly Conversation[]) {
   const unreadBy = (pick: (r: Conversation) => boolean) => rows.filter((r) => pick(r) && (r.unread ?? 0) > 0).length;
   return {
     views: Object.fromEntries(MESSAGE_VIEWS.map((v) => [v, unreadBy((r) => inView(r, { view: v }))])) as Record<MessageView, number>,
-    platforms: Object.fromEntries(CHANNELS.map((c) => [c, unreadBy((r) => !r.archived && r.channel === c)])) as Record<Channel, number>,
+    platforms: Object.fromEntries(CHANNELS.map((c) => [c, unreadBy((r) => !r.archived && !r.muted && r.channel === c)])) as Record<
+      Channel,
+      number
+    >,
   };
 }
 

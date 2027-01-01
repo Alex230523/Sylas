@@ -226,6 +226,7 @@ export const EVENT_SCHEMAS = {
       "projects",
       "association",
       "handled",
+      "muted",
     ]),
     value: z.boolean(),
   }),

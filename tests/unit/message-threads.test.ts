@@ -62,6 +62,7 @@ describe("Conversations durables : parties pures", () => {
       favorite: false,
       pinned: false,
       archived: false,
+      muted: false,
       translate: false,
       handled: false,
       categories: [],
