@@ -4,6 +4,7 @@ import { createPerson } from "../../src/domains/crm/people";
 import { createPool, type Pool } from "../../src/lib/db";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
+import { openAdd } from "./fenetres";
 
 /**
  * Communication V7, étape 14A : détails, profils, parcours, rubrique privée (IBAN masqué, affiché, copié, QR local) et
@@ -98,10 +99,10 @@ test("profils et parcours : lien public seulement s'il existe, adresse étrangè
 
   await page.goto(`/contacts/${lou}?onglet=organisations`);
   const jobs = page.getByRole("region", { name: /^Organisations/ });
-  await jobs.getByText("Ajouter un poste ou une fonction", { exact: true }).click();
-  await jobs.getByLabel("Organisation", { exact: true }).fill("Club des détails (e2e-14a)");
-  await jobs.getByLabel(/^Poste/).fill("Trésorière");
-  await jobs.getByRole("button", { name: "Ajouter", exact: true }).click();
+  const job = await openAdd(page, "Un poste ou une fonction");
+  await job.getByLabel("Organisation", { exact: true }).fill("Club des détails (e2e-14a)");
+  await job.getByLabel(/^Poste/).fill("Trésorière");
+  await job.getByRole("button", { name: "Ajouter", exact: true }).click();
   page.once("dialog", (d) => void d.accept());
   await jobs.getByRole("button", { name: /^Terminer Trésorière/ }).click();
   await expect(jobs.getByRole("listitem").filter({ hasText: "Trésorière" })).toContainText("ancienne");

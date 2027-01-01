@@ -27,7 +27,7 @@ import { paramsOf } from "../../src/domains/business/tax-notes";
 import { parseKeyring } from "../../src/lib/crypto/field-encryption";
 import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
-import { closeWindow, openOnly } from "./fenetres";
+import { closeWindow, openAdd, openOnly } from "./fenetres";
 
 /**
  * Parcours du lot 14B (page Aujourd'hui) : deux rendez-vous Tigerstorm qui se
@@ -471,13 +471,17 @@ test("plan 03 : casquette et habitude depuis la fiche, rendez-vous depuis un con
   );
   await page.goto(`/contacts/${person.id}`);
   const meetings = page.getByRole("region", { name: /^Rendez-vous/ });
-  await meetings.getByText("Nouveau rendez-vous avec Lucie").click();
-  const form = meetings.getByRole("form", { name: "Nouveau rendez-vous avec Lucie" });
+  await openAdd(page, "Un rendez-vous");
+  const form = page.getByRole("form", { name: "Nouveau rendez-vous avec Lucie" });
   await expect(form.getByLabel("Casquette")).toHaveValue("famille");
   await form.getByLabel("Titre").fill("Goûter avec Lucie (e2e-14b)");
   await form.getByLabel("Date").fill(addDays(today, 1));
   await form.getByRole("button", { name: "Créer le rendez-vous" }).click();
   await expect(meetings.getByRole("link", { name: "Goûter avec Lucie (e2e-14b)" })).toBeVisible();
+  // « Proposer un rendez-vous » (À reprendre, contacts d'un voyage) vise la fenêtre par son ancre.
+  await page.goto(`/contacts/${person.id}?onglet=agenda#ajouter-rendez-vous`);
+  await expect(page.getByRole("dialog", { name: "Nouveau rendez-vous" })).toBeVisible();
+  await closeWindow(page);
   await expectNoA11yViolations(page);
 
   // Vacances : un rendez-vous de vacances se lit sur Aujourd'hui et mène à Vacances, sans rien d'autre à gérer ici.

@@ -264,7 +264,7 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
                       <Link className="btn small" href={`/messages?contact=${c.id}`}>
                         Préparer un message<span className="sr"> : {c.name}</span>
                       </Link>
-                      <Link className="btn small" href={`/contacts/${c.id}?onglet=agenda#rendez-vous`}>
+                      <Link className="btn small" href={`/contacts/${c.id}?onglet=agenda#ajouter-rendez-vous`}>
                         Proposer un rendez-vous<span className="sr"> : {c.name}</span>
                       </Link>
                     </span>

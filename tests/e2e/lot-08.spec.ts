@@ -13,6 +13,7 @@ import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_FAKE_AI_URL, E2E_OWNER_STATE } f
 import { FakeAnthropicRemote, reply } from "../support/fake-anthropic";
 import { FAKE_COVER } from "../support/fake-openlibrary";
 import { expectNoA11yViolations } from "./a11y";
+import { openOnly } from "./fenetres";
 
 /**
  * Parcours du lot 8 (Inventaire) : un livre ajouté par son ISBN (fausse Open
@@ -139,6 +140,7 @@ test("objets : fiche, photo, prêt avec rappel dans Tâches, retour", async () =
   await page.goto("/inventaire/objets");
   await expect(page.getByRole("heading", { name: "Inventaire", level: 1 })).toBeVisible();
   await expectNoA11yViolations(page);
+  await openOnly(page, "Ajouter un objet");
   await page.getByLabel("Objet", { exact: true }).fill("Perceuse e2e fictive");
   // Un <select> enveloppé dans son <label> porte aussi le texte de ses options : on vise le formulaire d'ajout.
   const add = page.locator("form").filter({ has: page.getByRole("button", { name: "Ajouter l'objet" }) });
@@ -158,6 +160,7 @@ test("objets : fiche, photo, prêt avec rappel dans Tâches, retour", async () =
   await expect(page.getByRole("button", { name: "Retirer l'image" })).toBeVisible();
 
   // Prêt à un voisin, retour dans deux semaines : une tâche de rappel est créée.
+  await page.getByRole("button", { name: "Noter un prêt" }).click();
   await page.getByLabel(/^(À qui|Ou un nom)$/).fill("Voisin e2e");
   await page.getByLabel("Retour prévu (rappel)").fill(addDays(today, 14));
   await page.getByRole("button", { name: "Noter le prêt" }).click();
@@ -185,9 +188,11 @@ test("objets : fiche, photo, prêt avec rappel dans Tâches, retour", async () =
 
 test("prêts en retard : la règle prévient une fois, sans nom dans la notification", async () => {
   await page.goto("/inventaire/objets");
+  await openOnly(page, "Ajouter un objet");
   await page.getByLabel("Objet", { exact: true }).fill("Tente e2e fictive");
   await page.getByRole("button", { name: "Ajouter l'objet" }).click();
   await page.waitForURL(/\/inventaire\/objets\/[0-9a-f-]{36}$/);
+  await page.getByRole("button", { name: "Noter un prêt" }).click();
   await page.getByLabel(/^(À qui|Ou un nom)$/).fill("Cousin e2e");
   await page.getByLabel("Le", { exact: true }).fill(addDays(today, -20));
   await page.getByLabel("Retour prévu (rappel)").fill(addDays(today, -2));
@@ -308,7 +313,12 @@ test("ticket d'achat : la facture reliée à un objet remplit les champs vides d
     await expect(docs.getByRole("status")).toContainText(
       "Rempli : date d'achat, prix, modèle, fin de garantie (Boutique Exemple). Garantie : deux ans à partir de l'achat, la garantie légale. Laissé tel quel : marque. Vérifie la fiche.",
     );
-    // La fiche montre les valeurs lues, et garde la marque écrite par Alex.
+    // La fiche montre les valeurs lues en clair, et garde la marque écrite par Alex ; le formulaire aussi.
+    const card = page.locator("#fiche");
+    await expect(card).toContainText("FR-70");
+    await expect(card).toContainText("Marque d'Alex");
+    await expectNoA11yViolations(page);
+    await page.getByRole("button", { name: "Modifier la fiche" }).click();
     await expect(page.getByLabel("Acheté le (facultatif)")).toHaveValue("2026-11-15");
     await expect(page.getByLabel("Marque (facultatif)")).toHaveValue("Marque d'Alex");
     await expect(page.getByLabel("Garantie jusqu'au (facultatif)")).toHaveValue("2028-11-15");
