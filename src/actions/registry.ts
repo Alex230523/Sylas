@@ -79,6 +79,8 @@ const ACTIONS = {
   "calendar.event.set_context": agenda.setEventContextAction,
   "calendar.event.link_habit": agenda.linkEventHabitAction,
   "calendar.occurrence.delete": agenda.deleteOccurrenceAction,
+  "calendar.event.to_task": agenda.eventToTaskAction,
+  "tasks.to_event": agenda.taskToEventAction,
   "calendar.conflict.resolve": agenda.resolveConflictAction,
   "calendar.outbox.retry": agenda.retryOutboxAction,
   "calendar.calendar.update": agenda.updateCalendarAction,
