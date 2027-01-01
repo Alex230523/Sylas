@@ -31,3 +31,9 @@ export async function closeWindow(page: Page): Promise<void> {
   await page.getByRole("dialog").getByRole("button", { name: "Fermer", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }
+
+/** Une page qui n'a qu'une chose à ajouter : son bouton (« + Ajouter un trophée ») ouvre directement la fenêtre. */
+export async function openOnly(page: Page, label: string): Promise<Locator> {
+  await page.getByRole("button", { name: `+ ${label}`, exact: true }).click();
+  return openedWindow(page);
+}

@@ -1,5 +1,6 @@
 import Link from "@/components/link";
 import { formatDay } from "@/components/format";
+import { AddMenu, DialogButton } from "@/components/add-menu";
 import { Empty, Panel } from "@/components/hud";
 import { listingStatuses } from "@/components/homestead/choices";
 import { CriteriaForm, ListingForm, ListingRating, RemoveButton } from "@/components/homestead/forms";
@@ -25,12 +26,17 @@ export default async function LandPage({ searchParams }: { searchParams: Promise
 
   return (
     <div className="stack">
-      <div>
-        <h1 className="page-title">Terrains</h1>
-        <p className="page-intro">
-          Les alertes des sites suivis sont lues par Claude et rangées ici. Note l&apos;isolement, l&apos;accès et le climat après avoir
-          regardé : la note sur 100 en tient compte.
-        </p>
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div>
+          <h1 className="page-title">Terrains</h1>
+          <p className="page-intro">
+            Les alertes des sites suivis sont lues par Claude et rangées ici. Note l&apos;isolement, l&apos;accès et le climat après avoir
+            regardé : la note sur 100 en tient compte.
+          </p>
+        </div>
+        <AddMenu
+          entries={[{ id: "ajouter", label: "Ajouter une annonce", title: "Ajouter une annonce", wide: true, content: <ListingForm /> }]}
+        />
       </div>
       <div className="g">
         <Panel id="annonces" title="Annonces" aside={<b>{listings.length}</b>} span={8}>
@@ -124,14 +130,23 @@ export default async function LandPage({ searchParams }: { searchParams: Promise
         </Panel>
         <div className="stack" style={{ gridColumn: "span 4" }}>
           <Panel id="criteres" title="Critères" span={12}>
-            <CriteriaForm
-              maxPrice={criteria.maxPriceCents === null ? null : criteria.maxPriceCents / 100}
-              minSurface={criteria.minSurfaceM2}
-              senders={criteria.alertSenders}
-            />
-          </Panel>
-          <Panel id="ajouter" title="Ajouter une annonce" span={12}>
-            <ListingForm />
+            <dl className="facts">
+              <dt>Prix maximum</dt>
+              <dd>{criteria.maxPriceCents === null ? "pas de limite" : formatCents(criteria.maxPriceCents)}</dd>
+              <dt>Surface minimum</dt>
+              <dd>{criteria.minSurfaceM2 === null ? "pas de minimum" : surfaceLabel(criteria.minSurfaceM2)}</dd>
+              <dt>Alertes par mail</dt>
+              <dd>{criteria.alertSenders.length ? criteria.alertSenders.join(", ") : "aucun expéditeur suivi"}</dd>
+            </dl>
+            <div className="cluster">
+              <DialogButton label="Modifier les critères" title="Critères des terrains">
+                <CriteriaForm
+                  maxPrice={criteria.maxPriceCents === null ? null : criteria.maxPriceCents / 100}
+                  minSurface={criteria.minSurfaceM2}
+                  senders={criteria.alertSenders}
+                />
+              </DialogButton>
+            </div>
           </Panel>
         </div>
       </div>

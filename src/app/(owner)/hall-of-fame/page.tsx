@@ -1,6 +1,7 @@
 import Link from "@/components/link";
 import type { CSSProperties } from "react";
 import { formatDay } from "@/components/format";
+import { AddMenu } from "@/components/add-menu";
 import { Empty, Panel } from "@/components/hud";
 import { TrophyForm, TrophyRemove } from "@/components/memory/hall-forms";
 import { localDate } from "@/lib/time";
@@ -40,12 +41,25 @@ export default async function HallOfFamePage() {
   return (
     <div className="stack">
       <TargetMark />
-      <div>
-        <h1 className="page-title">Hall of Fame</h1>
-        <p className="page-intro">
-          La mémoire de tes réussites : records, médailles, nouveaux pays, lignes de la bucket list et objectifs atteints s&apos;ajoutent
-          seuls ; ajoute les tiens.
-        </p>
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div>
+          <h1 className="page-title">Hall of Fame</h1>
+          <p className="page-intro">
+            La mémoire de tes réussites : records, médailles, nouveaux pays, lignes de la bucket list et objectifs atteints s&apos;ajoutent
+            seuls ; ajoute les tiens.
+          </p>
+        </div>
+        <AddMenu
+          entries={[
+            {
+              id: "ajouter",
+              label: "Ajouter un trophée",
+              title: "Ajouter un trophée",
+              wide: true,
+              content: <TrophyForm categories={TROPHY_CATEGORIES.map((id) => ({ id, label: TROPHY_LABELS[id] }))} today={today} />,
+            },
+          ]}
+        />
       </div>
       <div className="g">
         <Panel id="annee" title={`Année ${year}`} aside={<Link href="/hall-of-fame/recap">Récap</Link>} span={4}>
@@ -149,10 +163,6 @@ export default async function HallOfFamePage() {
               ))}
             </div>
           )}
-        </Panel>
-
-        <Panel id="ajouter" title="Ajouter un trophée" span={12}>
-          <TrophyForm categories={TROPHY_CATEGORIES.map((id) => ({ id, label: TROPHY_LABELS[id] }))} today={today} />
         </Panel>
       </div>
     </div>
