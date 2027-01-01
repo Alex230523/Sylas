@@ -35,6 +35,7 @@ Les règles 1, 2, 3, 9 et 12 sont tenues par le code depuis le 01/01/2027. Les r
 ## Reste à faire
 
 - États encore absents : Apparence, Sécurité, Notifications, Notes, Fond de carte, Imports, Journaux, Système, Automatisations.
-- Lien « Régler » depuis chaque module vers sa page de réglage (l'autre sens de la règle 10).
+- Fait (01/01/2027) : chaque module mène à sa page de réglage (bouton « Réglages » en tête, règle 10) ; un test le tient.
 - Passage des pages aux quatre étages (`SettingsStage`, `SettingsAdvanced` de `src/components/settings/stages.tsx`) : Messages, Système, Mails et dix-neuf pages plus courtes sont faites (01/01/2027). Cinq pages d'un seul bloc n'ont pas d'étages (Apparence, Contextes, Journaux, Modules, Sécurité) : un test tient cette liste, qui ne fait que raccourcir. Un étage sans panneau ne s'affiche pas. L'étage « Avancé » garde le choix de la personne et se déplie quand un lien vise un de ses panneaux.
-- Recherche des réglages depuis ⌘K à partir du registre.
+- Fait (01/01/2027) : la palette ⌘K tient ses réglages du registre (`src/lib/settings/palette.ts`), par le nom ou par un mot-clé ; un test refuse une commande de réglage écrite à la main.
+- Règle 8 : modifier par un bouton qui ouvre une fenêtre, mode d'emploi derrière un bouton. Rien n'est fait.

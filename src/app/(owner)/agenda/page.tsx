@@ -179,6 +179,9 @@ export default async function AgendaPage({
           </p>
         </div>
         <div className="cluster">
+          <LinkButton href="/reglages/agenda" icon="settings">
+            Réglages
+          </LinkButton>
           {writable.length > 0 && (
             <NewEventButton
               calendars={writable.map((c) => ({ id: c.id, label: c.displayName }))}

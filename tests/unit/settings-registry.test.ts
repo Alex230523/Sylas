@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { SETTING_COMMANDS, settingsByKeyword } from "@/lib/settings/palette";
 import { searchSettings, SETTING_GROUPS, SETTING_PAGES, settingPageOf, settingState } from "@/lib/settings/registry";
 
 /** Les règles des Réglages (01/01/2027) : sept groupes, chaque page rangée une fois, trouvable par la recherche. */
@@ -52,6 +53,36 @@ describe("registre des réglages", () => {
       .filter((e) => /href="\/reglages"/.test(readFileSync(join(root, "reglages", e.name, "page.tsx"), "utf8")))
       .map((e) => e.name);
     expect(own).toEqual([]);
+  });
+
+  it("la palette ⌘K tient ses réglages du registre : chaque page s'y trouve, par son nom ou par un mot-clé", () => {
+    const hrefs = new Set(SETTING_COMMANDS.map((c) => c.href));
+    // Les deux vues des journaux gardent leur propre commande dans la palette.
+    const palette = readFileSync(join(root, "../../components/shell/command-palette.tsx"), "utf8");
+    expect(palette).toContain('href: "/reglages/journaux"');
+    for (const page of SETTING_PAGES.filter((p) => p.href.startsWith("/reglages/") && p.href !== "/reglages/journaux"))
+      expect(hrefs.has(page.href), page.href).toBe(true);
+    // Plus aucune commande de réglage écrite à la main, hors journaux.
+    const manual = [...palette.matchAll(/href: "(\/reglages\/[a-z-]+)/g)].map((m) => m[1]);
+    expect([...new Set(manual)]).toEqual(["/reglages/journaux"]);
+    // Un mot-clé trouve la page ; un mot du nom ne la répète pas (elle est déjà parmi les commandes).
+    expect(settingsByKeyword("strava").map((c) => c.href)).toContain("/reglages/sport");
+    expect(settingsByKeyword("Sport").map((c) => c.href)).not.toContain("/reglages/sport");
+    expect(settingsByKeyword("s")).toEqual([]);
+  });
+
+  it("chaque module mène à sa page de réglage (règle 10, sens module → réglage)", () => {
+    const walk = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? walk(join(dir, e.name)) : e.name === "page.tsx" ? [join(dir, e.name)] : [],
+      );
+    for (const page of SETTING_PAGES.filter((p) => p.module)) {
+      const sources = walk(join(root, page.module!.href)).map((file) => readFileSync(file, "utf8"));
+      expect(
+        sources.some((source) => source.includes(`href="${page.href}"`)),
+        `${page.module!.href} → ${page.href}`,
+      ).toBe(true);
+    }
   });
 
   it("les quatre étages : chaque page de réglage les suit, sauf celles d'un seul bloc", () => {

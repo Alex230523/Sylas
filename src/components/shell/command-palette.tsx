@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { authClient } from "../auth/auth-client";
+import { SETTING_COMMANDS, settingsByKeyword } from "@/lib/settings/palette";
 
 /**
  * Palette de commandes et recherche globale (⌘K / Ctrl+K).
@@ -17,7 +18,7 @@ import { authClient } from "../auth/auth-client";
  */
 type Command = { id: string; label: string; hint: string; href?: string };
 type Result = { id: string; kind: string; kindLabel: string; title: string; contextLabel: string | null };
-type Option = { type: "command"; command: Command } | { type: "result"; result: Result };
+type Option = { type: "command"; command: Command; group?: "Réglages" } | { type: "result"; result: Result };
 
 const COMMANDS: readonly Command[] = [
   { id: "cockpit", label: "Cockpit", hint: "Page", href: "/" },
@@ -87,8 +88,6 @@ const COMMANDS: readonly Command[] = [
   { id: "assurance", label: "Inventaire pour l'assurance (PDF)", hint: "Page", href: "/inventaire/assurance" },
   { id: "maison", label: "Maison : appareils, scènes, mode absence", hint: "Page", href: "/maison" },
   { id: "streameo", label: "Streameo : reprendre, historique", hint: "Page", href: "/streameo" },
-  { id: "reglages-maison", label: "Réglages de la maison (Home Assistant)", hint: "Réglages", href: "/reglages/maison" },
-  { id: "reglages-streameo", label: "Réglages de Streameo", hint: "Réglages", href: "/reglages/streameo" },
   { id: "recherche", label: "Rechercher partout : mails, messages, contacts, documents", hint: "Page", href: "/recherche" },
   { id: "messages-enregistres", label: "Messages enregistrés", hint: "Page", href: "/messages/enregistres" },
   { id: "engagements", label: "Promesses et changements de programme", hint: "Page", href: "/engagements" },
@@ -101,20 +100,8 @@ const COMMANDS: readonly Command[] = [
   { id: "connecteurs", label: "Centre des connecteurs", hint: "Page", href: "/connecteurs" },
   { id: "evenements", label: "Journal d'événements", hint: "Réglages", href: "/reglages/journaux" },
   { id: "audit", label: "Journal d'audit", hint: "Réglages", href: "/reglages/journaux?vue=audit" },
-  { id: "securite", label: "Sécurité : passkeys, TOTP, sessions", hint: "Réglages", href: "/reglages/securite" },
-  { id: "contextes", label: "Contextes", hint: "Réglages", href: "/reglages/contextes" },
-  { id: "modules", label: "Modules et feuille de route", hint: "Réglages", href: "/reglages/modules" },
-  { id: "push", label: "Notifications sur cet appareil", hint: "Réglages", href: "/reglages/notifications" },
-  { id: "reglages-agenda", label: "Agenda : Apple Calendar, Parasport Manager", hint: "Réglages", href: "/reglages/agenda" },
-  { id: "reglages-taches", label: "Tâches : catégories, modèles, échéances", hint: "Réglages", href: "/reglages/taches" },
-  { id: "raccourcis", label: "Raccourcis iOS (Siri)", hint: "Réglages", href: "/reglages/raccourcis" },
-  { id: "reglages-mails", label: "Mails : boîtes et applications OAuth", hint: "Réglages", href: "/reglages/mails" },
-  { id: "reglages-ia", label: "IA : clé Claude, plafond, météo", hint: "Réglages", href: "/reglages/ia" },
-  { id: "reglages-hub", label: "Applications des projets et GitHub", hint: "Réglages", href: "/reglages/hub" },
-  { id: "reglages-contacts", label: "Contacts : iCloud, carnets, envois", hint: "Réglages", href: "/reglages/contacts" },
-  { id: "reglages-documents", label: "Documents : Paperless-ngx", hint: "Réglages", href: "/reglages/documents" },
-  { id: "reglages-finances", label: "Finances : Actual Budget, banques, Claude", hint: "Réglages", href: "/reglages/finances" },
-  { id: "reglages-sport", label: "Sport : Apple Santé, arrivée à la salle, Strava", hint: "Réglages", href: "/reglages/sport" },
+  // Les pages de réglage viennent du registre (règle 9 des Réglages) : aucune n'est oubliée ici.
+  ...SETTING_COMMANDS,
   { id: "logout", label: "Se déconnecter", hint: "Compte" },
 ];
 
@@ -154,6 +141,8 @@ export function CommandPalette() {
   const options: Option[] = [
     ...visibleCommands.map((command) => ({ type: "command" as const, command })),
     ...shownResults.map((result) => ({ type: "result" as const, result })),
+    // Un réglage trouvé par un mot-clé seulement passe après les éléments : Entrée ouvre d'abord ce qu'on cherchait.
+    ...settingsByKeyword(query).map((command) => ({ type: "command" as const, command, group: "Réglages" as const })),
     ...ask.map((command) => ({ type: "command" as const, command })),
   ];
 
@@ -271,7 +260,8 @@ export function CommandPalette() {
               />
               <ul id={listId} role="listbox" aria-label="Résultats">
                 {options.map((option, index) => {
-                  const group = (o: Option) => (o.type === "result" ? "Éléments" : o.command.id === "question" ? "Recherche" : "Commandes");
+                  const group = (o: Option) =>
+                    o.type === "result" ? "Éléments" : (o.group ?? (o.command.id === "question" ? "Recherche" : "Commandes"));
                   const firstOfGroup = index === 0 || group(options[index - 1]!) !== group(option);
                   const header = firstOfGroup ? (
                     <li key={`g-${group(option)}`} className="group" role="presentation">
