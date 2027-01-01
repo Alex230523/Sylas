@@ -1,5 +1,6 @@
 import Link from "@/components/link";
 import { formatDay, formatTime } from "@/components/format";
+import { AddMenu, DialogButton } from "@/components/add-menu";
 import { Empty } from "@/components/hud";
 import { ReconfirmIdentity } from "@/components/auth/reconfirm";
 import { DeleteRecordButton } from "@/components/health/forms";
@@ -99,6 +100,17 @@ export default async function DevicesPage() {
           <Link className="lnk" href="/reglages/sport">
             Brancher Apple Santé →
           </Link>
+          <AddMenu
+            entries={[
+              {
+                id: "appareil",
+                label: "Noter un appareil",
+                title: "Noter un appareil",
+                wide: true,
+                content: <DeviceForm origins={named.map((o) => o.origin)} kinds={authorityKinds} objects={objectOptions} />,
+              },
+            ]}
+          />
         </div>
       </div>
 
@@ -156,17 +168,19 @@ export default async function DevicesPage() {
                     <p className="tiny">Fait foi pour : {d.authoritativeFor.map((k) => MEASURES[k].label.toLowerCase()).join(", ")}.</p>
                   )}
                   {d.notes && <p className="tiny">{d.notes}</p>}
-                  <details>
-                    <summary className="tiny" style={{ cursor: "pointer" }}>
-                      Modifier<span className="sr"> : {d.alias}</span>
-                    </summary>
-                    <div className="stack" style={{ marginTop: 8 }}>
-                      <DeviceForm device={d} origins={named.map((o) => o.origin)} kinds={authorityKinds} objects={objectOptions} />
-                      <div>
-                        <DeleteRecordButton url={`/api/medical/devices/${d.id}`} label={`la fiche « ${d.alias} » (ses mesures restent)`} />
+                  <div className="cluster">
+                    <DialogButton label="Modifier" hidden={` : ${d.alias}`} title={d.alias} wide>
+                      <div className="stack">
+                        <DeviceForm device={d} origins={named.map((o) => o.origin)} kinds={authorityKinds} objects={objectOptions} />
+                        <div>
+                          <DeleteRecordButton
+                            url={`/api/medical/devices/${d.id}`}
+                            label={`la fiche « ${d.alias} » (ses mesures restent)`}
+                          />
+                        </div>
                       </div>
-                    </div>
-                  </details>
+                    </DialogButton>
+                  </div>
                 </li>
               );
             })}
@@ -208,13 +222,6 @@ export default async function DevicesPage() {
             ))}
           </ul>
         )}
-      </section>
-
-      <section className="panel stack" aria-labelledby="t-ajouter">
-        <h2 id="t-ajouter" className="lbl">
-          <span>Noter un appareil</span>
-        </h2>
-        <DeviceForm origins={named.map((o) => o.origin)} kinds={authorityKinds} objects={objectOptions} />
       </section>
 
       <section className="panel stack" aria-labelledby="t-chemins">

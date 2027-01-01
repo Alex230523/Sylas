@@ -81,7 +81,7 @@ test.afterAll(async () => {
 
 test("objets : une sous-catégorie, un objet fragile avec ses mesures", async () => {
   await page.goto("/inventaire/objets");
-  await expect(page.getByRole("heading", { name: "Objets", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Inventaire", level: 1 })).toBeVisible();
   await page.getByText("Ranger, renommer, ajouter des catégories").click();
   const categories = page.getByRole("region", { name: /^Catégories/ });
   await categories.getByLabel("Nouvelle catégorie").fill("Pendules 12B");

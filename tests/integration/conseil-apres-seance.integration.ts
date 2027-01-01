@@ -79,8 +79,10 @@ describe("conseil réécrit après chaque séance", () => {
   });
 
   it("plusieurs séances reçues d'un coup : une seule réécriture", async () => {
-    const first = await run(0, "00:05");
-    const second = await run(0, "00:10");
+    // Hier, pas aujourd'hui : une séance de 00 h 05 lancée juste après minuit finirait dans le futur, et le
+    // conseil à peine écrit la compterait comme nouvelle.
+    const first = await run(1, "00:05");
+    const second = await run(1, "00:10");
     ai.queue.push(reply.json(answer("Deuxième avis")));
     expect((await adviceAfterWorkout(db.pool, deps(), first, "system", now(), false)).written).toBe(true);
     expect(await adviceAfterWorkout(db.pool, deps(), second, "system", now(), false)).toEqual({
