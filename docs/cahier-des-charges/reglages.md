@@ -35,5 +35,5 @@ Les règles 1, 2, 3, 9 et 12 sont tenues par le code depuis le 01/01/2027. Les r
 
 - États encore absents : Apparence, Sécurité, Notifications, Notes, Fond de carte, Imports, Journaux, Système, Automatisations.
 - Doublons à réunir, sans rien retirer : plafonds IA (« IA » et « Budget »), panneaux Sécurité / Contextes / Connecteurs de « Système », « Range ce ticket » (Documents et Raccourcis).
-- Passage des pages aux quatre étages, les plus longues d'abord (Messages, Système, Mails).
+- Passage des pages aux quatre étages (`SettingsStage`, `SettingsAdvanced` de `src/components/settings/stages.tsx`) : Messages est faite (01/01/2027) ; restent Système et Mails, puis les autres.
 - Recherche des réglages depuis ⌘K à partir du registre.

@@ -158,6 +158,14 @@ test("contrat 2 : une conversation de groupe dans les deux sens, une ligne ; exc
   await expect(rows.first()).toContainText("Vous : 11 h me va (e2e).");
 
   await page.goto("/reglages/messages");
+  // 01/01/2027 : la page suit les quatre étages ; l'inventaire vit dans « Avancé », replié, à un appui.
+  for (const stage of ["1 · État", "2 · Branchements", "3 · Comportement"])
+    await expect(page.getByRole("group", { name: new RegExp(`^${stage}`) })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Conversations relevées" })).toBeHidden();
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/reglages-messages-etages.png`, fullPage: true });
+  await page.getByText("4 · Avancé").click();
   const panel = page.getByRole("region", { name: "Conversations relevées" });
   await panel.getByLabel("Chercher").fill(group);
   await expect(panel.getByText(group, { exact: true })).toBeVisible();
@@ -168,7 +176,8 @@ test("contrat 2 : une conversation de groupe dans les deux sens, une ligne ; exc
   await expect(page.getByRole("button", { name: new RegExp(group) }).first()).toContainText("Conversation privée");
   await expect(page.getByText("11 h me va (e2e).")).toHaveCount(0);
 
-  await page.goto("/reglages/messages");
+  // Un lien qui vise le panneau déplie l'étage tout seul.
+  await page.goto("/reglages/messages#conversations");
   await panel.getByLabel("Chercher").fill(group);
   await panel.getByLabel(`Relever ${group}`).uncheck();
   await expect(panel.getByText("Conversation exclue : plus rien n'est relevé.")).toBeVisible();
