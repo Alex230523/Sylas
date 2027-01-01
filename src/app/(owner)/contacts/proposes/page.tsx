@@ -2,7 +2,10 @@ import { formatAgo } from "@/components/format";
 import { Empty, LinkButton } from "@/components/hud";
 import { ContactProposals } from "@/components/crm/proposals";
 import { writableAddressBookFor } from "@/domains/crm/address-books";
+import { listRelationTypes } from "@/domains/crm/identities";
 import { listContactProposals } from "@/domains/crm/proposals";
+import { listContexts } from "@/lib/contexts/contexts";
+import { projectContexts } from "@/lib/contexts/projects";
 import { getKeyring, getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -16,7 +19,12 @@ export const metadata = { title: "Fiches proposées" };
 export default async function ContactProposalsPage() {
   await requireOwnerPage();
   const pool = getPool();
-  const [proposals, book] = await Promise.all([listContactProposals(pool, getKeyring()), writableAddressBookFor(pool)]);
+  const [proposals, book, contexts, types] = await Promise.all([
+    listContactProposals(pool, getKeyring()),
+    writableAddressBookFor(pool),
+    listContexts(pool),
+    listRelationTypes(pool),
+  ]);
   return (
     <div className="stack">
       <div>
@@ -34,8 +42,14 @@ export default async function ContactProposalsPage() {
       ) : (
         <ContactProposals
           // « il y a 3 j » se calcule ici : le navigateur n'a pas la même horloge que le serveur.
-          proposals={proposals.map(({ lastAt, ...p }) => ({ ...p, ago: formatAgo(lastAt) }))}
+          proposals={proposals.map((p) => ({
+            ...p,
+            sources: p.sources.map(({ lastAt, ...source }) => ({ ...source, ago: formatAgo(lastAt) })),
+          }))}
           icloud={book !== null}
+          projects={projectContexts(contexts).map((c) => ({ id: c.id, label: c.label }))}
+          // Les rôles d'un projet : pas les liens de famille ni d'amitié, qui se notent hors projet.
+          roles={types.filter((t) => !["famille", "personnelle"].includes(t.family)).map((t) => ({ id: t.id, label: t.label }))}
         />
       )}
     </div>
