@@ -56,6 +56,8 @@ export const AUDIT_ACTIONS = [
   "tasks.capture_token_created",
   "tasks.capture_token_revoked",
   "calendar.account_connected",
+  "calendar.place_archived",
+  "calendar.commute_removed",
   "calendar.calendar_updated",
   "calendar.change_retried",
   "calendar.conflict_resolved",

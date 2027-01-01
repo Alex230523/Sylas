@@ -92,3 +92,13 @@ Détail technique : [src/domains/calendar/README.md](../../src/domains/calendar/
 - Carnet à deux onglets, avec recherche : « À placer » (tâches sans jour à venir) et « Dans l'agenda » (tâches placées à partir d'aujourd'hui, avec le jour et l'endroit). « Voir » ouvre le jour sur la tâche, entourée.
 - La case d'une tâche se coche depuis son bloc ; une tâche « ce jour-là, sans heure » apparaît dans la ligne « Journée ».
 - Liste de courses reliée (30 décembre 2026, [ADR 0080](../decisions/0080-listes-de-courses-par-magasin.md)) : la page d'un rendez-vous affiche les listes de courses qui lui sont reliées, ce qu'il reste à acheter, et un bouton « Ouvrir au magasin ». Rien n'est écrit dans le rendez-vous.
+
+## Trajets et lieux (1er janvier 2027, demande d'Alex, [ADR 0085](../decisions/0085-trajets-et-lieux-dans-agenda.md))
+
+- Onglet « Trajets et lieux » (`/agenda/trajets`). — **Livré (lot 1)**.
+- Lieux fréquents : nom, genre (domicile, travail, salle, club, gare, magasin, famille et amis, autre), adresse facultative ; trente au plus ; deux lieux ne portent pas le même nom.
+- Trajets mesurés sans geste : l'iPhone signale un départ ou une arrivée (`POST /api/capture/trajets`, jeton « Trajets », [pas à pas](../runbooks/raccourci-trajets.md)). Départ d'un lieu puis arrivée dans un autre, entre une minute et quatre heures : un trajet. Aucune position reçue.
+- Durées apprises : médiane des douze derniers trajets, à partir de trois ; aller et retour séparés ; une ligne par moyen de transport (transports en commun, train, vélo, à pied, voiture), choisi par Alex sur le trajet.
+- Trains de la SNCB : trajets habituels, prochains trains, gare de départ habituelle (venus de Voyages ; voir [voyages.md](voyages.md)).
+- **Code** : `src/domains/calendar/places.ts`, `commute-format.ts` ; actions `calendar.place.*`, `calendar.commute.*` ; routes `/api/agenda/lieux`, `/api/agenda/trajets/[id]`, `/api/capture/trajets`.
+- **Reste** : itinéraires Google (connecteur avec quota), heure de départ dans l'Agenda et sur Aujourd'hui, liens avec Contacts, Sport, météo, voiture et coûts.

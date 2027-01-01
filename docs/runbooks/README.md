@@ -38,6 +38,7 @@ Lot 19 : [Hors ligne](hors-ligne.md) — vérifier la copie de l'appareil en mod
 | [Brancher Apple Santé](brancher-apple-sante.md)                        | Lot 5 : Health Auto Export, séances et mesures vers SYLAS, jeton « Apple Santé »                           |
 | [Raccourci « Arrivée à la Basic-Fit »](raccourci-basic-fit.md)         | Lot 5 : la séance du jour préparée en arrivant à la salle, jeton « Sport »                                 |
 | [Bouton physique d'un consommable](bouton-consommable.md)              | Inventaire : un bouton connecté ou une étiquette NFC retire 1, jeton « Consommables »                      |
+| [Raccourcis « je pars » et « j'arrive »](raccourci-trajets.md)         | Agenda › Trajets et lieux : l'iPhone mesure les trajets entre les lieux fréquents, jeton « Trajets »       |
 | [Brancher Strava](brancher-strava.md)                                  | Lot 5 : application Strava d'Alex, affichage seulement, débrancher                                         |
 | [Installer Immich](installer-immich.md)                                | Lot 6 : profil « photos », sauvegarde de l'iPhone, clé de SYLAS, mise à jour                               |
 | [Carte sur le NAS](carte-sur-le-nas.md)                                | Lot 6 : fond de carte hors ligne (PMTiles), polices et icônes, rafraîchir chaque année                     |

@@ -425,7 +425,10 @@ test("fiche d'un lieu : la couverture est une photo prise sur place", async () =
 });
 
 test("trains : un trajet habituel, ses prochains trains ici et dans Aujourd'hui (lot 20)", async () => {
+  // Les trains ont quitté Voyages pour Agenda › Trajets et lieux (ADR 0085).
   await page.goto("/voyages");
+  await expect(page.getByRole("region", { name: /Trains \(SNCB\)/ })).toHaveCount(0);
+  await page.goto("/agenda/trajets");
   const trains = page.getByRole("region", { name: /Trains \(SNCB\)/ });
   await expect(trains.getByText("Aucun trajet habituel.", { exact: false })).toBeVisible();
   // Le nom tapé sans accent est retrouvé dans la liste des gares d'iRail.
@@ -447,7 +450,7 @@ test("trains : un trajet habituel, ses prochains trains ici et dans Aujourd'hui 
   await expect(todayPanel.getByText("Boulot (e2e) · Gare-Témoin Nord → Gare-Témoin Sud")).toBeVisible();
   await expect(todayPanel.getByRole("list", { name: /Prochains trains Gare-Témoin Nord/ }).getByRole("listitem")).toHaveCount(2);
 
-  await page.goto("/voyages");
+  await page.goto("/agenda/trajets");
   await trains.getByRole("button", { name: "Retirer le trajet Gare-Témoin Nord → Gare-Témoin Sud" }).click();
   await expect(trains.getByText("Aucun trajet habituel.", { exact: false })).toBeVisible();
 
