@@ -19,6 +19,7 @@ import styles from "./catch-up.module.css";
 import { ThreadFilter } from "./thread-filter";
 import { ThreadProjects } from "./thread-projects";
 import { MediaGallery } from "./media-gallery";
+import { autoMediaKeys, MEDIA_MAX_BYTES } from "@/domains/messages/media-format";
 import { ToolButton } from "./tool-icons";
 import { mediaLabel, MediaPiece, type Media } from "./media-piece";
 import { SWIPE_DISTANCE, useGestures } from "./gestures";
@@ -188,6 +189,11 @@ export function ThreadConversation({
   const { busy, error, notice, run } = useAction();
   const router = useRouter();
   const translations = useTranslations(threadId, entries, translate === "fil");
+  // Les dernières photos et vidéos se demandent d'elles-mêmes ; Slack ne donne pas ses fichiers.
+  const autoMedia = useMemo(
+    () => (platform === "Slack" ? new Set<string>() : autoMediaKeys(entries, MEDIA_MAX_BYTES)),
+    [entries, platform],
+  );
 
   const fetchPage = useCallback(
     (before?: Entry) =>
@@ -649,6 +655,7 @@ export function ThreadConversation({
                           platform={platform}
                           about={`de ${e.direction === "out" ? "vous" : (e.author ?? title)}, ${time.format(new Date(e.sentAt))}`}
                           available={platform !== "Slack"}
+                          auto={autoMedia.has(`${e.id}:${j}`)}
                         />
                       ))}
                       {e.truncated && (

@@ -4,7 +4,7 @@ import { decryptBytes, decryptField, encryptBytes, type Keyring } from "../../li
 import { withTransaction, type Queryable } from "../../lib/db";
 import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
-import { linksOf, sniffMedia, tabOf, type GalleryTab, type MediaKind } from "./media-format";
+import { linksOf, MEDIA_MAX_BYTES, sniffMedia, tabOf, type GalleryTab, type MediaKind } from "./media-format";
 import { relayOverview } from "./relay";
 import type { EntryMedia } from "./threads";
 import { voiceStates } from "./transcripts";
@@ -14,7 +14,7 @@ import { voiceStates } from "./transcripts";
  * demande UNE pièce ; la relève du Mac (2.2) la prend dans Beeper et la dépose ici, chiffrée ; elle s'efface après
  * quelques jours et peut se redemander. Aucune galerie n'est copiée d'avance.
  */
-export const MEDIA_MAX_BYTES = 20 * 1024 * 1024;
+export { MEDIA_MAX_BYTES };
 export const MEDIA_KEEP_DAYS = 7;
 export const MEDIA_ERRORS = ["indisponible", "refuse", "introuvable", "expire", "trop_lourd", "autre"] as const;
 export type MediaError = (typeof MEDIA_ERRORS)[number];
