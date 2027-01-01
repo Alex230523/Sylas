@@ -15,6 +15,18 @@ describe("plainMessageText", () => {
     expect(plainMessageText('<div class="x">Un</div><div>Deux</div>')).toBe("Un\n\nDeux");
   });
 
+  it("rend son adresse à un lien écrit en HTML (reel Instagram partagé)", () => {
+    const long = "https://www.instagram.example/reel/Abc-123/?id=4052815486948480573_70613894684&amp;is_sponsored=false";
+    expect(
+      plainMessageText(`<a href="${long}" rel="noopener noreferrer" target="_blank">https://www.instagram.example/reel/Abc-123/</a>`),
+    ).toBe("https://www.instagram.example/reel/Abc-123/?id=4052815486948480573_70613894684&is_sponsored=false");
+    expect(plainMessageText('Regarde <a href="https://exemple.example/page">cette page</a> !')).toBe(
+      "Regarde cette page (https://exemple.example/page) !",
+    );
+    // Un lien qui n'est pas en http(s) reste écrit tel quel : on ne rend cliquable que ce qui est sûr.
+    expect(plainMessageText('<a href="javascript:alert(1)">x</a>')).toBe('<a href="javascript:alert(1)">x</a>');
+  });
+
   it("ne garde jamais plus d'une ligne vide de suite, ni d'espace en fin de ligne", () => {
     expect(plainMessageText("Un <br><br><br><br>Deux")).toBe("Un\n\nDeux");
   });

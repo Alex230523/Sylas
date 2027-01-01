@@ -100,6 +100,21 @@
   max-height: 65vh;
   overflow: auto;
 }
+/* Sur un écran large, la liste va jusqu'au bas de la carte (1er janvier 2027) : elle prend la hauteur de la
+   conversation ouverte et défile dedans, au lieu de s'arrêter à 65 % de l'écran au-dessus d'un grand vide.
+   `contain: size` : sa propre longueur ne compte pas dans la hauteur de la carte. */
+@media (min-width: 801px) {
+  .list {
+    contain: size;
+    display: flex;
+    flex-direction: column;
+  }
+  .rows {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+  }
+}
 .row {
   width: 100%;
   background: transparent;
