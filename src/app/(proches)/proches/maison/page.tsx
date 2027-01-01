@@ -1,5 +1,4 @@
-import Link from "@/components/link";
-import { Empty, Panel } from "@/components/hud";
+import { Empty, Panel, LinkButton } from "@/components/hud";
 import { EntityControls } from "@/components/home/controls";
 import { homeAssistantStatus } from "@/connectors/home-accounts";
 import { sharedHome } from "@/domains/home/shared-home";
@@ -24,9 +23,9 @@ export default async function SharedHomePage() {
   return (
     <div className="stack">
       <div>
-        <p className="tiny">
-          <Link href="/proches">← Mes espaces</Link>
-        </p>
+        <LinkButton href="/proches" icon="back">
+          Mes espaces
+        </LinkButton>
         <h1 className="page-title">Maison</h1>
         <p className="page-intro">
           {canControl ? "Lumières, chauffage, volets et musique, pièce par pièce." : "L'état de la maison, pièce par pièce."}

@@ -1,5 +1,6 @@
 import Link from "@/components/link";
 import { formatDay, formatDayYear } from "@/components/format";
+import { AddMenu } from "@/components/add-menu";
 import { Empty, Panel } from "@/components/hud";
 import { WishCreateForm } from "@/components/travel/wish-forms";
 import { formatCents } from "@/domains/finances/format";
@@ -58,11 +59,24 @@ export default async function WishesPage({ searchParams }: { searchParams: Promi
 
   return (
     <div className="stack">
-      <div>
-        <h1 className="page-title">Liste de souhaits</h1>
-        <p className="page-intro">
-          Les lieux où tu veux aller un jour. Compare-les, puis fais d&apos;un souhait un voyage quand il est mûr.
-        </p>
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div>
+          <h1 className="page-title">Liste de souhaits</h1>
+          <p className="page-intro">
+            Les lieux où tu veux aller un jour. Compare-les, puis fais d&apos;un souhait un voyage quand il est mûr.
+          </p>
+        </div>
+        <AddMenu
+          entries={[
+            {
+              id: "ajouter",
+              label: "Ajouter un souhait",
+              title: "Ajouter un souhait",
+              wide: true,
+              content: <WishCreateForm countries={countriesByName()} year={Number(today.slice(0, 4))} />,
+            },
+          ]}
+        />
       </div>
       <div className="g">
         <Panel id="comparer" title="Comparer mes souhaits" aside={<b>{open.length}</b>} span={12}>
@@ -162,10 +176,6 @@ export default async function WishesPage({ searchParams }: { searchParams: Promi
               )}
             </>
           )}
-        </Panel>
-
-        <Panel id="ajouter" title="Ajouter un souhait" span={12}>
-          <WishCreateForm countries={countriesByName()} year={Number(today.slice(0, 4))} />
         </Panel>
 
         <Panel id="prevus" title="Devenus des voyages" aside={<b>{planned.length}</b>} span={6}>

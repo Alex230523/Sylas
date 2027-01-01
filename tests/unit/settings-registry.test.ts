@@ -1,7 +1,7 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { searchSettings, SETTING_GROUPS, SETTING_PAGES, settingState } from "@/lib/settings/registry";
+import { searchSettings, SETTING_GROUPS, SETTING_PAGES, settingPageOf, settingState } from "@/lib/settings/registry";
 
 /** Les règles des Réglages (01/01/2027) : sept groupes, chaque page rangée une fois, trouvable par la recherche. */
 describe("registre des réglages", () => {
@@ -35,6 +35,23 @@ describe("registre des réglages", () => {
       expect(page.text.length, page.href).toBeGreaterThan(20);
       expect(page.keywords.length, page.href).toBeGreaterThanOrEqual(2);
     }
+  });
+
+  it("le fil commun : chaque page sous /reglages se retrouve, et le bouton « Ouvrir » mène à un écran qui existe", () => {
+    expect(settingPageOf("/reglages")).toBeNull();
+    expect(settingPageOf("/reglages/mails")?.title).toBe("Mails");
+    expect(settingPageOf("/reglages/mails/quelque-chose")?.title).toBe("Mails");
+    expect(settingPageOf("/connecteurs")).toBeNull();
+    for (const page of SETTING_PAGES) {
+      if (page.href.startsWith("/reglages/")) expect(settingPageOf(page.href), page.href).toBe(page);
+      if (page.module) expect(existsSync(join(root, page.module.href, "page.tsx")), page.module.href).toBe(true);
+    }
+    // Aucune page de réglage n'écrit plus son propre retour : le fil est posé une fois, par la mise en page.
+    const own = readdirSync(join(root, "reglages"), { withFileTypes: true })
+      .filter((e) => e.isDirectory() && existsSync(join(root, "reglages", e.name, "page.tsx")))
+      .filter((e) => /href="\/reglages"/.test(readFileSync(join(root, "reglages", e.name, "page.tsx"), "utf8")))
+      .map((e) => e.name);
+    expect(own).toEqual([]);
   });
 
   it("la recherche ignore les accents et la casse, et demande tous les mots", () => {

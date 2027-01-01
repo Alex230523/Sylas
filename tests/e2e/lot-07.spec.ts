@@ -7,6 +7,7 @@ import { createLocalEvent } from "../../src/domains/calendar/events";
 import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_FAKE_AI_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { FakeAnthropicRemote, reply } from "../support/fake-anthropic";
 import { expectNoA11yViolations } from "./a11y";
+import { openAdd, openOnly } from "./fenetres";
 
 /**
  * Parcours du lot 7 (notes et Homestead) : une note écrite dans l'éditeur à
@@ -194,6 +195,7 @@ test("graphe des notes : les boules, la même chose en liste, le graphe local d'
 test("citation du jour", async () => {
   await page.goto("/notes/citations");
   await expect(page.getByRole("heading", { name: "Citations", level: 1 })).toBeVisible();
+  await openOnly(page, "Ajouter une citation");
   await page.getByLabel("Citation", { exact: true }).fill("Le meilleur moment pour planter un arbre, c'est maintenant (e2e).");
   await page.getByLabel("Auteur (facultatif)").fill("Proverbe");
   await page.getByRole("button", { name: "Ajouter la citation" }).click();
@@ -271,7 +273,7 @@ test("Homestead : espace, élément, plante et tâche du mois, terrain noté, do
   await page.goto("/homestead");
   await expect(page.getByRole("heading", { name: "Homestead", level: 1 })).toBeVisible();
   await expectNoA11yViolations(page);
-  const space = page.getByRole("region", { name: /Ajouter un espace/ });
+  const space = await openAdd(page, "Un espace");
   await space.getByLabel("Espace", { exact: true }).fill("Potager (e2e)");
   await space.getByLabel("Phase").fill("1");
   await space.getByLabel("Budget en euros (facultatif)").fill("1500");
@@ -282,6 +284,7 @@ test("Homestead : espace, élément, plante et tâche du mois, terrain noté, do
   await page.waitForURL(/\/homestead\/espaces\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { name: "Potager (e2e)", level: 1 })).toBeVisible();
   const element = page.getByRole("region", { name: /Éléments à prévoir/ });
+  await element.getByRole("button", { name: "Ajouter un élément" }).click();
   await element.getByLabel("Élément", { exact: true }).fill("Bac de culture (e2e)");
   await element.getByLabel("Coût estimé en euros (facultatif)").fill("120");
   await expect(element.getByRole("checkbox", { name: "Potager (e2e)" })).toBeChecked();
@@ -299,7 +302,7 @@ test("Homestead : espace, élément, plante et tâche du mois, terrain noté, do
 
   await page.goto("/homestead/potager");
   await expect(page.getByRole("heading", { name: "Potager", level: 1 })).toBeVisible();
-  const plant = page.getByRole("region", { name: /Ajouter une plante/ });
+  const plant = await openOnly(page, "Ajouter une plante");
   await plant.getByLabel("Plante", { exact: true }).fill("Tomate cerise (e2e)");
   await plant.getByLabel("État").selectOption("to_buy");
   const monthLabel = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."][month - 1]!;
@@ -319,11 +322,12 @@ test("Homestead : espace, élément, plante et tâche du mois, terrain noté, do
   await page.goto("/homestead/terrains");
   await expect(page.getByRole("heading", { name: "Terrains", level: 1 })).toBeVisible();
   const criteria = page.getByRole("region", { name: /Critères/ });
+  await criteria.getByRole("button", { name: "Modifier les critères" }).click();
   await criteria.getByLabel("Prix maximum en euros").fill("120000");
   await criteria.getByLabel("Surface minimum en m²").fill("5000");
   await criteria.getByRole("button", { name: "Enregistrer les critères" }).click();
   await expect(page.getByText("Critères enregistrés.")).toBeVisible();
-  const add = page.getByRole("region", { name: /Ajouter une annonce/ });
+  const add = await openOnly(page, "Ajouter une annonce");
   await add.getByLabel("Adresse de l'annonce (facultatif)").fill("https://immo.example.test/terrain-e2e");
   await add.getByLabel("Commune").fill("Durbuy");
   await add.getByLabel("Prix en euros").fill("90000");

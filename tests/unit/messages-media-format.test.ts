@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byteRange, linksOf, sniffMedia, tabOf } from "@/domains/messages/media-format";
+import { autoMediaKeys, byteRange, linksOf, sniffMedia, tabOf } from "@/domains/messages/media-format";
 
 const bytes = (...parts: (string | number[])[]) =>
   Uint8Array.from(parts.flatMap((p) => (typeof p === "string" ? [...p].map((c) => c.charCodeAt(0)) : p)));
@@ -29,5 +29,44 @@ describe("Pièces des conversations (V7 12A)", () => {
       [{ type: "image" }, { type: "video" }, { type: "audio" }, { type: "file" }, { type: "file", mime: "image/png" }].map(tabOf),
     ).toEqual(["photos", "videos", "vocaux", "documents", "photos"]);
     expect(linksOf("Vois https://a.example.test/x et https://a.example.test/x, javascript:alert(1)")).toEqual(["https://a.example.test/x"]);
+  });
+});
+
+describe("autoMediaKeys", () => {
+  const MAX = 20 * 1024 * 1024;
+  const entry = (id: string, media: { type: string; mime?: string; size?: number }[], files: number[] = [], deleted = false) => ({
+    id,
+    deleted,
+    media,
+    files: files.map((index) => ({ index })),
+  });
+
+  it("prend les photos et les vidéos, jamais un vocal ni un document", () => {
+    const keys = autoMediaKeys(
+      [
+        entry("a", [{ type: "image" }, { type: "audio" }]),
+        entry("b", [{ type: "file", mime: "application/pdf" }, { type: "video" }, { type: "file", mime: "image/png" }]),
+      ],
+      MAX,
+    );
+    expect([...keys].sort()).toEqual(["a:0", "b:1", "b:2"]);
+  });
+
+  it("laisse une pièce trop lourde, un message supprimé, et ce qui est déjà demandé ou en échec", () => {
+    const keys = autoMediaKeys(
+      [
+        entry("a", [{ type: "image", size: MAX + 1 }]),
+        entry("b", [{ type: "image" }], [], true),
+        entry("c", [{ type: "image" }, { type: "image" }], [0]),
+      ],
+      MAX,
+    );
+    expect([...keys]).toEqual(["c:1"]);
+  });
+
+  it("s'arrête aux plus récentes : une pièce déjà demandée compte dans la limite", () => {
+    const entries = Array.from({ length: 6 }, (_, n) => entry(`m${n}`, [{ type: "image" }], n === 5 ? [0] : []));
+    expect([...autoMediaKeys(entries, MAX, 3)].sort()).toEqual(["m3:0", "m4:0"]);
+    expect(autoMediaKeys(entries, MAX).size).toBe(5);
   });
 });

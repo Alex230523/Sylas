@@ -31,9 +31,6 @@ export default async function HomeSettingsPage() {
   return (
     <div className="stack">
       <div>
-        <p className="mono tiny muted">
-          <Link href="/reglages">Réglages</Link> / maison
-        </p>
         <h1 className="page-title">Maison</h1>
         <p className="page-intro">
           Home Assistant tourne sur le NAS ; SYLAS lit ses appareils et ne les pilote que sur ton clic ou une règle que tu as réglée ici.

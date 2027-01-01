@@ -54,3 +54,44 @@ export function tabOf(media: { type: string; mime?: string }): GalleryTab {
 export const linksOf = (body: string): string[] => [
   ...new Set((body.match(/https?:\/\/[^\s<>"]+/g) ?? []).map((url) => url.replace(/[.,;:!?)\]]{1,5}$/, ""))),
 ];
+
+/** Au-delà, SYLAS ne prend pas le fichier : il s'ouvre dans l'application. */
+export const MEDIA_MAX_BYTES = 20 * 1024 * 1024;
+
+/** Combien de photos et de vidéos une conversation ouverte demande d'elle-même : les plus récentes seulement. */
+export const AUTO_MEDIA_LIMIT = 10;
+
+/**
+ * Les pièces qu'une conversation ouverte demande sans attendre un appui (1er janvier 2027) : ses dernières photos et
+ * vidéos, jamais un document ni un vocal, jamais une pièce trop lourde, déjà demandée ou en échec. Le reste garde
+ * son bouton. Rend des clés « message:rang ».
+ */
+export function autoMediaKeys(
+  entries: readonly {
+    id: string;
+    deleted: boolean;
+    media: readonly { type: string; mime?: string; size?: number }[];
+    files: readonly { index: number }[];
+  }[],
+  maxBytes: number,
+  limit = AUTO_MEDIA_LIMIT,
+): Set<string> {
+  const keys: string[] = [];
+  for (let e = entries.length - 1; e >= 0 && keys.length < limit; e--) {
+    const entry = entries[e]!;
+    if (entry.deleted) continue;
+    for (let i = entry.media.length - 1; i >= 0 && keys.length < limit; i--) {
+      const media = entry.media[i]!;
+      const tab = tabOf(media);
+      if (tab !== "photos" && tab !== "videos") continue;
+      // Une pièce déjà demandée compte dans la limite : dix pièces récentes en tout, pas dix de plus à chaque ouverture.
+      if (entry.files.some((f) => f.index === i)) {
+        keys.push("");
+        continue;
+      }
+      if ((media.size ?? 0) > maxBytes) continue;
+      keys.push(`${entry.id}:${i}`);
+    }
+  }
+  return new Set(keys.filter(Boolean));
+}

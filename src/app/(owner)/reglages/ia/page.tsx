@@ -70,9 +70,6 @@ export default async function AiSettingsPage() {
   return (
     <div className="stack">
       <div>
-        <LinkButton href="/reglages" icon="back">
-          Réglages
-        </LinkButton>
         <h1 className="page-title">IA</h1>
         <p className="page-intro">
           Claude trie les mails (Haiku), rédige brouillons et briefings, et répond dans l&apos;assistant (Sonnet). Les données sensibles

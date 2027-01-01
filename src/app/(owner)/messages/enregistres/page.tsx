@@ -1,6 +1,6 @@
 import Link from "@/components/link";
 import { formatDateTime } from "@/components/format";
-import { Empty, Panel } from "@/components/hud";
+import { Empty, Panel, LinkButton } from "@/components/hud";
 import styles from "@/components/messages/media.module.css";
 import { RemoveSaved } from "@/components/messages/saved-remove";
 import { listSaved, SAVED_LIMIT } from "@/domains/messages/saved";
@@ -22,9 +22,9 @@ export default async function SavedMessagesPage({ searchParams }: { searchParams
   return (
     <div className="stack">
       <div>
-        <Link className="lnk" href="/messages">
-          ← Messages
-        </Link>
+        <LinkButton href="/messages" icon="back">
+          Messages
+        </LinkButton>
         <h1 className="page-title">Messages enregistrés</h1>
         <p className="page-intro">Les messages que tu gardes sous la main, toutes plateformes confondues. Rien ne change à la source.</p>
       </div>

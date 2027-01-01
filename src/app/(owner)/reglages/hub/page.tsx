@@ -1,4 +1,4 @@
-import { Panel, LinkButton } from "@/components/hud";
+import { Panel } from "@/components/hud";
 import { formatAgo } from "@/components/format";
 import { ConnectorActions } from "@/components/connectors/connector-actions";
 import { ConnectAppForm, GithubForm } from "@/components/settings/hub-settings";
@@ -24,9 +24,6 @@ export default async function HubSettingsPage() {
   return (
     <div className="stack">
       <div>
-        <LinkButton href="/reglages" icon="back">
-          Réglages
-        </LinkButton>
         <h1 className="page-title">Applications</h1>
         <p className="page-intro">
           Une application rejoint le hub en implémentant le contrat SYLAS (packages/contrat-sylas/README.md) : SYLAS lit ses tâches, ses

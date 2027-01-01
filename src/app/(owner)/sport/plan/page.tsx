@@ -1,5 +1,5 @@
 import Link from "@/components/link";
-import { Panel } from "@/components/hud";
+import { LinkButton, Panel } from "@/components/hud";
 import { WeekAdvisorBlock } from "@/components/sport/week-advisor";
 import { WeekFigures, WeekGrid } from "@/components/sport/week-plan";
 import { CoachPanels } from "@/components/sport/coach-panels";
@@ -67,17 +67,17 @@ export default async function PlanPage({
           span={12}
           aside={
             <span className="cluster">
-              <Link className="btn small" href={`/sport/plan?semaine=${addDays(weekStart, -7)}`}>
-                ← Semaine précédente
-              </Link>
+              <LinkButton href={`/sport/plan?semaine=${addDays(weekStart, -7)}`} icon="back">
+                Semaine précédente
+              </LinkButton>
               {!plan.thisWeek && (
                 <Link className="btn small" href="/sport/plan">
                   Cette semaine
                 </Link>
               )}
-              <Link className="btn small" href={`/sport/plan?semaine=${addDays(weekStart, 7)}`}>
-                Semaine suivante →
-              </Link>
+              <LinkButton href={`/sport/plan?semaine=${addDays(weekStart, 7)}`} icon="next">
+                Semaine suivante
+              </LinkButton>
             </span>
           }
         >

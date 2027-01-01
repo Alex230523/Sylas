@@ -1,3 +1,4 @@
+import { AddMenu } from "@/components/add-menu";
 import { Empty, Panel } from "@/components/hud";
 import { QuoteForm, QuoteRemove } from "@/components/notes/note-forms";
 import { localDate } from "@/lib/time";
@@ -15,12 +16,25 @@ export default async function QuotesPage() {
   const themes = [...new Set(quotes.map((q) => q.theme ?? "Sans thème"))];
   return (
     <div className="stack">
-      <div>
-        <h1 className="page-title">Citations</h1>
-        <p className="page-intro">Une citation par jour sur le cockpit, choisie dans cette liste.</p>
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div>
+          <h1 className="page-title">Citations</h1>
+          <p className="page-intro">Une citation par jour sur le cockpit, choisie dans cette liste.</p>
+        </div>
+        <AddMenu
+          entries={[
+            {
+              id: "ajouter",
+              label: "Ajouter une citation",
+              title: "Ajouter une citation",
+
+              content: <QuoteForm />,
+            },
+          ]}
+        />
       </div>
       <div className="g">
-        <Panel id="du-jour" title="Citation du jour" span={6}>
+        <Panel id="du-jour" title="Citation du jour" span={12}>
           {today ? (
             <blockquote className="quote">
               <p>« {today.text} »</p>
@@ -29,9 +43,6 @@ export default async function QuotesPage() {
           ) : (
             <Empty>Aucune citation : ajoute la première, ou importe la base de Notion.</Empty>
           )}
-        </Panel>
-        <Panel id="ajouter" title="Ajouter une citation" span={6}>
-          <QuoteForm />
         </Panel>
         <Panel id="toutes" title="Toutes les citations" aside={<b>{quotes.length}</b>} span={12}>
           {quotes.length === 0 ? (

@@ -22,9 +22,6 @@ export default async function PhotoSettingsPage() {
   return (
     <div className="stack">
       <div>
-        <p className="mono tiny muted">
-          <Link href="/reglages">Réglages</Link> / photos et carte
-        </p>
         <h1 className="page-title">Photos et carte</h1>
         <p className="page-intro">
           SYLAS lit dans Immich les dates, les lieux et les villes des photos de tes voyages ; les images restent dans Immich. La carte du
