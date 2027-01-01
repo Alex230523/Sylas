@@ -289,6 +289,7 @@ test("Exports (lot 20) : les commandes Amazon attendent leur tri, l'objet ajout√
     .getByRole("link", { name: /Perceuse Amazon e2e/ })
     .first()
     .click();
+  await page.getByRole("button", { name: "Modifier la fiche" }).click();
   await expect(page.locator('input[name="warrantyUntil"]')).toHaveValue("2028-03-15");
 });
 

@@ -74,6 +74,7 @@ test("contacts : une personne créée dans SYLAS, un échange noté, son anniver
   await expect(page.getByRole("heading", { name: "Marie Exemple", level: 1 })).toBeVisible();
   await expectNoA11yViolations(page);
 
+  await openAdd(page, "Un échange");
   await page.getByLabel("Ce qui s'est dit").fill("Appel pour le tournoi de mars");
   await page.getByRole("button", { name: "Noter l'échange" }).click();
   await expect(page.getByText("Appel pour le tournoi de mars")).toBeVisible();

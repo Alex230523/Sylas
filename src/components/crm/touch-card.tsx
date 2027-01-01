@@ -187,7 +187,7 @@ export function TouchCard({ touch, showName = true }: { touch: TouchView; showNa
         >
           Préparer un message<span className="sr"> pour {touch.name}</span>
         </Link>
-        <Link className="btn small" href={`/contacts/${touch.personId}?onglet=agenda#rendez-vous`}>
+        <Link className="btn small" href={`/contacts/${touch.personId}?onglet=agenda#ajouter-rendez-vous`}>
           Proposer un rendez-vous<span className="sr"> à {touch.name}</span>
         </Link>
         {active ? (

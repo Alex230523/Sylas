@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { createPool, type Pool } from "../../src/lib/db";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
+import { openOnly } from "./fenetres";
 
 /**
  * Parcours du lot 12B (objets dans les meubles, déménagement) : une
@@ -91,7 +92,7 @@ test("objets : une sous-catégorie, un objet fragile avec ses mesures", async ()
   await expect(categories.getByRole("list", { name: "Sous-catégories de Antiquité" }).getByLabel("Nom de Pendules 12B")).toBeVisible();
   await expectNoA11yViolations(page);
 
-  const form = page.getByRole("region", { name: "Ajouter un objet" });
+  const form = await openOnly(page, "Ajouter un objet");
   await form.getByLabel("Objet", { exact: true }).fill("Pendule 12B");
   await form.getByLabel("Catégorie").selectOption({ label: "Pendules 12B" });
   await form.getByLabel("Largeur").fill("28");

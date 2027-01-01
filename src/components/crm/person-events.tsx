@@ -27,12 +27,10 @@ export function PersonEventForm({
   const { busy, error, notice, run } = useAction();
   const [round, setRound] = useState(0);
   return (
-    <details>
-      <summary className="tiny">Nouveau rendez-vous avec {firstName}</summary>
+    <>
       <form
         key={round}
         className="stack"
-        style={{ marginTop: 8 }}
         aria-label={`Nouveau rendez-vous avec ${firstName}`}
         onSubmit={submitHandler(async (data) => {
           const ok = await run(
@@ -84,6 +82,6 @@ export function PersonEventForm({
         </div>
       </form>
       <Feedback error={error} notice={notice} />
-    </details>
+    </>
   );
 }

@@ -1,10 +1,12 @@
+import { Fragment } from "react";
+import { DialogButton } from "@/components/add-menu";
 import { ReceiptFill } from "@/components/inventory/receipt-fill";
 import { LodgingSelect } from "@/components/inventory/lodging-controls";
 import { listLodgings, lodgingOf } from "@/domains/inventory/lodgings";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { Empty, Panel } from "@/components/hud";
-import { formatDay } from "@/components/format";
+import { formatDay, formatDayYear } from "@/components/format";
 import { PlaceItem } from "@/components/inventory/library-panels";
 import { ImageUpload, LinkPicker, LoanForm, LoanReturn, ObjectForm, RemoveButton, UnlinkButton } from "@/components/inventory/forms";
 import { localDate } from "@/lib/time";
@@ -55,6 +57,29 @@ export default async function ObjectPage({ params }: { params: Promise<{ id: str
   const warranty = warrantyState(object.warrantyUntil, today);
   const categoryLabel = (c: string) => CATEGORIES[c as keyof typeof CATEGORIES] ?? c;
 
+  // La fiche en clair : seulement ce qui est noté. Le formulaire s'ouvre par « Modifier la fiche ».
+  const size = (cm: number | null) => (cm === null ? "?" : String(cm).replace(".", ","));
+  const facts = (
+    [
+      ["Pièce", object.room],
+      ["Collection", object.collection],
+      ["Marque", object.brand],
+      ["Modèle", object.model],
+      ["Numéro de série", object.serial],
+      ["Quantité", object.quantity > 1 ? String(object.quantity) : null],
+      [
+        "Mesures (L × H × P)",
+        object.widthCm !== null || object.heightCm !== null || object.depthCm !== null
+          ? `${size(object.widthCm)} × ${size(object.heightCm)} × ${size(object.depthCm)} cm`
+          : null,
+      ],
+      ["Acheté le", object.purchasedOn ? formatDayYear(object.purchasedOn) : null],
+      ["Prix d'achat", object.priceCents !== null ? formatCents(object.priceCents) : null],
+      ["Valeur pour l'assurance", object.valueCents !== null ? formatCents(object.valueCents) : null],
+      ["Garantie jusqu'au", object.warrantyUntil ? formatDayYear(object.warrantyUntil) : null],
+    ] as [string, string | null][]
+  ).filter((fact): fact is [string, string] => Boolean(fact[1]));
+
   return (
     <div className="stack">
       <div>
@@ -75,34 +100,51 @@ export default async function ObjectPage({ params }: { params: Promise<{ id: str
       </div>
       <div className="g">
         <Panel id="fiche" title="Fiche" span={8}>
-          <ObjectForm
-            // Un ticket lu remplit des champs : la fiche se remonte pour les montrer.
-            key={[object.purchasedOn, object.priceCents, object.brand, object.model, object.serial, object.warrantyUntil].join("|")}
-            object={{
-              id: object.id,
-              name: object.name,
-              notes: object.notes,
-              category: object.category,
-              categoryId: object.categoryId,
-              widthCm: object.widthCm,
-              heightCm: object.heightCm,
-              depthCm: object.depthCm,
-              fragile: object.fragile,
-              room: object.room,
-              collection: object.collection,
-              brand: object.brand,
-              model: object.model,
-              serial: object.serial,
-              quantity: object.quantity,
-              purchasedOn: object.purchasedOn,
-              price: object.priceCents === null ? null : object.priceCents / 100,
-              value: object.valueCents === null ? null : object.valueCents / 100,
-              warrantyUntil: object.warrantyUntil,
-            }}
-            categories={categoryGroups(tree)}
-            rooms={places.rooms}
-            collections={places.collections}
-          />
+          {facts.length === 0 ? (
+            <Empty>Rien de noté sur la fiche : pièce, marque, prix, garantie… « Modifier la fiche » les ajoute.</Empty>
+          ) : (
+            <dl className="facts">
+              {facts.map(([label, value]) => (
+                <Fragment key={label}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </Fragment>
+              ))}
+            </dl>
+          )}
+          {object.notes && <p className="soft">{object.notes}</p>}
+          <div className="cluster" style={{ marginTop: 12 }}>
+            <DialogButton label="Modifier la fiche" title="Modifier la fiche" subtitle={object.name} wide>
+              <ObjectForm
+                // Un ticket lu remplit des champs : la fiche se remonte pour les montrer.
+                key={[object.purchasedOn, object.priceCents, object.brand, object.model, object.serial, object.warrantyUntil].join("|")}
+                object={{
+                  id: object.id,
+                  name: object.name,
+                  notes: object.notes,
+                  category: object.category,
+                  categoryId: object.categoryId,
+                  widthCm: object.widthCm,
+                  heightCm: object.heightCm,
+                  depthCm: object.depthCm,
+                  fragile: object.fragile,
+                  room: object.room,
+                  collection: object.collection,
+                  brand: object.brand,
+                  model: object.model,
+                  serial: object.serial,
+                  quantity: object.quantity,
+                  purchasedOn: object.purchasedOn,
+                  price: object.priceCents === null ? null : object.priceCents / 100,
+                  value: object.valueCents === null ? null : object.valueCents / 100,
+                  warrantyUntil: object.warrantyUntil,
+                }}
+                categories={categoryGroups(tree)}
+                rooms={places.rooms}
+                collections={places.collections}
+              />
+            </DialogButton>
+          </div>
           <div style={{ marginTop: 12, maxWidth: 320 }}>
             <LodgingSelect itemId={object.id} name={object.name} value={lodging} lodgings={lodgings} />
           </div>
@@ -238,7 +280,9 @@ export default async function ObjectPage({ params }: { params: Promise<{ id: str
               <LoanReturn loanId={open.id} label={object.name} />
             </div>
           ) : (
-            <LoanForm itemId={object.id} people={people.map((p) => ({ id: p.id, label: p.displayName }))} today={today} />
+            <DialogButton label="Noter un prêt" title="Noter un prêt" subtitle={object.name} wide>
+              <LoanForm itemId={object.id} people={people.map((p) => ({ id: p.id, label: p.displayName }))} today={today} />
+            </DialogButton>
           )}
         </Panel>
         <Panel id="actions" title="Actions" span={4}>

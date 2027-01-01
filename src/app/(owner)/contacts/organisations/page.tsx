@@ -1,5 +1,6 @@
+import { AddMenu } from "@/components/add-menu";
 import Link from "@/components/link";
-import { Avatar, ContextChip, Empty, TabLinks, Tag } from "@/components/hud";
+import { Avatar, ContextChip, Empty, LinkButton, TabLinks, Tag } from "@/components/hud";
 import { NewOrganizationForm } from "@/components/crm/person-actions";
 import { listContexts } from "@/lib/contexts/contexts";
 import { listOrganizations } from "@/domains/crm/organizations";
@@ -24,15 +25,27 @@ export default async function OrganizationsPage({ searchParams }: { searchParams
   const members = new Map(organizations.map((o) => [o.id, o.memberCount]));
   return (
     <div className="stack">
-      <div>
-        <p className="mono tiny muted">
-          <Link href="/contacts">Contacts</Link> / organisations
-        </p>
-        <h1 className="page-title">Organisations</h1>
-        <p className="page-intro">
-          Les organisations suivies sont reliées à un de tes projets. Une personne rejoint une organisation dès que sa fiche en porte le nom
-          ; le nom vient donc des fiches.
-        </p>
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div>
+          <p className="mono tiny muted">
+            <Link href="/contacts">Contacts</Link> / organisations
+          </p>
+          <h1 className="page-title">Organisations</h1>
+          <p className="page-intro">
+            Les organisations suivies sont reliées à un de tes projets. Une personne rejoint une organisation dès que sa fiche en porte le
+            nom ; le nom vient donc des fiches.
+          </p>
+        </div>
+        <div className="cluster">
+          <LinkButton href="/contacts" icon="back">
+            Personnes
+          </LinkButton>
+          <AddMenu
+            entries={[
+              { id: "ajouter", label: "Créer une organisation", title: "Créer une organisation", content: <NewOrganizationForm /> },
+            ]}
+          />
+        </div>
       </div>
       <TabLinks
         label="Vues des organisations"
@@ -92,9 +105,6 @@ export default async function OrganizationsPage({ searchParams }: { searchParams
             ))}
           </ul>
         )}
-      </section>
-      <section className="panel" aria-label="Créer une organisation">
-        <NewOrganizationForm />
       </section>
     </div>
   );
