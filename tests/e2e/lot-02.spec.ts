@@ -165,7 +165,11 @@ test("réglages › Mails : applications gardées, et « Brancher » ouvre bien 
   expect(JSON.stringify(await typo.json())).toMatch(/année entre 1850 et 2200/);
 
   await page.reload();
-  const connect = page.getByRole("region", { name: "Brancher une boîte" });
+  // Le formulaire s'ouvre dans une fenêtre, depuis le bouton du bloc (règle 8 des Réglages).
+  const openConnect = () =>
+    page.getByRole("region", { name: "Brancher une boîte" }).getByRole("button", { name: "Brancher une boîte" }).click();
+  const connect = page.getByRole("dialog", { name: "Brancher une boîte" });
+  await openConnect();
   await expect(connect.getByLabel("Nom de la boîte")).toHaveCSS("background-image", "none");
   await expect(connect.getByLabel("Fournisseur")).not.toHaveCSS("background-image", "none");
   await expect(connect.getByRole("button", { name: "Brancher Gmail" })).toBeVisible();
@@ -178,6 +182,7 @@ test("réglages › Mails : applications gardées, et « Brancher » ouvre bien 
   expect(googleUrl.searchParams.get("code_challenge_method")).toBe("S256");
 
   await page.goto("/reglages/mails");
+  await openConnect();
   await connect.getByLabel("Fournisseur").selectOption("microsoft");
   await expect(connect.getByRole("button", { name: "Brancher Outlook" })).toBeVisible();
   await connect.getByLabel("Nom de la boîte").fill("Outlook perso (essai)");
@@ -208,7 +213,8 @@ test("réglages › Mails : applications gardées, et « Brancher » ouvre bien 
 test("plan 06 : « Brancher » explique chaque échec, débloque le bouton et garde la saisie", async () => {
   await pool.query(`UPDATE "session" SET "createdAt" = now()`);
   await page.goto("/reglages/mails");
-  const connect = page.getByRole("region", { name: "Brancher une boîte" });
+  await page.getByRole("region", { name: "Brancher une boîte" }).getByRole("button", { name: "Brancher une boîte" }).click();
+  const connect = page.getByRole("dialog", { name: "Brancher une boîte" });
   const button = connect.getByRole("button", { name: /Brancher/ });
   const label = connect.getByLabel("Nom de la boîte");
   await label.fill("Gmail du club (échecs)");

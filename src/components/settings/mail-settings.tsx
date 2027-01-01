@@ -1,5 +1,6 @@
 "use client";
 
+import { DialogButton } from "../add-menu";
 import { Ago } from "../ago";
 import { useState } from "react";
 import { submitHandler } from "../forms";
@@ -194,8 +195,14 @@ const STATUS: Record<MailAccountView["status"], string> = {
   needs_auth: "À réautoriser",
 };
 
+/**
+ * Une boîte branchée : son état et ses réglages en deux lignes, puis « Modifier » qui ouvre le formulaire dans une
+ * fenêtre (règle 8 des Réglages, 01/01/2027 : une page de réglage montre, elle n'étale pas ses formulaires).
+ * « Réautoriser » reste sur la ligne : c'est le geste attendu quand la boîte le demande, pas un réglage à chercher.
+ */
 export function MailAccountCard({ account, contexts }: { account: MailAccountView; contexts: Context[] }) {
-  const { busy, error, errorCode, notice, run, leave, leavingTo } = useAction();
+  const { busy, error, errorCode, leave, leavingTo } = useAction();
+  const context = contexts.find((c) => c.id === account.contextId)?.label ?? null;
   return (
     <div className="stack mail-account" style={{ gap: 8 }}>
       <p>
@@ -205,6 +212,10 @@ export function MailAccountCard({ account, contexts }: { account: MailAccountVie
         {STATUS[account.status]} · lue <Ago date={account.lastSuccessAt} /> · {account.messages} mail(s) dans SYLAS
         {account.enabled ? "" : " · débranchée"}
       </p>
+      <p className="tiny soft">
+        Contexte : {context ?? "aucun"} · tri par l&apos;IA {account.triage ? "activé" : "coupé"} · archive importée :{" "}
+        {account.archiveSinceMonths ? `${account.archiveSinceMonths} mois` : "tout"}
+      </p>
       {account.lastError && (
         <p role="status" className="alert" data-tone="warning">
           {account.provider === "google" && account.lastError === "Gmail indisponible (HTTP 403)"
@@ -212,96 +223,115 @@ export function MailAccountCard({ account, contexts }: { account: MailAccountVie
             : account.lastError}
         </p>
       )}
-      <form
-        method="post"
-        className="form-grid mail-config"
-        onSubmit={submitHandler(async (data) => {
-          const months = String(data.get("archiveSinceMonths") ?? "");
-          await run(
-            () =>
-              api(`/api/mail/accounts/${account.id}`, {
-                method: "PATCH",
-                body: {
-                  label: String(data.get("label") ?? ""),
-                  contextId: String(data.get("contextId") ?? "") || null,
-                  triage: data.get("triage") === "on",
-                  archiveSinceMonths: months ? Number(months) : null,
-                },
-              }),
-            "Boîte mise à jour.",
-          );
-        })}
-      >
-        <label className="field">
-          <span>Nom</span>
-          <input className="input" name="label" required maxLength={80} defaultValue={account.label} />
-        </label>
-        <label className="field">
-          <span>Contexte par défaut</span>
-          <select className="select" name="contextId" defaultValue={account.contextId ?? ""}>
-            <option value="">Aucun</option>
-            {contexts.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          <span>Archive importée (mois)</span>
-          <input
-            className="input"
-            name="archiveSinceMonths"
-            placeholder="Vide = tout"
-            type="number"
-            min={1}
-            max={600}
-            defaultValue={account.archiveSinceMonths ?? ""}
-          />
-        </label>
-        <label className="toggle">
-          <input type="checkbox" name="triage" defaultChecked={account.triage} />
-          <span>Tri des nouveaux mails par l&apos;IA</span>
-        </label>
-        <div className="cluster" style={{ gridColumn: "1 / -1" }}>
-          <button type="submit" className="btn primary" disabled={busy}>
-            Enregistrer
+      <div className="cluster">
+        <DialogButton
+          label="Modifier"
+          hidden={` : ${account.label}`}
+          title={`Modifier « ${account.label} »`}
+          subtitle={account.address}
+          wide
+        >
+          <MailAccountForm account={account} contexts={contexts} />
+        </DialogButton>
+        {(account.status === "needs_auth" || !account.enabled) && (
+          <button
+            type="button"
+            className="btn small primary"
+            disabled={busy}
+            onClick={() =>
+              void leave(account.provider, async () => {
+                const { authorizeUrl } = await api<{ authorizeUrl: string }>("/api/mail/accounts", {
+                  body: { provider: account.provider, label: account.label, contextId: account.contextId, connectorId: account.id },
+                });
+                return authorizeUrl;
+              })
+            }
+          >
+            Réautoriser<span className="sr"> : {account.label}</span>
           </button>
-          {(account.status === "needs_auth" || !account.enabled) && (
-            <button
-              type="button"
-              className="btn primary"
-              disabled={busy}
-              onClick={() =>
-                void leave(account.provider, async () => {
-                  const { authorizeUrl } = await api<{ authorizeUrl: string }>("/api/mail/accounts", {
-                    body: { provider: account.provider, label: account.label, contextId: account.contextId, connectorId: account.id },
-                  });
-                  return authorizeUrl;
-                })
-              }
-            >
-              Réautoriser
-            </button>
-          )}
-          {account.enabled && (
-            <button
-              type="button"
-              className="btn danger"
-              disabled={busy}
-              onClick={() => {
-                if (window.confirm(`Débrancher « ${account.label} » ? Les mails déjà importés restent dans SYLAS.`)) {
-                  void run(() => api(`/api/mail/accounts/${account.id}`, { method: "DELETE" }), "Boîte débranchée.");
-                }
-              }}
-            >
-              Débrancher
-            </button>
-          )}
-          <Feedback error={error} notice={notice} code={errorCode} />
-          <LeaveFallback url={leavingTo} provider={PROVIDER_NAMES[account.provider]} />
-        </div>
-      </form>
+        )}
+        <Feedback error={error} code={errorCode} />
+        <LeaveFallback url={leavingTo} provider={PROVIDER_NAMES[account.provider]} />
+      </div>
     </div>
+  );
+}
+
+/** Le formulaire d'une boîte, dans sa fenêtre : la fenêtre se ferme quand l'enregistrement ou le débranchement a réussi. */
+function MailAccountForm({ account, contexts }: { account: MailAccountView; contexts: Context[] }) {
+  const { busy, error, errorCode, notice, run } = useAction();
+  return (
+    <form
+      method="post"
+      className="form-grid mail-config"
+      onSubmit={submitHandler(async (data) => {
+        const months = String(data.get("archiveSinceMonths") ?? "");
+        await run(
+          () =>
+            api(`/api/mail/accounts/${account.id}`, {
+              method: "PATCH",
+              body: {
+                label: String(data.get("label") ?? ""),
+                contextId: String(data.get("contextId") ?? "") || null,
+                triage: data.get("triage") === "on",
+                archiveSinceMonths: months ? Number(months) : null,
+              },
+            }),
+          "Boîte mise à jour.",
+        );
+      })}
+    >
+      <label className="field">
+        <span>Nom</span>
+        <input className="input" name="label" required maxLength={80} defaultValue={account.label} />
+      </label>
+      <label className="field">
+        <span>Contexte par défaut</span>
+        <select className="select" name="contextId" defaultValue={account.contextId ?? ""}>
+          <option value="">Aucun</option>
+          {contexts.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>Archive importée (mois)</span>
+        <input
+          className="input"
+          name="archiveSinceMonths"
+          placeholder="Vide = tout"
+          type="number"
+          min={1}
+          max={600}
+          defaultValue={account.archiveSinceMonths ?? ""}
+        />
+      </label>
+      <label className="toggle">
+        <input type="checkbox" name="triage" defaultChecked={account.triage} />
+        <span>Tri des nouveaux mails par l&apos;IA</span>
+      </label>
+      <div className="cluster" style={{ gridColumn: "1 / -1" }}>
+        <button type="submit" className="btn primary" disabled={busy}>
+          Enregistrer
+        </button>
+        {account.enabled && (
+          <button
+            type="button"
+            className="btn danger"
+            disabled={busy}
+            onClick={() => {
+              if (window.confirm(`Débrancher « ${account.label} » ? Les mails déjà importés restent dans SYLAS.`)) {
+                void run(() => api(`/api/mail/accounts/${account.id}`, { method: "DELETE" }), "Boîte débranchée.");
+              }
+            }}
+          >
+            Débrancher
+          </button>
+        )}
+        <Feedback error={error} notice={notice} code={errorCode} />
+      </div>
+    </form>
   );
 }

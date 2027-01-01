@@ -1,3 +1,4 @@
+import { DialogButton } from "@/components/add-menu";
 import { ReconfirmIdentity } from "@/components/auth/reconfirm";
 import { Panel, LinkButton } from "@/components/hud";
 import { ConnectMailbox, MailAccountCard, OAuthAppForm } from "@/components/settings/mail-settings";
@@ -115,7 +116,14 @@ export default async function MailSettingsPage({
       <SettingsStage stage="branchements">
         <Panel id="brancher" title="Brancher une boîte" span={12}>
           {ready.google || ready.microsoft ? (
-            <ConnectMailbox ready={ready} contexts={activeContexts} />
+            <div className="cluster">
+              <DialogButton label="Brancher une boîte" className="btn primary" title="Brancher une boîte" wide>
+                <ConnectMailbox ready={ready} contexts={activeContexts} />
+              </DialogButton>
+              <span className="tiny soft">
+                Gmail, Google Workspace ou Outlook. SYLAS t&apos;envoie chez le fournisseur pour autoriser la lecture.
+              </span>
+            </div>
           ) : (
             <p className="soft">Enregistre d&apos;abord l&apos;application Google ou Microsoft, plus bas dans « Avancé ».</p>
           )}
