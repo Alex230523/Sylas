@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "../link";
+import { LinkButton } from "../hud";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
@@ -317,10 +317,7 @@ export function ContactProposals({
                   )}
                   {p.match && (
                     <p className="tiny">
-                      Une fiche porte déjà ce nom :{" "}
-                      <Link className="lnk" href={`/contacts/${p.match.id}`}>
-                        {p.match.name}
-                      </Link>
+                      Une fiche porte déjà ce nom : <LinkButton href={`/contacts/${p.match.id}`}>{p.match.name}</LinkButton>
                     </p>
                   )}
                 </div>
