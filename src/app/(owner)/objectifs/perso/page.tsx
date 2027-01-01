@@ -1,5 +1,6 @@
 import Link from "@/components/link";
 import { formatDay } from "@/components/format";
+import { AddMenu } from "@/components/add-menu";
 import { Empty, Panel } from "@/components/hud";
 import { ReadingNow } from "@/components/inventory/reading-now";
 import { ObjectiveList } from "@/components/objectives/cards";
@@ -33,9 +34,32 @@ export default async function PersonalObjectivesPage() {
 
   return (
     <div className="stack">
-      <div>
-        <h1 className="page-title">Objectifs perso</h1>
-        <p className="page-intro">Ta lecture, comptée depuis la bibliothèque, ce que tu apprends, et tes objectifs de l&apos;année.</p>
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div>
+          <h1 className="page-title">Objectifs perso</h1>
+          <p className="page-intro">Ta lecture, comptée depuis la bibliothèque, ce que tu apprends, et tes objectifs de l&apos;année.</p>
+        </div>
+        <AddMenu
+          entries={[
+            {
+              id: "ajouter-apprentissage",
+              label: "Ajouter à apprendre",
+              title: "Ajouter à apprendre",
+              wide: true,
+              content: (
+                <>
+                  <LearningForm
+                    kinds={LEARNING_KIND_IDS.map((k) => ({ id: k, label: LEARNING_KINDS[k] }))}
+                    stages={LEARNING_STAGE_IDS.filter((st) => st === "wish" || st === "active").map((st) => ({
+                      id: st,
+                      label: LEARNING_STAGES[st],
+                    }))}
+                  />
+                </>
+              ),
+            },
+          ]}
+        />
       </div>
       <div className="g">
         <Panel id="lecture" title={`Lecture ${year}`} aside={<Link href="/inventaire/bibliotheque">Bibliothèque</Link>} span={6}>
@@ -144,15 +168,6 @@ export default async function PersonalObjectivesPage() {
               ))}
             </ul>
           )}
-        </Panel>
-        <Panel id="ajouter-apprentissage" title="Ajouter à apprendre" span={12}>
-          <LearningForm
-            kinds={LEARNING_KIND_IDS.map((k) => ({ id: k, label: LEARNING_KINDS[k] }))}
-            stages={LEARNING_STAGE_IDS.filter((st) => st === "wish" || st === "active").map((st) => ({
-              id: st,
-              label: LEARNING_STAGES[st],
-            }))}
-          />
         </Panel>
         <Panel id="annee" title="Objectifs de l'année" aside={<Link href={`/hall-of-fame/objectifs?annee=${year}`}>Gérer</Link>} span={12}>
           <ObjectiveList cards={perso} empty="Aucun objectif de l'année." />
