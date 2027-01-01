@@ -168,6 +168,89 @@
 .detail .back {
   display: none;
 }
+/* « SYLAS propose » : une bulle discrète sous le fil, à gauche comme un message reçu. */
+.proposal {
+  align-self: flex-start;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--accent-soft, var(--bg));
+}
+.proposal p {
+  margin: 0;
+}
+/* Le panneau de la personne (31/12/2026) : un bandeau au-dessus de la conversation, une colonne à sa droite
+   quand il y a la place (WithPerson mesure la colonne). */
+.withPerson,
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+.person {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--bg);
+}
+/* En bandeau, le nom est déjà dans l'en-tête de la conversation juste dessous. */
+.personHead {
+  display: none;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+}
+.personFacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  flex: 1;
+  margin: 0;
+}
+.personFacts dt {
+  font: var(--type-meta);
+  color: var(--text-soft);
+}
+.personFacts dd {
+  margin: 0;
+}
+.withPerson[data-docked="yes"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  align-items: start;
+  gap: 24px;
+}
+.withPerson[data-docked="yes"] > .main {
+  grid-area: 1 / 1;
+}
+.withPerson[data-docked="yes"] > .person {
+  grid-area: 1 / 2;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 16px;
+  padding: 16px;
+}
+.withPerson[data-docked="yes"] .personHead {
+  display: grid;
+}
+.withPerson[data-docked="yes"] .personFacts {
+  display: grid;
+  gap: 12px;
+}
+.withPerson[data-docked="yes"] .person :global(.btn) {
+  align-self: center;
+}
 .heading {
   padding: 0 0 16px;
   border-bottom: 1px solid var(--border);
