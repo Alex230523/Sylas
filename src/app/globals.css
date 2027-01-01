@@ -716,6 +716,38 @@ code.mono {
   padding: 4px 10px;
   font-size: 12px;
 }
+/* Bouton-lien (LinkButton de hud.tsx) : la pastille de ce qu'il y a à traiter, l'icône de sens ou de réglage,
+   et la page où l'on est. Le bouton lui-même est le `.btn.small` de toujours. */
+.btn .count {
+  min-width: 20px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-solid);
+  color: var(--accent-solid-ink);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+}
+.btn-icon {
+  flex: none;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.btn[aria-current="page"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+/* Le « tout voir » d'un bloc : toujours en bas à droite. */
+.row-end {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0;
+}
 .lnk {
   display: inline-flex;
   align-items: center;
@@ -3801,7 +3833,11 @@ a.chip[aria-current="page"] {
     overscroll-behavior-x: contain;
     scrollbar-width: none;
     max-width: 100%;
-    gap: 0 16px;
+    gap: 0 8px;
+  }
+  /* Sur téléphone, un bouton-lien garde la hauteur d'un doigt. */
+  .quick-links .btn.small {
+    min-height: 44px;
   }
   .quick-links::-webkit-scrollbar {
     display: none;

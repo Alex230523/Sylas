@@ -1,6 +1,6 @@
 import Link from "@/components/link";
 import { formatDay } from "@/components/format";
-import { ContextChip, Empty, Panel } from "@/components/hud";
+import { ContextChip, Empty, Panel, LinkButton } from "@/components/hud";
 import { TransactionTable } from "@/components/finances/transaction-table";
 import { localDate } from "@/lib/time";
 import { addMonths, formatCents, formatSignedCents, monthLabel } from "@/domains/finances/format";
@@ -45,13 +45,13 @@ export default async function FinanceReviewPage({ searchParams }: { searchParams
           </p>
         </div>
         <nav className="cluster" aria-label="Mois">
-          <Link className="lnk" href={`/finances/revue?mois=${previous.slice(0, 7)}`}>
-            ← {monthLabel(previous)}
-          </Link>
+          <LinkButton href={`/finances/revue?mois=${previous.slice(0, 7)}`} icon="back">
+            {monthLabel(previous)}
+          </LinkButton>
           {next <= current && (
-            <Link className="lnk" href={`/finances/revue?mois=${next.slice(0, 7)}`}>
-              {monthLabel(next)} →
-            </Link>
+            <LinkButton href={`/finances/revue?mois=${next.slice(0, 7)}`} icon="next">
+              {monthLabel(next)}
+            </LinkButton>
           )}
         </nav>
       </div>
