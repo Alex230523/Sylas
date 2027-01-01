@@ -61,7 +61,7 @@ export function InventoryLink({
         </form>
       ) : (
         <p className="tiny muted" style={{ margin: 0 }}>
-          Aucun objet libre dans l&apos;inventaire : ajoute-le dans <Link href="/inventaire/objets">Inventaire › Objets</Link> pour le
+          Aucun objet libre dans l&apos;inventaire : ajoute-le dans <Link href="/inventaire/objets">Inventaire › Inventaire</Link> pour le
           relier.
         </p>
       )}

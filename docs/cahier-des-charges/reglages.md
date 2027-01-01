@@ -1,0 +1,37 @@
+# Réglages
+
+Demande d'Alex (01/01/2027) : des réglages plus clairs et plus efficaces, et des règles pour qu'ils le restent. Aucune fonctionnalité n'est retirée : les pages gardent leur adresse et leur contenu.
+
+## Ce qui existe
+
+- **Accueil** (`/reglages`) : une recherche, puis les pages rangées en sept groupes. Chaque ligne mène à sa page ; celles qui dépendent d'un service branché montrent son état (« 2 branchés », « À réautoriser », « Pas branché »).
+- **« À régler »** : quand une source n'est pas passée, elle est signalée en haut de l'accueil, avec un lien vers le Centre des connecteurs, où l'on relance ou réautorise (un seul endroit pour agir).
+- **Registre** : `src/lib/settings/registry.ts` liste les groupes et les pages (adresse, titre, phrase, mots-clés, connecteurs).
+
+## Les sept groupes
+
+Moi · Comptes et services · IA et agents · Modules · Raccourcis et appareils · Partage · Données et système.
+
+## Règles
+
+1. Un réglage n'a qu'un seul endroit. Ailleurs, on met un lien, jamais une copie.
+2. Sept groupes, pas plus. Une nouvelle page entre dans un groupe existant.
+3. Toute page de réglage est dans le registre, une seule fois, avec une phrase et des mots-clés.
+4. Toute ligne de l'accueil dit son état dès que SYLAS le connaît.
+5. Ce qui est en panne ou à renouveler remonte dans « À régler ».
+6. Réglages = ce qu'on change rarement. Ce qu'on fait tous les jours reste dans le module.
+7. Toute page suit quatre étages, dans l'ordre : État, Branchements, Comportement, Avancé (replié).
+8. On modifie par un bouton qui ouvre une fenêtre ; le mode d'emploi est derrière un bouton.
+9. Tout réglage se trouve par la recherche.
+10. Chaque module a un lien vers sa page de réglage, et la page un lien retour.
+11. Le sensible (jetons, lecture par Claude, liens publics) demande une connexion récente.
+12. Un test (`tests/unit/settings-registry.test.ts`) refuse une page de réglage absente du registre, rangée deux fois, ou sans mots-clés.
+
+Les règles 1, 2, 3, 9 et 12 sont tenues par le code depuis le 01/01/2027. Les règles 4 et 5 le sont pour les services branchés. Les règles 7, 8 et 10 s'appliquent page par page, au fil des étapes suivantes.
+
+## Reste à faire
+
+- États des pages sans connecteur (budget IA, jetons, proches…).
+- Doublons à réunir, sans rien retirer : plafonds IA (« IA » et « Budget »), panneaux Sécurité / Contextes / Connecteurs de « Système », « Range ce ticket » (Documents et Raccourcis).
+- Passage des pages aux quatre étages, les plus longues d'abord (Messages, Système, Mails).
+- Recherche des réglages depuis ⌘K à partir du registre.

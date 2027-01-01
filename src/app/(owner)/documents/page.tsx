@@ -1,6 +1,6 @@
 import Link from "@/components/link";
 import { formatAgo, formatDay } from "@/components/format";
-import { ContextChip, Empty, Panel } from "@/components/hud";
+import { ContextChip, Empty, Panel, LinkButton } from "@/components/hud";
 import { ReconfirmIdentity } from "@/components/auth/reconfirm";
 import { RetryImportButton, VaultUploadForm } from "@/components/documents/document-forms";
 import { isRecentAuth } from "@/lib/auth/owner";
@@ -97,13 +97,13 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
         </div>
         <div className="cluster">
           {paperlessUrl && (
-            <a className="lnk" href={paperlessUrl} target="_blank" rel="noreferrer">
-              Ouvrir Paperless →
-            </a>
+            <LinkButton href={paperlessUrl} external>
+              Ouvrir Paperless
+            </LinkButton>
           )}
-          <Link className="lnk" href="/reglages/documents">
-            Réglages →
-          </Link>
+          <LinkButton href="/reglages/documents" icon="settings">
+            Réglages
+          </LinkButton>
         </div>
       </div>
 
@@ -167,11 +167,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
         <button type="submit" className="btn">
           Filtrer
         </button>
-        {Object.values(search).some(Boolean) && (
-          <Link className="lnk" href="/documents">
-            Tout voir
-          </Link>
-        )}
+        {Object.values(search).some(Boolean) && <LinkButton href="/documents">Tout voir</LinkButton>}
       </form>
 
       {/* 29/12/2026 : les documents par projet, puis par sous-dossier. Un projet se replie. */}
@@ -285,17 +281,17 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
         {pages > 1 && (
           <nav className="cluster" aria-label="Pages" style={{ marginTop: 12 }}>
             {page > 1 && (
-              <Link className="lnk" href={hrefWith(search, { page: String(page - 1) })}>
-                ← Précédents
-              </Link>
+              <LinkButton href={hrefWith(search, { page: String(page - 1) })} icon="back">
+                Précédents
+              </LinkButton>
             )}
             <span className="tiny mono muted">
               Page {page} / {pages}
             </span>
             {page < pages && (
-              <Link className="lnk" href={hrefWith(search, { page: String(page + 1) })}>
-                Suivants →
-              </Link>
+              <LinkButton href={hrefWith(search, { page: String(page + 1) })} icon="next">
+                Suivants
+              </LinkButton>
             )}
           </nav>
         )}

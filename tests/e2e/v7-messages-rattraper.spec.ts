@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createCaptureToken, revokeCaptureToken } from "../../src/domains/tasks/capture";
 import { createPool, type Pool } from "../../src/lib/db";
+import { addDays, localDate } from "../../src/lib/time";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
 
@@ -126,7 +127,10 @@ test("période au choix ; un message arrivé pendant la lecture se signale sans 
   await dialog().getByLabel("Du", { exact: true }).fill("2020-01-01");
   await dialog().getByLabel("Au", { exact: true }).fill("2020-01-02");
   await expect(dialog()).toContainText("Aucun message sur cette période.");
-  await dialog().getByRole("combobox", { name: "Période" }).selectOption({ label: "Ce mois" });
+  // D'hier à aujourd'hui, pas « Ce mois » : le 1er du mois juste après minuit, les messages d'il y a une heure
+  // sont du mois d'avant.
+  await dialog().getByLabel("Du", { exact: true }).fill(addDays(localDate(), -1));
+  await dialog().getByLabel("Au", { exact: true }).fill(localDate());
   await expect(dialog().getByRole("status").first()).toContainText("reçus");
 
   // Téléphone, thème sombre.

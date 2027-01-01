@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { createPerson } from "../../src/domains/crm/people";
+import { setPhoto } from "../../src/domains/crm/photos";
 import { createCaptureToken, revokeCaptureToken } from "../../src/domains/tasks/capture";
 import { createPool, type Pool } from "../../src/lib/db";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
@@ -12,6 +14,9 @@ test.describe.configure({ mode: "serial" });
 
 let page: Page;
 let pool: Pool;
+let lou: string | undefined;
+/** Une image fictive d'un pixel, pour la photo d'une fiche. */
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 let tokenId = "";
 let threads: string[] = [];
 const capture = async (name: string) => {
@@ -55,6 +60,9 @@ test.beforeAll(async ({ browser }) => {
     });
     expect(response.ok()).toBe(true);
   };
+  // Une seule fiche « Lou Fictive », avec une photo : elle prend la place de l'initiale dans la mosaïque du groupe.
+  lou = (await createPerson(pool, { givenName: "Lou", familyName: "Fictive", inICloud: false }, "owner")).id;
+  await setPhoto(pool, { id: lou, bytes: PNG }, "owner");
   await send("WhatsApp", { id: "f-equipe", type: "group", title: "Équipe (e2e-16b)" }, ["Zoé Fictive", "Ada Fictive", "Lou Fictive"]);
   await send("Messenger", { id: "f-ada", type: "single", title: "Ada (e2e-16b)" }, ["Ada Fictive"]);
   await send("Instagram", { id: "f-lou", type: "single", title: "Lou (e2e-16b)" }, ["Lou Fictive"]);
@@ -67,6 +75,7 @@ test.afterAll(async () => {
   await pool
     ?.query("DELETE FROM message_accounts WHERE id IN (SELECT account_id FROM message_threads WHERE id = ANY($1))", [threads])
     .catch(() => {});
+  if (lou) await pool?.query("UPDATE items SET archived_at = now() WHERE id = $1", [lou]).catch(() => {});
   if (tokenId) await revokeCaptureToken(pool, tokenId, "owner").catch(() => {});
   await pool?.end();
   await page?.context().close();
@@ -112,10 +121,15 @@ test("retrouvés au retour de Contacts ; un lien direct ouvre une conversation f
 });
 
 test("le portrait d'un groupe : qui y a écrit, dans la liste, l'en-tête et les bulles ; téléphone en sombre", async () => {
-  await expect(rows().filter({ hasText: "Équipe" }).locator(".avatar-tile")).toHaveText(["A", "L", "Z"]);
+  // Lou a une fiche avec photo : sa tuile montre la photo ; Ada et Zoé, sans fiche, gardent leur initiale.
+  const tiles = rows().filter({ hasText: "Équipe" }).locator(".avatar-tile");
+  await expect(tiles).toHaveText(["A", "", "Z"]);
+  await expect(tiles.nth(1).locator("img")).toHaveAttribute("src", new RegExp(`^/api/people/${lou}/photo`));
+  await expect(tiles.nth(1).locator("img")).toHaveJSProperty("complete", true);
   await rows().filter({ hasText: "Équipe" }).click();
   await expect(page.getByText("Ont écrit récemment : Ada Fictive, Lou Fictive, Zoé Fictive")).toBeVisible();
   await expect(page.getByRole("log", { name: /Équipe/ }).locator(".msg-author .avatar")).toHaveCount(3);
+  await expect(page.getByRole("log", { name: /Équipe/ }).locator(".msg-author .avatar img")).toHaveCount(1);
   await capture("groupe");
   await expectNoA11yViolations(page);
   await page.setViewportSize({ width: 390, height: 844 });
