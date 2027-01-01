@@ -68,6 +68,13 @@ export default defineConfig({
     { name: "lot-3", testMatch: "lot-03.spec.ts", dependencies: ["lot-2"], use: { ...devices["Desktop Chrome"] } },
     { name: "lot-4", testMatch: "lot-04.spec.ts", dependencies: ["lot-3"], use: { ...devices["Desktop Chrome"] } },
     { name: "lot-5", testMatch: "lot-05.spec.ts", dependencies: ["lot-4"], use: { ...devices["Desktop Chrome"] } },
+    // Archive Strava déposée dans la page (31/12/2026) : le .zip s'ouvre dans le navigateur, import par lots.
+    {
+      name: "sport-archive-strava",
+      testMatch: "sport-archive-strava.spec.ts",
+      dependencies: ["socle"],
+      use: { ...devices["Desktop Chrome"] },
+    },
     { name: "lot-6", testMatch: "lot-06.spec.ts", dependencies: ["lot-5"], use: { ...devices["Desktop Chrome"] } },
     { name: "lot-7", testMatch: "lot-07.spec.ts", dependencies: ["lot-6"], use: { ...devices["Desktop Chrome"] } },
     { name: "lot-8", testMatch: "lot-08.spec.ts", dependencies: ["lot-7"], use: { ...devices["Desktop Chrome"] } },

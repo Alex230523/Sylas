@@ -1,6 +1,7 @@
 import Link from "@/components/link";
 import { formatAgo, formatDay } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
+import { StravaArchiveImport } from "@/components/sport/import-archive";
 import { ActivityFilesImport } from "@/components/sport/import-files";
 import { stravaStatus } from "@/connectors/sport-accounts";
 import { localDate } from "@/lib/time";
@@ -124,12 +125,13 @@ export default async function ImportRunsPage() {
         <Panel id="archive" title="Archive Strava complète" span={6}>
           <div className="stack">
             <p className="tiny soft">
-              Tout ton historique, avec les traces : Strava › Réglages › Mon compte › « Télécharger vos données ». L&apos;archive pèse
-              souvent plusieurs centaines de Mo : elle se lit sur le Mac de SYLAS, par une commande, avec un essai avant d&apos;écrire.
+              Tout ton historique, avec les traces : Strava › Réglages › Mon compte › « Télécharger vos données ». Dépose le
+              <span className="mono"> .zip</span> reçu par mail : il est ouvert sur cet appareil, seules les activités choisies partent vers
+              SYLAS. Un nouvel import ne double rien.
             </p>
-            <p className="tiny">
-              Pas à pas : <span className="mono">docs/runbooks/importer-archive-strava.md</span>. Pour les courses, ajoute{" "}
-              <span className="mono">--sports running</span>.
+            <StravaArchiveImport sports={SPORT_IDS.map((s) => ({ id: s, label: SPORTS[s].label }))} />
+            <p className="tiny soft">
+              Sur le Mac de SYLAS, la commande reste possible : <span className="mono">docs/runbooks/importer-archive-strava.md</span>.
             </p>
           </div>
         </Panel>
