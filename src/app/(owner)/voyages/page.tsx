@@ -1,5 +1,6 @@
 import Link from "@/components/link";
 import { Suspense } from "react";
+import { AddMenu } from "@/components/add-menu";
 import { Empty, Panel } from "@/components/hud";
 import { TripForm } from "@/components/memory/trip-forms";
 import { FicheButton, FicheHost } from "@/components/today/fiche-dialog";
@@ -103,12 +104,17 @@ export default async function TravelPage() {
 
   return (
     <div className="stack">
-      <div>
-        <h1 className="page-title">Voyages</h1>
-        <p className="page-intro">
-          Prépare, vis et garde chaque voyage : itinéraire, billets, budget, checklist, puis les photos d&apos;Immich, les pins de la carte
-          et le carnet que Claude t&apos;écrit à la fin.
-        </p>
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div>
+          <h1 className="page-title">Voyages</h1>
+          <p className="page-intro">
+            Prépare, vis et garde chaque voyage : itinéraire, billets, budget, checklist, puis les photos d&apos;Immich, les pins de la
+            carte et le carnet que Claude t&apos;écrit à la fin.
+          </p>
+        </div>
+        <AddMenu
+          entries={[{ id: "nouveau", label: "Nouveau voyage", title: "Nouveau voyage", wide: true, content: <TripForm today={today} /> }]}
+        />
       </div>
       {!immich.connected && (
         <p className="alert" data-tone="warning">
@@ -230,9 +236,6 @@ export default async function TravelPage() {
               )}
             </div>
           )}
-        </Panel>
-        <Panel id="nouveau" title="Nouveau voyage" span={12}>
-          <TripForm today={today} />
         </Panel>
       </div>
       <FicheHost kinds={["voyage"]} />

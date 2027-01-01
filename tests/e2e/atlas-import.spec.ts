@@ -10,6 +10,7 @@ import { saveTrack } from "../../src/domains/sport/treks";
 import { archiveItem, createItem } from "../../src/lib/items/items";
 import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
+import { closeWindow, openOnly } from "./fenetres";
 
 /**
  * Atlas (24/12/2026), parcours « Importer » : de la carte au bouton Importer,
@@ -531,7 +532,14 @@ test("souhaits : ajouter, comparer, détailler, en faire un voyage", async () =>
     await expectNoA11yViolations(page);
 
     const form = page.getByRole("form", { name: "Ajouter un souhait" });
-    const add = async (name: string, days: string, budget: string, saved = "") => {
+    const add = async (name: string, days: string, budget: string, saved = "", first = false) => {
+      // Le formulaire s'ouvre dans une fenêtre, qui se referme une fois le souhait ajouté.
+      await openOnly(page, "Ajouter un souhait");
+      if (first) {
+        await form.getByLabel("Priorité").selectOption("1");
+        await form.getByLabel("Saison").selectOption("autumn");
+        await form.getByLabel("Année visée").fill("2028");
+      }
       await form.getByLabel("Lieu").fill(name);
       await form.getByLabel("Pays").selectOption("JP");
       await form.getByLabel("Durée (jours)").fill(days);
@@ -540,12 +548,11 @@ test("souhaits : ajouter, comparer, détailler, en faire un voyage", async () =>
       await form.getByRole("button", { name: "Ajouter le souhait" }).click();
       await expect(page.locator("#comparer").getByRole("link", { name })).toBeVisible();
     };
-    await form.getByLabel("Priorité").selectOption("1");
-    await form.getByLabel("Saison").selectOption("autumn");
-    await form.getByLabel("Année visée").fill("2028");
-    await add("Kyoto Fictive", "10", "2 500", "500");
+    await add("Kyoto Fictive", "10", "2 500", "500", true);
     // Le formulaire repart vide après un ajout.
+    await openOnly(page, "Ajouter un souhait");
     await expect(form.getByLabel("Lieu")).toHaveValue("");
+    await closeWindow(page);
     await add("Oslo Fictive", "3", "900");
 
     const table = page.locator("#comparer table");
@@ -619,6 +626,7 @@ test("souhait : un lien et un compagnon gardés sur la fiche, le compagnon suit 
     ).rows.map((r) => r.id);
   try {
     await page.goto("/voyages/souhaits");
+    await openOnly(page, "Ajouter un souhait");
     const form = page.getByRole("form", { name: "Ajouter un souhait" });
     await form.getByLabel("Lieu").fill("Lisbonne Fictive");
     await form.getByRole("button", { name: "Ajouter le souhait" }).click();
@@ -685,6 +693,7 @@ test("souhaits : la colonne Agenda dit si la durée voulue tient dans la périod
   let tripId: string | null = null;
   try {
     await page.goto("/voyages/souhaits");
+    await openOnly(page, "Ajouter un souhait");
     const form = page.getByRole("form", { name: "Ajouter un souhait" });
     await form.getByLabel("Lieu").fill("Madère Fictive");
     await form.getByLabel("Saison").selectOption("summer");
@@ -739,6 +748,7 @@ test("souhait : une tâche créée sur la fiche rejoint la checklist du voyage",
     ).rows.map((r) => r.id);
   try {
     await page.goto("/voyages/souhaits");
+    await openOnly(page, "Ajouter un souhait");
     const form = page.getByRole("form", { name: "Ajouter un souhait" });
     await form.getByLabel("Lieu").fill("Naxos Fictive");
     await form.getByRole("button", { name: "Ajouter le souhait" }).click();
@@ -791,6 +801,7 @@ test("souhait : un document relié depuis la fiche, puis délié ; jamais un doc
   );
   try {
     await page.goto("/voyages/souhaits");
+    await openOnly(page, "Ajouter un souhait");
     const form = page.getByRole("form", { name: "Ajouter un souhait" });
     await form.getByLabel("Lieu").fill("Paros Fictive");
     await form.getByRole("button", { name: "Ajouter le souhait" }).click();

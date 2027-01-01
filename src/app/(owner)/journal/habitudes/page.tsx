@@ -1,3 +1,4 @@
+import { AddMenu } from "@/components/add-menu";
 import { Empty, Panel } from "@/components/hud";
 import { HabitEditor, HabitForm } from "@/components/journal/journal-forms";
 import { formatDay } from "@/components/format";
@@ -23,17 +24,33 @@ export default async function HabitsPage() {
 
   return (
     <div className="stack">
-      <div>
-        <h1 className="page-title">Habitudes</h1>
-        <p className="page-intro">
-          Coche-les dans le journal du jour. Une habitude reliée à une règle se coche seule (une séance, une nuit assez longue, des pas) ;
-          si tu la décoches, elle le reste.
-        </p>
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div>
+          <h1 className="page-title">Habitudes</h1>
+          <p className="page-intro">
+            Coche-les dans le journal du jour. Une habitude reliée à une règle se coche seule (une séance, une nuit assez longue, des pas) ;
+            si tu la décoches, elle le reste.
+          </p>
+        </div>
+        <AddMenu
+          entries={[
+            {
+              id: "ajouter",
+              label: "Ajouter une habitude",
+              title: "Ajouter une habitude",
+              wide: true,
+              content: <HabitForm sports={sports} />,
+            },
+          ]}
+        />
       </div>
       <div className="g">
         {board.length === 0 && (
           <Panel id="vide" title="Habitudes" span={12}>
-            <Empty>Aucune habitude pour l&apos;instant. Ajoute la première ci-dessous, ou importe le Habits Tracker de Notion.</Empty>
+            <Empty>
+              Aucune habitude pour l&apos;instant. Ajoute la première avec « + Ajouter une habitude », ou importe le Habits Tracker de
+              Notion.
+            </Empty>
           </Panel>
         )}
         {board.map((h, i) => (
@@ -78,9 +95,6 @@ export default async function HabitsPage() {
             </div>
           </Panel>
         ))}
-        <Panel id="ajouter" title="Ajouter une habitude" span={12}>
-          <HabitForm sports={sports} />
-        </Panel>
       </div>
     </div>
   );

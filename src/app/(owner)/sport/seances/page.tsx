@@ -1,7 +1,8 @@
+import { AddMenu } from "@/components/add-menu";
 import Link from "@/components/link";
 import { SportOverviewTabs } from "@/components/sport/sub-tabs";
 import { formatDay, formatTime } from "@/components/format";
-import { Empty, Panel } from "@/components/hud";
+import { Empty } from "@/components/hud";
 import { WorkoutForm } from "@/components/sport/workout-forms";
 import { addDays, localDate, localTime } from "@/lib/time";
 import { formatDistance, formatDuration, formatPace, SPORT_IDS, SPORTS, sportLabel } from "@/domains/sport/format";
@@ -35,9 +36,29 @@ export default async function WorkoutsPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="stack">
-      <div>
-        <h1 className="page-title">Séances</h1>
-        <p className="page-intro">Toutes tes séances, les plus récentes d&apos;abord. Ouvre une séance pour la corriger ou la relier.</p>
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div>
+          <h1 className="page-title">Séances</h1>
+          <p className="page-intro">Toutes tes séances, les plus récentes d&apos;abord. Ouvre une séance pour la corriger ou la relier.</p>
+        </div>
+        <AddMenu
+          entries={[
+            {
+              id: "ajouter",
+              label: "Ajouter une séance",
+              title: "Ajouter une séance",
+              wide: true,
+              content: (
+                <WorkoutForm
+                  sports={sports}
+                  routines={routines.map((r) => ({ id: r.id, label: r.name }))}
+                  today={today}
+                  now={localTime(new Date())}
+                />
+              ),
+            },
+          ]}
+        />
       </div>
 
       <SportOverviewTabs current="journal" />
@@ -127,15 +148,6 @@ export default async function WorkoutsPage({ searchParams }: { searchParams: Pro
           </div>
         )}
       </section>
-
-      <Panel id="ajouter" title="Ajouter une séance" span={12}>
-        <WorkoutForm
-          sports={sports}
-          routines={routines.map((r) => ({ id: r.id, label: r.name }))}
-          today={today}
-          now={localTime(new Date())}
-        />
-      </Panel>
     </div>
   );
 }

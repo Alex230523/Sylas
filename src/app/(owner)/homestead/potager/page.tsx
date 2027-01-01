@@ -1,3 +1,4 @@
+import { AddMenu } from "@/components/add-menu";
 import { Empty, Panel } from "@/components/hud";
 import { plantChoices } from "@/components/homestead/choices";
 import { PlantForm, RemoveButton } from "@/components/homestead/forms";
@@ -27,9 +28,22 @@ export default async function GardenPage() {
 
   return (
     <div className="stack">
-      <div>
-        <h1 className="page-title">Potager</h1>
-        <p className="page-intro">Quand semer, planter et récolter. Au début de chaque mois, SYLAS en fait des tâches.</p>
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div>
+          <h1 className="page-title">Potager</h1>
+          <p className="page-intro">Quand semer, planter et récolter. Au début de chaque mois, SYLAS en fait des tâches.</p>
+        </div>
+        <AddMenu
+          entries={[
+            {
+              id: "ajouter",
+              label: "Ajouter une plante",
+              title: "Ajouter une plante",
+              wide: true,
+              content: <PlantForm choices={choices} />,
+            },
+          ]}
+        />
       </div>
       <div className="g">
         <Panel id="ce-mois" title={`En ${MONTHS[month - 1]}`} span={4}>
@@ -95,10 +109,7 @@ export default async function GardenPage() {
             </div>
           )}
         </Panel>
-        <Panel id="ajouter" title="Ajouter une plante" span={6}>
-          <PlantForm choices={choices} />
-        </Panel>
-        <Panel id="plantes" title="Plantes" span={6}>
+        <Panel id="plantes" title="Plantes" span={12}>
           {plants.length === 0 ? (
             <Empty>La liste est vide.</Empty>
           ) : (
