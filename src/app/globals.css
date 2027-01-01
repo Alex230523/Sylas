@@ -13771,3 +13771,38 @@ strong.pw-amount {
   white-space: nowrap;
   color: var(--text-soft);
 }
+
+/* Les quatre étages d'une page de réglage (01/01/2027) : un titre discret, puis ses panneaux. */
+.settings-stage {
+  display: grid;
+  gap: 12px;
+}
+.settings-stage-title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+  color: var(--text-soft);
+}
+.settings-advanced > summary {
+  min-height: 44px;
+  align-items: center;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--panel);
+  cursor: pointer;
+}
+.settings-advanced > summary {
+  list-style: none;
+}
+.settings-advanced > summary::-webkit-details-marker {
+  display: none;
+}
+.settings-advanced > summary::before {
+  content: "▸";
+}
+.settings-advanced[open] > summary::before {
+  content: "▾";
+}
