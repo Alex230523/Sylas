@@ -105,3 +105,17 @@ export async function readZipEntry(file: Blob, entry: ZipEntry, maxBytes: number
   }
   return out;
 }
+
+/**
+ * Le contenu d'un GROS fichier de l'archive, en flux (01/01/2027, `export.xml` de l'app Santé : plusieurs
+ * centaines de Mo) : rien n'est gardé en mémoire, l'appelant lit morceau par morceau.
+ */
+export async function streamZipEntry(file: Blob, entry: ZipEntry): Promise<ReadableStream<Uint8Array>> {
+  const head = await view(file, entry.offset, entry.offset + 30);
+  if (head.byteLength < 30 || head.getUint32(0, true) !== 0x04034b50) throw broken();
+  const from = entry.offset + 30 + head.getUint16(26, true) + head.getUint16(28, true);
+  const raw = file.slice(from, from + entry.compressedSize).stream();
+  if (entry.method === 0) return raw;
+  if (entry.method !== 8) throw new Error("compression non reconnue");
+  return raw.pipeThrough(new DecompressionStream("deflate-raw"));
+}

@@ -148,6 +148,7 @@ const ACTIONS = {
   "health.device.remove": health.removeDeviceAction,
   "health.device.erase_data": health.eraseOriginAction,
   "health.import.run": health.importFileAction,
+  "health.apple_export.import": health.importAppleExportAction,
   "health.observation.add": health.addObservationAction,
   "health.observation.remove": health.removeObservationAction,
   "health.sleep_environment.save": health.saveSleepEnvironmentAction,
