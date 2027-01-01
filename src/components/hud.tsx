@@ -113,6 +113,7 @@ export function Avatar({
   photo,
   channel,
   members,
+  memberPhotos,
   size = 40,
 }: {
   name: string;
@@ -120,6 +121,8 @@ export function Avatar({
   channel?: string | null;
   /** Les noms des membres d'un groupe, pour la mosaïque. */
   members?: readonly string[];
+  /** Les photos des membres qui ont une fiche, par nom ; les autres gardent leur initiale. */
+  memberPhotos?: Readonly<Record<string, string>>;
   size?: 24 | 32 | 36 | 40 | 44 | 48 | 56 | 72;
 }) {
   const key = channel?.toLocaleLowerCase("fr").replace(/\s+/g, "") ?? null;
@@ -131,7 +134,12 @@ export function Avatar({
         <span className="avatar-tiles">
           {group.slice(0, group.length > 3 ? 2 : 3).map((member, i) => (
             <span key={`${member}-${i}`} className="avatar-tile">
-              {initials(member).slice(0, 1)}
+              {memberPhotos?.[member] ? (
+                // eslint-disable-next-line @next/next/no-img-element -- une photo servie par SYLAS, déjà à la bonne taille
+                <img src={memberPhotos[member]} alt="" width={size} height={size} loading="lazy" decoding="async" />
+              ) : (
+                initials(member).slice(0, 1)
+              )}
             </span>
           ))}
           {group.length > 3 && <span className="avatar-tile avatar-more">+{group.length - 2}</span>}

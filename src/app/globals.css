@@ -7751,6 +7751,26 @@ tr[aria-current="true"] td {
   color: var(--text);
   box-shadow: 0 20px 48px rgba(16, 24, 40, 0.18);
 }
+.sheet.wide {
+  width: min(760px, calc(100vw - 32px));
+}
+/* Bouton « + Ajouter » d'une page (add-menu.tsx) : le menu s'ouvre sous le bouton, aligné à droite. */
+.add-menu {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.add-menu-list {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 260px;
+}
+.add-menu-list [role="menuitem"] {
+  min-height: 44px;
+  text-decoration: none;
+}
 .sheet::backdrop {
   background: rgba(17, 24, 39, 0.35);
 }
