@@ -1,3 +1,4 @@
+import { AppleExportImport } from "@/components/health/apple-export-import";
 import Link from "@/components/link";
 import { formatTime } from "@/components/format";
 import { ReconfirmIdentity } from "@/components/auth/reconfirm";
@@ -54,6 +55,26 @@ export default async function ImportPage() {
           </Link>
         </div>
       </div>
+
+      <section className="panel stack" aria-labelledby="t-apple">
+        <h2 id="t-apple" className="lbl">
+          <span>Tout l&apos;historique de l&apos;app Santé d&apos;Apple</span>
+        </h2>
+        <p className="tiny soft">
+          Sur l&apos;iPhone : app Santé, ta photo en haut à droite, « Exporter toutes les données de santé ». Envoie l&apos;archive sur ce
+          Mac, puis choisis-la ici. Elle ne quitte pas cet appareil : le navigateur l&apos;ouvre et n&apos;envoie à SYLAS que les pas,
+          l&apos;énergie active, les mesures du corps, le cœur et les séances de sport avec leur tracé.
+        </p>
+        <AppleExportImport />
+        <ul className="list tiny soft" style={{ gap: 4 }}>
+          <li>Rejouable : importer deux fois ne double rien.</li>
+          <li>
+            Un jour qui a déjà sa valeur (reçue par l&apos;envoi de chaque jour) la garde : l&apos;historique ne remplit que les trous.
+          </li>
+          <li>Une séance déjà là (envoi quotidien, archive Strava) n&apos;est pas doublée : elle est seulement complétée.</li>
+          <li>Pas et énergie : quand plusieurs sources se recouvrent un même jour, la plus complète est gardée, jamais leur somme.</li>
+        </ul>
+      </section>
 
       <section className="panel stack" aria-labelledby="t-import">
         <h2 id="t-import" className="lbl">
