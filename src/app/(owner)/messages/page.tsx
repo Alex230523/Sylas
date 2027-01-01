@@ -26,7 +26,7 @@ import { CATEGORY_SECTIONS, listCategories } from "@/domains/mail/categories";
 import { isProjectContext } from "@/lib/contexts/projects";
 import { RememberedDetails } from "@/components/mail/remembered-details";
 import { MessagesLayout } from "@/components/messages/layout";
-import { photosOf } from "@/domains/crm/photos";
+import { photosByName, photosOf } from "@/domains/crm/photos";
 import { groupPortraits } from "@/domains/messages/portraits";
 import { buildRecap, RECAP_PERIODS, type RecapPeriod } from "@/domains/messages/recap";
 
@@ -90,6 +90,12 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
       threads.threads.filter((t) => t.kind !== "direct" && !t.privateMode).map((t) => t.id),
     ),
   ]);
+  // Mosaïque d'un groupe : la photo d'un auteur quand une seule fiche porte son nom ; sinon son initiale.
+  const faces = await photosByName(db, [...portraits.values()].flat());
+  const facesOf = (members: string[] | undefined) => {
+    const found = Object.fromEntries((members ?? []).flatMap((m) => (faces.has(m) ? [[m, faces.get(m)!]] : [])));
+    return Object.keys(found).length ? found : undefined;
+  };
   const teamUrl = (slack?.config as { teamUrl?: unknown } | undefined)?.teamUrl;
   const slackLinks =
     typeof teamUrl === "string" && teamUrl.startsWith("https://")
@@ -112,6 +118,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
       person: names.get(row.personId ?? ""),
       photo: row.kind === "dm" && !row.privateMode ? photos.get(row.personId ?? "") : undefined,
       members: portraits.get(row.threadId ?? ""),
+      memberPhotos: facesOf(portraits.get(row.threadId ?? "")),
       context: contexts.find((c) => c.id === row.contextId)?.label,
       otherContexts: row.otherProjects?.flatMap((id) => contexts.find((c) => c.id === id)?.label ?? []),
       age: formatAgo(new Date(row.received)),
@@ -176,6 +183,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
       title: c.title,
       photo: items.find((i) => i.key === c.key)?.photo ?? null,
       members: items.find((i) => i.key === c.key)?.members ?? [],
+      memberPhotos: items.find((i) => i.key === c.key)?.memberPhotos,
       platform: c.platform,
       group: c.group,
       lastAt: c.lastAt.toISOString(),

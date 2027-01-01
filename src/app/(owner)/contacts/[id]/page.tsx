@@ -3,7 +3,7 @@ import { SourceLinks } from "@/components/transform/source-links";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { formatAgo, formatDateTime, formatDay, formatDayLong } from "@/components/format";
-import { Avatar, ContextChip, Empty, Panel, TabLinks, Tag } from "@/components/hud";
+import { Avatar, ContextChip, Empty, LinkButton, Panel, TabLinks, Tag } from "@/components/hud";
 import { FavoriteButton } from "@/components/crm/favorite-button";
 import { LinkManager } from "@/components/items/link-manager";
 import { PersonPhoto } from "@/components/crm/person-photo";
@@ -499,8 +499,8 @@ export default async function PersonPage({
             <ActivityList facts={shown} contextLabel={contextLabel} personId={person.id} />
           )}
           {!all && activityData.facts.length > shown.length && (
-            <p className="tiny">
-              <Link href={here({ onglet: "activite" })}>Voir plus ({activityData.facts.length}) →</Link>
+            <p className="row-end">
+              <LinkButton href={here({ onglet: "activite" })}>Voir plus ({activityData.facts.length})</LinkButton>
             </p>
           )}
           <hr className="divider" />
@@ -570,8 +570,8 @@ export default async function PersonPage({
             {interactionList(notedMessages.slice(0, tab === "echanges" ? 200 : 5))}
           </section>
         )}
-        <p className="tiny muted">
-          <Link href={"/messages?contact=" + person.id}>Messages de ce contact →</Link>
+        <p className="row-end">
+          <LinkButton href={"/messages?contact=" + person.id}>Messages de ce contact</LinkButton>
         </p>
       </div>
     </Panel>
@@ -841,8 +841,8 @@ export default async function PersonPage({
           ))}
         </ol>
       )}
-      <p className="tiny muted" style={{ marginTop: 8 }}>
-        <Link href="/contacts/doublons">Chercher des doublons →</Link>
+      <p className="row-end">
+        <LinkButton href="/contacts/doublons">Chercher des doublons</LinkButton>
       </p>
     </Panel>
   );
@@ -911,8 +911,8 @@ export default async function PersonPage({
             <Panel id="a-completer" title="À compléter" aside={<b>{questions.total}</b>}>
               <CompletionQueue items={questions.items} showPerson={false} label="Questions sur cette fiche" empty="Rien à compléter." />
               {questions.total > questions.items.length && (
-                <p className="tiny muted">
-                  <Link href="/contacts/a-completer">Toute la file →</Link>
+                <p className="row-end">
+                  <LinkButton href="/contacts/a-completer">Toute la file</LinkButton>
                 </p>
               )}
             </Panel>

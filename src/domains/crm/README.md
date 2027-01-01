@@ -79,7 +79,7 @@ TypeScript pur comme tout le cœur (ADR 0002). Le module parle à iCloud à trav
 
 **Communication V7, étape 14C** (migration `202612250949_contacts_operations_proches`) : une opération reliée est un `item_links` « Concerne » (aucune copie) ; `crm_person_transaction_refusals` retient les propositions écartées ; `crm_person_facts.linked_person_id` mène d'un proche noté à sa fiche. Les IBAN sont comparés déchiffrés dans l'application, jamais dans une requête SQL.
 
-**Communication V7, étape 14B**, `photos.ts` (migration `202612242342_contacts_photos`) : `crm_person_photos` (une photo par provenance, 2 Mo au plus, empreinte dans l'adresse) et `crm_people.photo_read` (vCard déjà relue pour sa photo).
+**Communication V7, étape 14B**, `photos.ts` (migration `202612242342_contacts_photos`) : `crm_person_photos` (une photo par provenance, 2 Mo au plus, empreinte dans l'adresse) et `crm_people.photo_read` (vCard déjà relue pour sa photo). `photosByName` donne la photo d'un nom exact pour le portrait d'un groupe de Messages, seulement quand une seule fiche porte ce nom.
 
 **Communication V7, étape 04** (migration `202612211243_annuaire_contacts`) : `crm_people.favorite_at` (favori, épinglé dans l'ordre), `crm_directory_settings` (une ligne : grille ou liste, tri, colonnes, champs des cartes), `crm_lists` et `crm_list_members` (listes manuelles ; une liste dynamique garde sa règle et se recalcule à la lecture). Supprimer une liste ne supprime aucun contact.
 

@@ -59,6 +59,7 @@ Ce fichier est la **source commune** des règles : `CLAUDE.md` l'importe, les au
 
 - Design system « clair et calme » de [docs/DESIGN.md](docs/DESIGN.md) : classes de `src/app/globals.css`, composants de `src/components/hud.tsx`. Pas de bibliothèque d'interface.
 - Accessibilité : WCAG 2.2 AA (axe dans les tests de bout en bout), un `h1` par page, focus visible, cibles de 44 px.
+- Un lien qui est seul (raccourci d'en-tête, saut dans la page, retour, « tout voir », « en ajouter ») est un bouton : `LinkButton` (rangée : `LinkButtons`) de `src/components/hud.tsx`. Jamais `className="lnk"` ni de flèche « → » ou « ← » dans un libellé de lien (icône `next` ou `back` du bouton). Restent des liens texte : le nom d'une ligne qui ouvre sa fiche et un mot dans une phrase. `tests/unit/liens-boutons.test.ts` le vérifie ; ses plafonds ne font que baisser.
 - Formulaires : `onSubmit={submitHandler(fn)}` (src/components/forms.ts), jamais `action={fn}` qui vide les champs après une erreur.
 - Heures : toujours celles de Bruxelles. Un écran affiche une heure par `src/components/format.ts` et lit un champ `datetime-local` par `fromDateTimeInput`, jamais par le fuseau de l'appareil ; une requête reçoit « aujourd'hui » en paramètre (`localDate()` de `src/lib/time.ts`), jamais `current_date`. `tests/unit/format-fuseau.test.ts` le vérifie.
 - Une page qui échoue affiche `ErrorScreen` (`error.tsx` de son espace) : aucun détail technique à l'écran, seulement la référence du journal.
@@ -69,3 +70,4 @@ Ce fichier est la **source commune** des règles : `CLAUDE.md` l'importe, les au
 - Tests ajoutés pour tout comportement nouveau (unitaires pour le pur, intégration pour la base, bout en bout pour les parcours).
 - Documentation à jour dans la même pull request : README du dossier, cahier des charges du module, runbook, ADR si une décision change.
 - Pas de données personnelles réelles dans le code ni les tests (exemples fictifs, domaines `example.test`).
+- Un repère qui vient de la loi ou d'un contrat (plafond, taux, délai, seuil) est ajouté au registre [docs/VEILLE-LEGALE.md](docs/VEILLE-LEGALE.md) dans la même pull request, avec sa source officielle et la date du relevé : il est relu chaque janvier ([ADR 0084](docs/decisions/0084-veille-legale-de-janvier.md)).

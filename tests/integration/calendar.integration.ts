@@ -25,6 +25,7 @@ import { listOutboxAttention, retryOutboxEntry } from "@/domains/calendar/outbox
 import { createTask, getTask, listTasks, listUnscheduledTasks } from "@/domains/tasks/tasks";
 import { prepareUpcomingEvents } from "@/automations/event-preparation";
 import { planTaskInCalendar, unplanTask } from "@/automations/plan-task";
+import { eventNature, eventToTask, taskToEvent } from "@/automations/event-task";
 import { assignTaskToFlow, createFlowBlock } from "@/domains/calendar/flow";
 import { getAction } from "@/actions/registry";
 import { icloudCalDavConnector } from "@/connectors/icloud-caldav";
@@ -349,6 +350,77 @@ describe("tâches et agenda", () => {
     expect((await listUnscheduledTasks(db.pool, "2026-12-17")).map((t) => t.id)).toContain(task.id);
     // Une IA ne réorganise pas l'agenda seule (ADR 0050).
     expect(getAction("tasks.unplan").agents).toBe("validation");
+  });
+
+  it("transforme un événement en tâche : il reste en place et devient son créneau ; une série ou une journée entière refuse", async () => {
+    const event = await createLocalEvent(
+      db.pool,
+      {
+        title: "Appeler le plombier (nature)",
+        notes: "Fuite sous l'évier",
+        startDate: "2027-02-02",
+        startTime: "14:00",
+        durationMinutes: 30,
+      },
+      "owner",
+    );
+    expect(await eventNature(db.pool, event.id)).toEqual({ kind: "event", convertible: true });
+    const { task } = await eventToTask(db.pool, event.id, "owner");
+    expect(task).toMatchObject({
+      title: "Appeler le plombier (nature)",
+      notes: "Fuite sous l'évier",
+      plannedOn: "2027-02-02",
+      estimateMinutes: 30,
+    });
+    // L'événement n'a pas bougé : même créneau, toujours là, et c'est maintenant le créneau de la tâche.
+    const after = (await getCalendarEvent(db.pool, event.id))!;
+    expect(after.start.toISOString()).toBe(event.start.toISOString());
+    expect(await eventNature(db.pool, event.id)).toEqual({ kind: "task", taskId: task.id });
+    await expect(eventToTask(db.pool, event.id, "owner")).rejects.toMatchObject({ code: "CONFLICT" });
+
+    const day = await createLocalEvent(
+      db.pool,
+      { title: "Congé (nature)", allDay: true, startDate: "2027-02-03", startTime: null },
+      "owner",
+    );
+    expect(await eventNature(db.pool, day.id)).toMatchObject({ kind: "event", convertible: false });
+    await expect(eventToTask(db.pool, day.id, "owner")).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+
+  it("transforme une tâche en événement : son créneau redevient un événement, la tâche est archivée et reste reliée", async () => {
+    const task = await createTask(
+      db.pool,
+      { title: "Préparer le dossier (nature)", notes: "Pièces à joindre", estimateMinutes: 60 },
+      "owner",
+    );
+    const { event: slot } = await planTaskInCalendar(db.pool, task.id, { date: "2027-02-04", time: "10:00" }, "owner");
+    const { event, archivedTaskId } = await taskToEvent(db.pool, task.id, null, "owner", new Date("2027-01-01T10:00:00Z"));
+    expect(event.id).toBe(slot.id);
+    expect(archivedTaskId).toBe(task.id);
+    expect(await eventNature(db.pool, event.id)).toEqual({ kind: "event", convertible: true });
+    // Jamais supprimée : archivée, et l'événement dit d'où il vient.
+    expect((await db.pool.query(`SELECT archived_at IS NOT NULL AS archived FROM items WHERE id = $1`, [task.id])).rows[0]).toEqual({
+      archived: true,
+    });
+    expect((await listLinks(db.pool, event.id)).map((l) => [l.relation, l.item.id])).toContainEqual(["created_from", task.id]);
+    // Et l'inverse marche à nouveau : l'événement redevient une tâche (neuve), au même créneau.
+    const back = await eventToTask(db.pool, event.id, "owner");
+    expect(back.task.id).not.toBe(task.id);
+    expect(back.task.plannedOn).toBe("2027-02-04");
+
+    // Sans créneau : un jour et une heure sont demandés, puis l'événement est créé.
+    const loose = await createTask(db.pool, { title: "Sans créneau (nature)" }, "owner");
+    await expect(taskToEvent(db.pool, loose.id, null, "owner")).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    const created = await taskToEvent(db.pool, loose.id, { date: "2027-02-05", time: "09:00", durationMinutes: 45 }, "owner");
+    expect(created.event).toMatchObject({ title: "Sans créneau (nature)" });
+    expect(created.event.end.getTime() - created.event.start.getTime()).toBe(45 * 60_000);
+
+    // Une tâche répétée ou avec des sous-tâches ouvertes ne se transforme pas : rien ne serait perdu en route.
+    const parent = await createTask(db.pool, { title: "Parent (nature)" }, "owner");
+    await createTask(db.pool, { title: "Enfant (nature)", parentTaskId: parent.id }, "owner");
+    await expect(taskToEvent(db.pool, parent.id, { date: "2027-02-06", time: "09:00" }, "owner")).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
   });
 
   it("crée les tâches de préparation d'un match à venir", async () => {

@@ -716,6 +716,38 @@ code.mono {
   padding: 4px 10px;
   font-size: 12px;
 }
+/* Bouton-lien (LinkButton de hud.tsx) : la pastille de ce qu'il y a à traiter, l'icône de sens ou de réglage,
+   et la page où l'on est. Le bouton lui-même est le `.btn.small` de toujours. */
+.btn .count {
+  min-width: 20px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-solid);
+  color: var(--accent-solid-ink);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+}
+.btn-icon {
+  flex: none;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.btn[aria-current="page"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+/* Le « tout voir » d'un bloc : toujours en bas à droite. */
+.row-end {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0;
+}
 .lnk {
   display: inline-flex;
   align-items: center;
@@ -3801,7 +3833,11 @@ a.chip[aria-current="page"] {
     overscroll-behavior-x: contain;
     scrollbar-width: none;
     max-width: 100%;
-    gap: 0 16px;
+    gap: 0 8px;
+  }
+  /* Sur téléphone, un bouton-lien garde la hauteur d'un doigt. */
+  .quick-links .btn.small {
+    min-height: 44px;
   }
   .quick-links::-webkit-scrollbar {
     display: none;
@@ -7714,6 +7750,26 @@ tr[aria-current="true"] td {
   background: var(--panel);
   color: var(--text);
   box-shadow: 0 20px 48px rgba(16, 24, 40, 0.18);
+}
+.sheet.wide {
+  width: min(760px, calc(100vw - 32px));
+}
+/* Bouton « + Ajouter » d'une page (add-menu.tsx) : le menu s'ouvre sous le bouton, aligné à droite. */
+.add-menu {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.add-menu-list {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 260px;
+}
+.add-menu-list [role="menuitem"] {
+  min-height: 44px;
+  text-decoration: none;
 }
 .sheet::backdrop {
   background: rgba(17, 24, 39, 0.35);
@@ -13605,4 +13661,43 @@ strong.pw-amount {
   width: 100%;
   max-width: 150px;
   height: auto;
+}
+
+/* Accueil des Réglages (01/01/2027) : une ligne par page, son état à droite. */
+.settings-rows,
+.settings-missed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+/* Un groupe court ne s'étire pas à la hauteur de son voisin. */
+.settings-groups {
+  align-items: start;
+}
+.settings-rows li + li {
+  border-top: 1px solid var(--border);
+}
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 4px;
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--radius-small);
+}
+.settings-row:hover {
+  background: var(--accent-soft);
+}
+.settings-row-main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.settings-row-state {
+  flex: none;
+  white-space: nowrap;
+  color: var(--text-soft);
 }

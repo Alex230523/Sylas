@@ -75,6 +75,13 @@ export default defineConfig({
       dependencies: ["socle"],
       use: { ...devices["Desktop Chrome"] },
     },
+    // Export complet de l'app Santé d'Apple déposé dans Santé › Importer (01/01/2027).
+    {
+      name: "sante-export-apple",
+      testMatch: "sante-export-apple.spec.ts",
+      dependencies: ["socle"],
+      use: { ...devices["Desktop Chrome"] },
+    },
     { name: "lot-6", testMatch: "lot-06.spec.ts", dependencies: ["lot-5"], use: { ...devices["Desktop Chrome"] } },
     { name: "lot-7", testMatch: "lot-07.spec.ts", dependencies: ["lot-6"], use: { ...devices["Desktop Chrome"] } },
     { name: "lot-8", testMatch: "lot-08.spec.ts", dependencies: ["lot-7"], use: { ...devices["Desktop Chrome"] } },
@@ -135,6 +142,8 @@ export default defineConfig({
       dependencies: ["socle"],
       use: { ...devices["Desktop Chrome"] },
     },
+    // Accueil des Réglages : sept groupes, recherche, états (01/01/2027).
+    { name: "reglages-accueil", testMatch: "reglages-accueil.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Style Givre, lot 6 : titre des fiches, trophées du Hall of Fame.
     { name: "givre-fiches", testMatch: "givre-fiches.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Finances › Biens immobiliers (ADR 0068) : fiche, bail, charges, « j'utilise ce logement ».
@@ -154,6 +163,8 @@ export default defineConfig({
     { name: "givre-pages", testMatch: "givre-pages.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Agenda : vues Jour, 7 jours et Mois, filtre par calendrier.
     { name: "agenda-vues", testMatch: "agenda-vues.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Agenda : un événement devient une tâche et inversement (30/12/2026).
+    { name: "agenda-nature", testMatch: "agenda-nature.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Style Givre, lot 5 : Sport, Santé et Finances.
     {
       name: "givre-sante-finances",
