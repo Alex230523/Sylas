@@ -1013,8 +1013,10 @@ export default async function PersonPage({
       )}
       <div className="stack person-main">
         <div className="person-header">
-          <p className="mono tiny muted">
-            <Link href={backHref}>← Retour à l&apos;annuaire</Link>
+          <p>
+            <LinkButton href={backHref} icon="back">
+              Retour à l&apos;annuaire
+            </LinkButton>
           </p>
           <div className="person-identity">
             <PersonPhoto personId={person.id} name={person.displayName} photo={photo.url} chosen={photo.chosen} />

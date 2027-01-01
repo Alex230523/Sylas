@@ -1,6 +1,5 @@
-import Link from "@/components/link";
 import { formatDay } from "@/components/format";
-import { Empty, Panel } from "@/components/hud";
+import { Empty, Panel, LinkButton } from "@/components/hud";
 import { ForgetWatch } from "@/components/spaces/forget-watch";
 import { memberStreameo } from "@/domains/streameo/shared-streameo";
 import { allowsSpace } from "@/lib/spaces";
@@ -23,9 +22,9 @@ export default async function SharedStreameoPage() {
   return (
     <div className="stack">
       <div>
-        <p className="tiny">
-          <Link href="/proches">← Mes espaces</Link>
-        </p>
+        <LinkButton href="/proches" icon="back">
+          Mes espaces
+        </LinkButton>
         <h1 className="page-title">Streameo</h1>
         <p className="page-intro">
           {data.profiles.length === 0

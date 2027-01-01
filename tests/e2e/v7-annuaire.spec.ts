@@ -166,7 +166,7 @@ test("la carte ouvre la fiche, avec ses voisins ; trois vues, onglets, et retour
   // Le voisin s'ouvre sans repasser par la grille ; le retour revient à l'annuaire filtré, sur la carte.
   await neighbours.getByRole("link", { name: "Paul Annuaire-Essai" }).click();
   await expect(page.getByRole("heading", { name: "Paul Annuaire-Essai", level: 1 })).toBeVisible();
-  await page.getByRole("link", { name: "← Retour à l'annuaire" }).click();
+  await page.getByRole("link", { name: "Retour à l'annuaire" }).click();
   await expect(page).toHaveURL(new RegExp(`/contacts\\?etiquette=${tag}#carte-${people.paul}$`));
   await expect(card("Paul Annuaire-Essai")).toBeVisible();
 });
