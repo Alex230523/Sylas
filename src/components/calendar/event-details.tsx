@@ -3,6 +3,7 @@
 import Link from "@/components/link";
 import { useEffect, useState } from "react";
 import { EventEditor } from "./event-form";
+import { NatureSwitch, type Nature } from "./nature-switch";
 import { api, ApiError } from "../use-api";
 
 type Loaded = {
@@ -36,11 +37,11 @@ export function EventDetails({
   occurrence: { start: string; label: string } | null;
   onDone: () => void;
 }) {
-  const [state, setState] = useState<{ id: string; event: Loaded } | { id: string; error: string } | null>(null);
+  const [state, setState] = useState<{ id: string; event: Loaded; nature: Nature } | { id: string; error: string } | null>(null);
   useEffect(() => {
     let alive = true;
-    api<{ event: Loaded }>(`/api/calendar/events/${eventId}`)
-      .then((r) => alive && setState({ id: eventId, event: r.event }))
+    api<{ event: Loaded; nature: Nature }>(`/api/calendar/events/${eventId}`)
+      .then((r) => alive && setState({ id: eventId, event: r.event, nature: r.nature }))
       .catch((e: unknown) => alive && setState({ id: eventId, error: e instanceof ApiError ? e.message : "Chargement impossible." }));
     return () => {
       alive = false;
@@ -70,6 +71,7 @@ export function EventDetails({
             selected={occurrence?.start ?? null}
             onDeleted={onDone}
           />
+          <NatureSwitch eventId={eventId} nature={current.nature} onDone={onDone} />
         </>
       )}
       <p className="tiny">

@@ -1,3 +1,4 @@
+import { eventNature } from "@/automations/event-task";
 import { getCalendarEvent } from "@/domains/calendar/events";
 import { AppError } from "@/lib/errors";
 import { addDays, localDate, localTime } from "@/lib/time";
@@ -42,6 +43,8 @@ export async function GET(request: Request, { params }: Context) {
         endDate: event.allDay ? addDays(localDate(event.end), -1) : localDate(event.end),
         endTime: event.allDay ? "10:00" : localTime(event.end),
       },
+      // Tâche ou événement, et si le bloc peut changer de nature (automations/event-task.ts).
+      nature: await eventNature(getPool(), id),
     });
   } catch (error) {
     return failure(error);
