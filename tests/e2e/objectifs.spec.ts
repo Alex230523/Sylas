@@ -158,6 +158,7 @@ test("en cours de lecture : dans la Bibliothèque et dans Perso ; « Fini » com
 
 test("apprendre : une envie, « Je commence », un plan, du temps noté, une tâche reliée, puis l'aperçu", async () => {
   await page.goto("/objectifs/perso");
+  await page.getByRole("button", { name: "+ Ajouter à apprendre" }).click();
   const add = page.getByRole("form", { name: "Ajouter un apprentissage" });
   await add.getByLabel("Ce que je veux apprendre").fill("Langue fictive (e2e)");
   await add.getByLabel("Objectif : ce que je saurai ou saurai faire").fill("Tenir une conversation simple");
@@ -229,7 +230,7 @@ test("carrière : « Mon emploi », puis un cadre par projet ; mesure tenue à l
   // Le cadre « Mon emploi » existe toujours.
   const job = page.locator("#cadre-job");
   await expect(job.getByRole("heading", { level: 2, name: /Mon emploi/ })).toBeVisible();
-  await job.getByText("Ajouter un objectif").click();
+  await job.getByRole("button", { name: "Ajouter un objectif : Mon emploi" }).click();
   const jobForm = page.getByRole("form", { name: "Nouvel objectif : Mon emploi" });
   await jobForm.getByLabel("Objectif").fill("Promotion fictive (e2e)");
   await jobForm.getByRole("button", { name: "Ajouter l'objectif" }).click();
@@ -237,6 +238,7 @@ test("carrière : « Mon emploi », puis un cadre par projet ; mesure tenue à l
   await expect(job).toContainText("Sans mesure");
 
   // Le premier objectif d'un projet ouvre son cadre.
+  await page.getByRole("button", { name: "+ Un autre projet" }).click();
   const other = page.getByRole("form", { name: "Nouvel objectif pour un projet" });
   await other.getByLabel("Projet").selectOption({ label: "Atelier fictif (e2e)" });
   await other.getByLabel("Objectif").fill("Dix clients (e2e)");
@@ -279,6 +281,7 @@ test("finance : une épargne tenue à la main, un budget sans lecture, puis l'ap
   );
   await expectNoA11yViolations(page);
 
+  await page.getByRole("button", { name: "+ Nouvel objectif" }).click();
   const add = page.getByRole("form", { name: "Ajouter un objectif de finance" });
   await add.getByLabel("Sorte").selectOption({ label: "Épargne visée" });
   await add.getByLabel("Nom").fill("Coussin fictif (e2e)");
@@ -296,6 +299,7 @@ test("finance : une épargne tenue à la main, un budget sans lecture, puis l'ap
   await expect(goal).toContainText(/2\s000,00\s€ sur 5\s000,00\s€ · 25 %/);
 
   // Un budget : le plafond est facultatif, l'échéance disparaît ; sans mois lu, rien n'est inventé.
+  await page.getByRole("button", { name: "+ Nouvel objectif" }).click();
   await add.getByLabel("Sorte").selectOption({ label: "Budget à tenir" });
   await expect(add.getByLabel("Échéance")).toHaveCount(0);
   await add.getByLabel("Nom").fill("Budget fictif (e2e)");
