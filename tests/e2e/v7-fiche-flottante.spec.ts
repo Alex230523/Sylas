@@ -111,7 +111,7 @@ test("un clic à côté ferme la fiche et ne déclenche rien d'autre", async () 
   await page.goto(`/mails/${mailId}`);
   await page.getByRole("button", { name: "Noé F. <noe.flottant@example.test> — ouvrir la fiche" }).click();
   await expect(card()).toBeVisible();
-  await page.getByRole("link", { name: "← Mails" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Mails", exact: true }).click();
   await expect(card()).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/mails/${mailId}$`));
 });

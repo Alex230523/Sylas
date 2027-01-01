@@ -1,7 +1,7 @@
 import Link from "@/components/link";
 import { formatDay, formatTime } from "@/components/format";
 import { AddMenu, DialogButton } from "@/components/add-menu";
-import { Empty } from "@/components/hud";
+import { Empty, LinkButton } from "@/components/hud";
 import { ReconfirmIdentity } from "@/components/auth/reconfirm";
 import { DeleteRecordButton } from "@/components/health/forms";
 import { DeviceForm, EraseOriginButton } from "@/components/health/device-forms";
@@ -91,15 +91,11 @@ export default async function DevicesPage() {
           </p>
         </div>
         <div className="cluster">
-          <Link className="lnk" href="/sante/mesures">
-            ← Mesures
-          </Link>
-          <Link className="lnk" href="/sante/mesures/import">
-            Importer un fichier →
-          </Link>
-          <Link className="lnk" href="/reglages/sport">
-            Brancher Apple Santé →
-          </Link>
+          <LinkButton href="/sante/mesures" icon="back">
+            Mesures
+          </LinkButton>
+          <LinkButton href="/sante/mesures/import">Importer un fichier</LinkButton>
+          <LinkButton href="/reglages/sport">Brancher Apple Santé</LinkButton>
           <AddMenu
             entries={[
               {

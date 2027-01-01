@@ -1,3 +1,4 @@
+import { LinkButton } from "@/components/hud";
 import Link from "@/components/link";
 import { FileResults } from "@/components/search/file-results";
 import styles from "@/components/search/file-results.module.css";
@@ -41,9 +42,9 @@ export default async function FilesPage({ searchParams }: { searchParams: Promis
   return (
     <div className="stack">
       <div>
-        <Link className="lnk" href="/recherche">
-          ← Rechercher
-        </Link>
+        <LinkButton href="/recherche" icon="back">
+          Rechercher
+        </LinkButton>
         <h1 className="page-title">Fichiers</h1>
         <p className="page-intro">Les pièces jointes de tes mails et de tes messages, et tes documents, au même endroit.</p>
       </div>
