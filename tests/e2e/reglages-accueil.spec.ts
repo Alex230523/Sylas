@@ -50,6 +50,18 @@ test("réglages : sept groupes, la recherche filtre, une ligne mène à sa page"
   await main.getByRole("link", { name: /^Raccourcis iOS/ }).click();
   await expect(page.getByRole("heading", { name: "Raccourcis iOS", level: 1 })).toBeVisible();
 
+  // Le fil commun d'une page de réglage : retour, groupe, et l'écran qu'elle règle.
+  const trail = page.getByRole("navigation", { name: "Fil des réglages" });
+  await expect(trail.getByRole("link", { name: "Réglages" })).toBeVisible();
+  await expect(trail).toContainText("Raccourcis et appareils");
+  await page.goto("/reglages/mails");
+  await expect(trail.getByRole("link", { name: "Ouvrir Mails" })).toHaveAttribute("href", "/mails");
+  await expectNoA11yViolations(page);
+  if (folder) await page.screenshot({ path: `${folder}/reglages-fil.png` });
+  await trail.getByRole("link", { name: "Réglages" }).click();
+  await expect(page.getByRole("heading", { name: "Réglages", level: 1 })).toBeVisible();
+  await expect(trail).toHaveCount(0);
+
   // De retour : la page ouverte est proposée en tête, et les lignes sans connecteur disent aussi leur état.
   await page.goto("/reglages");
   const recent = page.getByRole("navigation", { name: "Ouverts récemment" });
