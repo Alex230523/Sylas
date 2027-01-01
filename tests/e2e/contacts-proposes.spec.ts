@@ -21,6 +21,10 @@ const mailIds: string[] = [];
 const account = "e2e-proposes";
 const CAMILLE = "camille.proposee@example.test";
 const LOU = "lou.proposee@example.test";
+const NINA = "nina.groupee@example.test";
+const NINA_BIS = "n.groupee@example.test";
+const SOCIETE = "compta@societe-e2e.example.test";
+const ALL = [CAMILLE, LOU, NINA, NINA_BIS, SOCIETE];
 const row = (text: string | RegExp) => page.locator(".proposal-item").filter({ hasText: text });
 const capture = async (name: string) => {
   if (process.env.SYLAS_E2E_CAPTURES)
@@ -62,6 +66,13 @@ test.beforeAll(async ({ browser }) => {
   await mail("c3", "sent", "alex@example.test", null, CAMILLE);
   await mail("l1", "inbox", LOU, "Lou Déjà-Fichée", null);
   await mail("l2", "sent", "alex@example.test", null, LOU);
+  // Nina : deux adresses, le même nom écrit de deux façons. Une société, qui n'est pas une personne.
+  await mail("n1", "inbox", NINA, "GROUPÉE Nina", null);
+  await mail("n2", "sent", "alex@example.test", null, NINA);
+  await mail("n3", "inbox", NINA_BIS, "Nina Groupée", null);
+  await mail("n4", "sent", "alex@example.test", null, NINA_BIS);
+  await mail("s1", "inbox", SOCIETE, "Facturation SOCIÉTÉ E2E", null);
+  await mail("s2", "sent", "alex@example.test", null, SOCIETE);
   louId = (await createPerson(pool, { givenName: "Lou", familyName: "Déjà-Fichée", inICloud: false }, "owner")).id;
   // Une conversation directe sans fiche, où chacun a écrit.
   const created = await createCaptureToken(pool, { label: "Relève (e2e-proposes)", scope: "messages" }, "owner");
@@ -94,11 +105,11 @@ test.beforeAll(async ({ browser }) => {
 
 test.afterAll(async () => {
   // Les autres parcours comptent les contacts et les mails : on ne leur laisse rien.
-  const made = await pool?.query<{ id: string }>("SELECT person_item_id AS id FROM crm_emails WHERE email = ANY($1)", [[CAMILLE, LOU]]);
+  const made = await pool?.query<{ id: string }>("SELECT person_item_id AS id FROM crm_emails WHERE email = ANY($1)", [ALL]);
   await pool?.query("UPDATE items SET archived_at = now() WHERE id = ANY($1)", [
     [...mailIds, louId, ...(made?.rows.map((r) => r.id) ?? [])],
   ]);
-  await pool?.query("DELETE FROM crm_emails WHERE email = ANY($1)", [[CAMILLE, LOU]]);
+  await pool?.query("DELETE FROM crm_emails WHERE email = ANY($1)", [ALL]);
   await pool?.query("DELETE FROM crm_proposal_dismissals");
   if (accountId) await pool?.query("DELETE FROM message_accounts WHERE id = $1", [accountId]).catch(() => {});
   if (tokenId) await revokeCaptureToken(pool, tokenId, "owner").catch(() => {});
@@ -163,6 +174,65 @@ test("écarter une conversation : elle n'est plus proposée", async () => {
   await expect(sam).toHaveCount(0);
   await page.reload();
   await expect(page.locator('.proposal-item input[value="Proposé"]')).toHaveCount(0);
+});
+
+test("une seule ligne par personne, une entreprise reconnue, le tri, puis une seule fiche avec son projet", async () => {
+  await page.goto("/contacts/proposes");
+  // Deux adresses, un seul nom : une ligne. « GROUPÉE Nina » est relu « Nina Groupée ».
+  const nina = row(NINA);
+  await expect(nina).toHaveCount(1);
+  await expect(nina).toContainText("2 sources réunies en une seule fiche");
+  await expect(nina).toContainText(NINA_BIS);
+  await expect(nina.getByLabel(/^Prénom/)).toHaveValue("Nina");
+  await expect(nina.getByLabel(/^Nom/)).toHaveValue("Groupée");
+  // Une société n'a pas de prénom inventé ; « c'est une personne » rend la main.
+  const societe = row(SOCIETE);
+  await expect(societe).toContainText("Entreprise ?");
+  await expect(societe.getByLabel(/^Prénom/)).toHaveValue("");
+  await expect(societe.getByLabel(/^Organisation/)).toHaveValue("Facturation Société E2E");
+  await capture("groupes");
+  await expectNoA11yViolations(page);
+  await societe.getByRole("button", { name: /^C'est une personne/ }).click();
+  await expect(societe.getByLabel(/^Prénom/)).toHaveValue("Facturation");
+  await expect(societe).not.toContainText("Entreprise ?");
+
+  // Le tri par nom change l'ordre, pas le contenu.
+  const count = await page.locator(".proposal-item").count();
+  await page.getByLabel("Trier").selectOption({ label: "Par nom" });
+  await expect(page.locator(".proposal-item")).toHaveCount(count);
+  await page.getByLabel("Trier").selectOption({ label: "Plus d'échanges" });
+
+  // Séparer : chaque adresse redevient une ligne. Un rechargement les réunit de nouveau.
+  await nina.getByRole("button", { name: /^Séparer/ }).click();
+  await expect(row(NINA_BIS)).toHaveCount(1);
+  await expect(row(NINA_BIS)).not.toContainText(NINA);
+  await page.reload();
+  await expect(row(NINA)).toContainText(NINA_BIS);
+
+  // Créer la ligne réunie : une fiche, deux adresses, la fonction saisie, et son rôle dans un projet.
+  await row(NINA)
+    .getByLabel(/^Fonction/)
+    .fill("Trésorière (e2e)");
+  const project = row(NINA).getByRole("combobox", { name: /^Projet/ });
+  await project.selectOption({ index: 1 });
+  await expect(row(NINA).getByRole("combobox", { name: /^Rôle/ })).toBeVisible();
+  await row(NINA).getByRole("checkbox").check();
+  const icloud = page.getByLabel(/Créer aussi dans mes contacts iCloud/);
+  if (await icloud.count()) await icloud.uncheck();
+  await page.getByRole("button", { name: "Créer la fiche cochée" }).click();
+  await expect(page.getByText("Fiche créée.")).toBeVisible();
+  const people = (
+    await pool.query<{ id: string; title: string; job_title: string; n: number }>(
+      `SELECT p.item_id AS id, i.title, p.job_title, (SELECT count(*)::int FROM crm_emails e WHERE e.person_item_id = p.item_id) AS n
+         FROM crm_people p JOIN items i ON i.id = p.item_id
+        WHERE p.item_id IN (SELECT person_item_id FROM crm_emails WHERE email = ANY($1))`,
+      [[NINA, NINA_BIS]],
+    )
+  ).rows;
+  expect(people.map((x) => [x.title, x.job_title, x.n])).toEqual([["Nina Groupée", "Trésorière (e2e)", 2]]);
+  expect(
+    (await pool.query("SELECT 1 FROM crm_person_roles WHERE person_item_id = $1 AND context_id IS NOT NULL", [people[0]!.id])).rowCount,
+  ).toBe(1);
 });
 
 test("sur téléphone, la liste tient dans l'écran", async () => {
