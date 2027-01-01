@@ -299,7 +299,7 @@ describe("à valider (plan unique 22)", () => {
     expect(await count(`SELECT count(*) AS n FROM finance_category_outbox WHERE status = 'pending'`)).toBe(2);
     // Relue, la fenêtre ne propose plus que ce qui reste.
     expect((await readFiche(db.pool, ref("valider:classement"), today)).title).toBe(
-      `Classer 1 transaction de ${new Intl.DateTimeFormat("fr-BE", { month: "long", year: "numeric" }).format(new Date())}`,
+      `Classer 1 transaction de ${new Intl.DateTimeFormat("fr-BE", { month: "long", year: "numeric", timeZone: "Europe/Brussels" }).format(new Date())}`,
     );
   });
 

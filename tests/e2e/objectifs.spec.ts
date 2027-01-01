@@ -8,7 +8,7 @@ import { listFinanceGoals, removeFinanceGoal } from "../../src/domains/objective
 import { listLearning, removeLearning } from "../../src/domains/objectives/learning";
 import { createProject } from "../../src/domains/tasks/projects";
 import { createGoal, removeGoal } from "../../src/domains/sport/goals";
-import { localDate } from "../../src/lib/time";
+import { addDays, localDate } from "../../src/lib/time";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
 
@@ -45,8 +45,10 @@ test.beforeAll(async ({ browser }) => {
       sport: "running",
       metric: "distance",
       target: 300,
-      startsOn: `${year}-01-01`,
-      endsOn: `${year}-12-31`,
+      // Une année glissante commencée il y a quatre mois : sans séance, l'objectif est en retard tous les jours
+      // de l'année. Du 1er janvier au 31 décembre, il ne l'était pas encore au début de janvier.
+      startsOn: addDays(today, -120),
+      endsOn: addDays(today, 245),
     },
     "owner",
   );

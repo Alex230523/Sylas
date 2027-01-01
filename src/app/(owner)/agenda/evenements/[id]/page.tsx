@@ -5,6 +5,8 @@ import { notFound } from "next/navigation";
 import { formatDateTime, formatDayLong } from "@/components/format";
 import { ContextChip, Empty, Panel } from "@/components/hud";
 import { EventEditor, LinkedTaskForm } from "@/components/calendar/event-form";
+import { NatureSwitch } from "@/components/calendar/nature-switch";
+import { eventNature } from "@/automations/event-task";
 import { listLinks } from "@/lib/items/links";
 import { shoppingListsOfEvent } from "@/domains/health/shopping-lists";
 import { addDays, localDate, localTime, startOfLocalDay } from "@/lib/time";
@@ -86,6 +88,8 @@ export default async function EventPage({
   );
   // Listes de courses reliées à ce rendez-vous (ADR 0080).
   const shoppingLists = await shoppingListsOfEvent(pool, id);
+  // Tâche ou événement, et si le bloc peut changer de nature.
+  const nature = await eventNature(pool, id);
   const session = await plannedSessionOfEvent(pool, id);
   const sessionDone = session ? null : links.find((l) => l.relation === "planned_in" && !l.outgoing && l.item.kind === "workout");
   const startDate = localDate(event.start);
@@ -175,6 +179,8 @@ export default async function EventPage({
             }))}
             selected={selected}
           />
+          <hr className="divider" />
+          <NatureSwitch eventId={event.id} nature={nature} />
         </Panel>
         <Panel id="rangement" title="Casquette et personnes" span={7}>
           <div className="stack">

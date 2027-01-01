@@ -223,7 +223,7 @@ test("la carte Tigerstorm s'ouvre en fenêtre : un sponsor et une journée défr
   const dialog = page.getByRole("dialog", { name: "Tigerstorm" });
   await expect(dialog).toBeVisible();
   await expect(page).toHaveURL(/\/projets\/tigerstorm$/);
-  // La journée Prêt et les rendez-vous du parcours ne sont pas d'ici ; les plafonds 2026 viennent de la migration.
+  // La journée Prêt et les rendez-vous du parcours ne sont pas d'ici.
   await expect(dialog.getByText("Défraiement de coach (volontaire)").first()).toBeVisible();
 
   await dialog.getByText("Ajouter un sponsor").click();
@@ -240,6 +240,10 @@ test("la carte Tigerstorm s'ouvre en fenêtre : un sponsor et une journée défr
 
   await dialog.getByText("Noter une journée défrayée").click();
   await dialog.getByLabel("Note (facultatif)").fill("Entraînement (e2e-14b)");
+  // Le montant est écrit ici : il n'est pré-rempli que si le plafond de l'année est saisi, et celui de la migration
+  // est de 2026. Dès le 1er janvier 2027, le champ restait vide et la journée ne partait pas.
+  const dayForm = dialog.locator("form").filter({ has: page.getByRole("button", { name: "Noter la journée" }) });
+  await dayForm.getByLabel("Montant (€)").fill("30");
   await dialog.getByRole("button", { name: "Noter la journée" }).click();
   // La liste des journées est repliée : elle s'allonge chaque semaine.
   await dialog.getByText(/Dernières journées notées/).click();
@@ -1009,7 +1013,8 @@ test("plan 12 : Santé générale en 3 × 2 seulement après la reconfirmation ;
   await expect(weekStats.getByText(/^idéal 76,5 kg · [+−] \d+(,\d)? kg$|^poids idéal atteint/)).toBeVisible();
   await sport.getByRole("group", { name: "Période" }).getByRole("button", { name: "Année" }).click();
   await expect(vo2.locator(".health-value")).toHaveText("43,7 ml/kg/min");
-  await expect(vo2.getByText(/par rapport à l'année d'avant|Rien à comparer/)).toBeVisible();
+  // Jusqu'à la mi-février, la seule mesure (il y a 40 jours) est de l'année d'avant : la tuile dit alors d'où vient la valeur.
+  await expect(vo2.getByText(/par rapport à l'année d'avant|Rien à comparer|^Dernière mesure : /)).toBeVisible();
   const open = await (await page.request.get("/?moment=journee")).text();
   expect(open).toContain("43.7");
   const viewed = await pool.query(
@@ -2977,7 +2982,11 @@ test("plan 26 : page Finances — quatre vues, cartes solde, prévu, entrées, s
   await expect(cards.nth(0)).toContainText(/Solde au .* réel/);
   await expect(cards.nth(0)).toContainText(/1\s000,00\s€/);
   await expect(cards.nth(1)).toContainText(/Prévu au .* prévu/);
-  await expect(cards.nth(1)).toContainText(new RegExp(`${restCents ? "950,00" : "1\\s000,00"}\\s€`));
+  // Avant le 12 du mois, l'hébergement mensuel (détecté comme abonnement, payé le 12) est encore à venir : il compte aussi.
+  const subscriptionCents = Number(today.slice(8)) < 12 ? -40000 : 0;
+  const endCents = 100000 + restCents + subscriptionCents;
+  const endText = `${endCents >= 100000 ? "1\\s" : ""}${String(Math.floor(endCents / 100) % 1000).padStart(endCents >= 100000 ? 3 : 1, "0")},00`;
+  await expect(cards.nth(1)).toContainText(new RegExp(`${endText}\\s€`));
   await expect(cards.nth(2)).toContainText("Entrées de");
   await expect(cards.nth(3)).toContainText("Sorties de");
 
@@ -3535,6 +3544,14 @@ test("plan 31 : Tigerstorm — saison et année civile, classement et prochain m
   await page.setViewportSize({ width: 1440, height: 1000 });
   const year = Number(today.slice(0, 4));
   const season = seasonOf(today).label;
+  // Les plafonds de la migration sont ceux de 2026. Une autre année, le parcours part des mêmes montants recopiés sur
+  // l'année en cours : sans eux, pas de jauge ni de seuils à régler (vu le 1er janvier 2027).
+  await pool.query(
+    `INSERT INTO allowance_caps (year, kind, yearly_cap_eur, daily_cap_eur, source)
+     SELECT $1, kind, yearly_cap_eur, daily_cap_eur, source FROM allowance_caps
+      WHERE year = (SELECT max(year) FROM allowance_caps) AND NOT EXISTS (SELECT 1 FROM allowance_caps WHERE year = $1)`,
+    [year],
+  );
   await page.goto("/projets/tigerstorm");
   const header = page.locator(".pw-head");
   await expect(header.getByText(`Championnat · saison ${season}`)).toBeVisible();

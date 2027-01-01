@@ -1,5 +1,6 @@
 "use client";
 
+import { LinkButton } from "@/components/hud";
 import { useState } from "react";
 import Link from "@/components/link";
 import { formatDay } from "../format";
@@ -174,9 +175,7 @@ export function DocumentReading({
                       </span>
                     </span>
                     {p.linked && p.personId ? (
-                      <Link className="lnk" href={`/contacts/${p.personId}`}>
-                        Voir la fiche
-                      </Link>
+                      <LinkButton href={`/contacts/${p.personId}`}>Voir la fiche</LinkButton>
                     ) : p.name ? (
                       <button
                         type="button"

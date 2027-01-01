@@ -1,5 +1,5 @@
 import Link from "@/components/link";
-import { Empty, Orb, Panel } from "@/components/hud";
+import { Empty, Orb, Panel, LinkButton } from "@/components/hud";
 import { MarkAllRead } from "@/components/notifications/mark-all-read";
 import { formatAgo, formatDay, formatDayLong, formatTime } from "@/components/format";
 import { ListenButton } from "@/components/assistant/chat";
@@ -1638,8 +1638,8 @@ function MoreLink({ shown, total, href }: { shown: number; total: number; href: 
   if (total <= shown) return null;
   const more = total - shown;
   return (
-    <Link className="tiny lnk" href={href}>
-      {more} autre{more > 1 ? "s" : ""} →
-    </Link>
+    <LinkButton href={href}>
+      {more} autre{more > 1 ? "s" : ""}
+    </LinkButton>
   );
 }

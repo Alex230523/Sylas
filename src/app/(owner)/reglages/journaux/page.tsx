@@ -1,6 +1,6 @@
 import Link from "@/components/link";
 import { formatDateTime } from "@/components/format";
-import { Empty } from "@/components/hud";
+import { Empty, LinkButton } from "@/components/hud";
 import { listAudit } from "@/lib/audit/audit";
 import { EVENT_LABELS, isEventType } from "@/lib/events/catalog";
 import { listEvents } from "@/lib/events/events";
@@ -86,9 +86,9 @@ function EventsTable({ rows }: { rows: Awaited<ReturnType<typeof listEvents>> })
         </table>
       </div>
       {rows.length === PAGE && (
-        <Link className="lnk" href={`/reglages/journaux?avant=${rows.at(-1)!.id}`}>
-          Plus ancien →
-        </Link>
+        <LinkButton href={`/reglages/journaux?avant=${rows.at(-1)!.id}`} icon="next">
+          Plus ancien
+        </LinkButton>
       )}
     </>
   );
@@ -126,9 +126,9 @@ function AuditTable({ rows }: { rows: Awaited<ReturnType<typeof listAudit>> }) {
         </table>
       </div>
       {rows.length === PAGE && (
-        <Link className="lnk" href={`/reglages/journaux?vue=audit&avant=${rows.at(-1)!.id}`}>
-          Plus ancien →
-        </Link>
+        <LinkButton href={`/reglages/journaux?vue=audit&avant=${rows.at(-1)!.id}`} icon="next">
+          Plus ancien
+        </LinkButton>
       )}
     </>
   );

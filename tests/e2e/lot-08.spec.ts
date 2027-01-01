@@ -137,7 +137,7 @@ test("livres : ajout par l'ISBN (fiche et couverture d'Open Library), ISBN incon
 
 test("objets : fiche, photo, prêt avec rappel dans Tâches, retour", async () => {
   await page.goto("/inventaire/objets");
-  await expect(page.getByRole("heading", { name: "Objets", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Inventaire", level: 1 })).toBeVisible();
   await expectNoA11yViolations(page);
   await page.getByLabel("Objet", { exact: true }).fill("Perceuse e2e fictive");
   // Un <select> enveloppé dans son <label> porte aussi le texte de ses options : on vise le formulaire d'ajout.

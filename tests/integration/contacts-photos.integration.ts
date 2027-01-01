@@ -3,7 +3,7 @@ import { runAction } from "@/actions/run";
 import { listFavorites, searchDirectory } from "@/domains/crm/directory";
 import { mergePeople, undoMerge } from "@/domains/crm/merge";
 import { applyRemoteCard, createPerson } from "@/domains/crm/people";
-import { photoOf, photosByEmail, photosOf, readPhoto, readStoredPhotos } from "@/domains/crm/photos";
+import { photoOf, photosByEmail, photosByName, photosOf, readPhoto, readStoredPhotos } from "@/domains/crm/photos";
 import { withTransaction } from "@/lib/db";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 
@@ -106,6 +106,30 @@ it("annuaire, favoris et mails : par fiche ou par adresse exacte, jamais quand d
   await db.pool.query("UPDATE items SET archived_at = now() WHERE id = $1", [solo]);
   expect(await readPhoto(db.pool, solo)).toBeNull();
   expect((await photosByEmail(db.pool, ["solo@example.test"])).size).toBe(0);
+});
+
+it("portrait d'un groupe : par nom exact, casse et accents ignorés, jamais quand deux fiches portent ce nom", async () => {
+  const [zoe, twin, bare] = [await person("Zoé-Mosaïque"), await person("Camille-Mosaïque"), await person("Nue-Mosaïque")];
+  const other = await person("Camille-Mosaïque");
+  for (const id of [zoe, twin, other]) await act("crm.photo.set", { id, bytes: png });
+  const found = await photosByName(db.pool, [
+    "zoe-mosaique fictive",
+    " Zoé-Mosaïque Fictive ",
+    "Camille-Mosaïque Fictive",
+    "Nue-Mosaïque Fictive",
+    "Inconnue Fictive",
+    null,
+  ]);
+  // La clé est le nom demandé ; l'homonyme, la fiche sans photo et l'inconnue ne montrent rien.
+  expect([...found.keys()].sort()).toEqual(["Zoé-Mosaïque Fictive", "zoe-mosaique fictive"]);
+  expect(found.get("zoe-mosaique fictive")).toContain(zoe);
+  expect(bare).toBeTruthy();
+  // L'homonyme archivé, il ne reste qu'une fiche de ce nom : sa photo revient.
+  await db.pool.query("UPDATE items SET archived_at = now() WHERE id = $1", [other]);
+  expect((await photosByName(db.pool, ["Camille-Mosaïque Fictive"])).get("Camille-Mosaïque Fictive")).toContain(twin);
+  await db.pool.query("UPDATE items SET archived_at = now() WHERE id = $1", [zoe]);
+  expect((await photosByName(db.pool, ["Zoé-Mosaïque Fictive"])).size).toBe(0);
+  expect((await photosByName(db.pool, [])).size).toBe(0);
 });
 
 it("une fusion donne sa photo à la fiche qui n'en a pas ; l'annuler la rend", async () => {

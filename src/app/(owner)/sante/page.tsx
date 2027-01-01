@@ -1,11 +1,20 @@
 import Link from "@/components/link";
 import { Fragment } from "react";
 import { formatDateTime, formatDay, formatTime } from "@/components/format";
+import { AddMenu, DialogButton } from "@/components/add-menu";
 import { Empty, Panel } from "@/components/hud";
 import { BarChart } from "@/components/charts/bar-chart";
 import { TrendChart } from "@/components/charts/trend-chart";
-import { EmergencyContactsEditor, ProfileForm } from "@/components/health/dossier-forms";
-import { DeleteRecordButton, VaccineForm } from "@/components/health/forms";
+import { EmergencyContactsEditor, LabReportForm, ProfileForm } from "@/components/health/dossier-forms";
+import {
+  AppointmentForm,
+  ConditionForm,
+  DeleteRecordButton,
+  PractitionerForm,
+  TreatmentForm,
+  VaccineForm,
+} from "@/components/health/forms";
+import { ObservationForm } from "@/components/health/observation-form";
 import { HealthLocked } from "@/components/health/lock";
 import { HabitChecklist } from "@/components/journal/journal-forms";
 import { describeFrequency, describeStreak } from "@/domains/journal/format";
@@ -13,7 +22,7 @@ import { habitBoard } from "@/domains/journal/habits";
 import { audit } from "@/lib/audit/audit";
 import { isRecentAuth } from "@/lib/auth/owner";
 import { RECENT_AUTH_SECONDS } from "@/lib/auth/config";
-import { addDays, localDate, startOfWeek } from "@/lib/time";
+import { addDays, localDate, localTime, startOfWeek } from "@/lib/time";
 import { BLOOD_TYPES, getHealthProfile, listLabReports } from "@/domains/health/dossier";
 import { choosablePeople, emergencySuggestions, listEmergencyContacts } from "@/domains/health/emergency";
 import { formatDose, formatSchedule } from "@/domains/health/format";
@@ -66,6 +75,7 @@ export default async function HealthDashboardPage() {
       habitBoard(pool, today),
     ]);
   const closesAt = new Date(session.sessionCreatedAt.getTime() + RECENT_AUTH_SECONDS * 1000);
+  const practitionerOptions = practitioners.map((p) => ({ id: p.personId, label: p.name }));
   // Maquette validée le 24/12 : les six mesures et leur courbe ouvrent la page (les mêmes tuiles qu'Aujourd'hui).
   // La page entière est déjà derrière la reconfirmation : rien de neuf ne part hors de la zone.
   const from = healthFrom(today);
@@ -137,6 +147,40 @@ export default async function HealthDashboardPage() {
           <Link className="lnk" href="/documents?categorie=sante">
             Documents médicaux →
           </Link>
+          <AddMenu
+            entries={[
+              {
+                id: "mesure",
+                label: "Une mesure",
+                title: "Ajouter une mesure",
+                content: <ObservationForm today={today} now={localTime(new Date()).slice(0, 5)} />,
+              },
+              {
+                id: "rendez-vous",
+                label: "Un rendez-vous",
+                title: "Ajouter un rendez-vous",
+                content: <AppointmentForm practitioners={practitionerOptions} today={today} />,
+              },
+              { id: "vaccin", label: "Un vaccin", title: "Ajouter un vaccin", content: <VaccineForm /> },
+              {
+                id: "traitement",
+                label: "Un complément ou un médicament",
+                title: "Ajouter un traitement",
+                wide: true,
+                content: <TreatmentForm today={today} />,
+              },
+              {
+                id: "prise-de-sang",
+                label: "Une prise de sang",
+                title: "Ajouter une prise de sang",
+                wide: true,
+                content: <LabReportForm practitioners={practitionerOptions} today={today} />,
+              },
+              { id: "soignant", label: "Un soignant", title: "Ajouter un soignant", content: <PractitionerForm /> },
+              { id: "probleme", label: "Un problème de santé", title: "Ajouter un problème de santé", content: <ConditionForm /> },
+              { id: "import", label: "Importer des mesures (fichier)", href: "/sante/mesures/import" },
+            ]}
+          />
         </div>
       </div>
 
@@ -153,18 +197,11 @@ export default async function HealthDashboardPage() {
               </Fragment>
             ))}
           </dl>
-          <details style={{ marginTop: 12 }}>
-            <summary className="tiny" style={{ cursor: "pointer" }}>
-              Modifier la fiche
-            </summary>
-            <div style={{ marginTop: 8 }}>
-              <ProfileForm
-                profile={profile}
-                practitioners={practitioners.map((p) => ({ id: p.personId, label: p.name }))}
-                bloodTypes={BLOOD_TYPES}
-              />
-            </div>
-          </details>
+          <div className="cluster" style={{ marginTop: 12 }}>
+            <DialogButton label="Modifier la fiche" title="Modifier la fiche" wide>
+              <ProfileForm profile={profile} practitioners={practitionerOptions} bloodTypes={BLOOD_TYPES} />
+            </DialogButton>
+          </div>
         </Panel>
 
         <Panel id="vaccins" title="Vaccins" aside={<b>{vaccines.length}</b>} span={6}>
@@ -178,7 +215,7 @@ export default async function HealthDashboardPage() {
           ) : (
             <ul className="list" style={{ gap: 8 }}>
               {vaccines.map((v) => (
-                <li key={v.id} className="stack" style={{ gap: 4 }}>
+                <li key={v.id} className="row" style={{ alignItems: "center" }}>
                   <span>
                     <b>{v.name}</b>
                     <span className="tiny soft">
@@ -187,28 +224,16 @@ export default async function HealthDashboardPage() {
                       {v.nextDueOn && ` · rappel ${formatDay(v.nextDueOn)}`}
                     </span>
                   </span>
-                  <details>
-                    <summary className="tiny" style={{ cursor: "pointer" }}>
-                      Modifier<span className="sr"> : {v.name}</span>
-                    </summary>
-                    <div className="stack" style={{ marginTop: 8 }}>
+                  <DialogButton label="Modifier" hidden={` : ${v.name}`} title={`Vaccin : ${v.name}`}>
+                    <div className="stack">
                       <VaccineForm vaccine={v} />
                       <DeleteRecordButton url={`/api/medical/vaccines/${v.id}`} label={`« ${v.name} »`} />
                     </div>
-                  </details>
+                  </DialogButton>
                 </li>
               ))}
             </ul>
           )}
-          <hr className="divider" />
-          <details>
-            <summary className="lbl" style={{ cursor: "pointer" }}>
-              <span>Ajouter un vaccin</span>
-            </summary>
-            <div style={{ marginTop: 12 }}>
-              <VaccineForm />
-            </div>
-          </details>
         </Panel>
 
         <Panel id="urgence" title="Contacts d'urgence" aside={<b>{emergency.length}</b>} span={12}>

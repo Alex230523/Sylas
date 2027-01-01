@@ -108,7 +108,7 @@ test.afterAll(async () => {
 
 test("Contacts mène aux fiches proposées ; rien n'est coché d'office", async () => {
   await page.goto("/contacts");
-  await page.getByRole("link", { name: /^Fiches proposées \(\d+\)/ }).click();
+  await page.getByRole("link", { name: /^Fiches proposées\s*\d+ à traiter$/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Fiches proposées" })).toBeVisible();
   await expect(row(CAMILLE)).toContainText("2 mails reçus, 1 mail envoyé");
   await expect(row(CAMILLE).getByLabel(/^Prénom/)).toHaveValue("Camille");

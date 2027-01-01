@@ -33,6 +33,8 @@ import {
 } from "../domains/calendar/overlaps";
 import { calendarShareSchema, setCalendarShared } from "../domains/calendar/shared-calendar";
 import { deadlineInputSchema, deleteDeadline, saveDeadline } from "../domains/tasks/deadlines";
+import { eventToTask, taskToEvent } from "../automations/event-task";
+import { planTaskSchema } from "../automations/plan-task";
 import { defineAction } from "./action";
 
 /**
@@ -105,6 +107,27 @@ export const deleteEventAction = defineAction({
   agents: "validation",
   input: z.object({ id }),
   run: ({ db, actor }, input) => deleteLocalEvent(db, input.id, actor),
+});
+
+export const eventToTaskAction = defineAction({
+  name: "calendar.event.to_task",
+  module: "agenda",
+  summary: "Transformer un événement en tâche (il reste en place et devient son créneau)",
+  effect: "update",
+  // ADR 0050 : réorganiser l'agenda se fait sur validation.
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => eventToTask(db, input.id, actor),
+});
+
+export const taskToEventAction = defineAction({
+  name: "tasks.to_event",
+  module: "agenda",
+  summary: "Transformer une tâche en événement (son créneau redevient un événement ; la tâche est archivée, jamais supprimée)",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ id, slot: planTaskSchema.nullish() }),
+  run: ({ db, actor }, input) => taskToEvent(db, input.id, input.slot, actor),
 });
 
 export const deleteOccurrenceAction = defineAction({

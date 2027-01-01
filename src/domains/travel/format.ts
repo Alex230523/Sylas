@@ -77,6 +77,24 @@ export const CHECKLIST_TEMPLATE: readonly { title: string; daysBefore: number }[
   { title: "Faire le sac", daysBefore: 1 },
 ];
 
+/**
+ * Liste de sac d'un trek (31/12/2026) : ajoutée à la checklist type quand le voyage est un trek. Des tâches
+ * comme les autres : Alex retire ce qui ne le concerne pas, coche ce qui est dans le sac.
+ */
+export const TREK_PACK_TEMPLATE: readonly { title: string; daysBefore: number }[] = [
+  { title: "Sac : couchage (tente, ou refuges réservés)", daysBefore: 7 },
+  { title: "Sac : chaussures de marche et chaussettes de rechange", daysBefore: 3 },
+  { title: "Sac : veste de pluie et couche chaude", daysBefore: 3 },
+  { title: "Sac : eau (gourdes ou poche) et de quoi la filtrer", daysBefore: 2 },
+  { title: "Sac : nourriture pour chaque jour de marche", daysBefore: 2 },
+  { title: "Sac : frontale et batterie externe chargées", daysBefore: 2 },
+  { title: "Sac : trousse de premiers secours et couverture de survie", daysBefore: 2 },
+  { title: "Sac : tracé du trek et carte hors ligne sur le téléphone", daysBefore: 2 },
+];
+
+/** Une ligne de la checklist qui est un objet du sac (préfixe posé par la liste de sac d'un trek). */
+export const isPackLine = (title: string) => title.startsWith("Sac : ");
+
 /** Échéance d'une tâche de la checklist : jamais avant aujourd'hui. */
 export function checklistDueOn(startsOn: string, daysBefore: number, today: string): string {
   const due = addDays(startsOn, -daysBefore);
