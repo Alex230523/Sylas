@@ -1,7 +1,7 @@
 # Des boutons à la place des formulaires, lot 2 : Homestead, Hall of Fame, Voyages
 
 - **Date** : 1er janvier 2027
-- **Branche** : `claude/boutons-fenetres-lot-2`, partie de `claude/sante-boutons-pop-ups` (#382) : elle a besoin de `AddMenu` et `DialogButton`. À fusionner **après #382**.
+- **Branche** : `claude/boutons-fenetres-lot-2`, partie du lot 1 (#382, fusionné le 1er janvier), dont elle reprend `AddMenu` et `DialogButton` ; `main` y est fusionné.
 - **Demande d'Alex** : la même que le lot 1 (30/12, variante B validée le 01/01) ; règle du 01/01 : ne jamais supprimer de fonctionnalité.
 
 ## Ce qui change
