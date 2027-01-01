@@ -184,7 +184,7 @@ export function TrendChart({
       {sorted.length > 0 && (
         <details className="trend-table">
           <summary className="tiny">Voir les valeurs</summary>
-          <div className="table-wrap">
+          <div className="table-wrap" tabIndex={0} role="group" aria-label={`Tableau : ${title}`}>
             <table className="table">
               <caption className="sr">{title}</caption>
               <thead>

@@ -301,6 +301,7 @@ Ces effets vivent sur un calque décoratif (`aria-hidden`, sans clic) et ne dise
 - Palette ⌘K : motif combobox + listbox de l'ARIA APG, entièrement au clavier.
 - Les états ne reposent jamais sur la couleur seule : texte ou icône à côté.
 - Les tests de bout en bout passent axe (règles WCAG 2.0/2.1/2.2 A et AA) sur l'installation, la connexion, le cockpit et la fiche d'un élément. axe ne remplace pas un essai avec VoiceOver.
+- Un tableau qui défile dans son cadre (`.table-wrap`) s'atteint au clavier : s'il ne contient ni lien ni champ, le cadre porte `tabIndex={0}`, `role="group"` et `aria-label="Tableau : …"`. `tests/unit/tableaux-clavier.test.ts` le vérifie.
 
 ## À venir
 

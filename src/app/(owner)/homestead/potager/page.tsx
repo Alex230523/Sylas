@@ -65,7 +65,12 @@ export default async function GardenPage() {
           {plants.length === 0 ? (
             <Empty>Aucune plante : ajoute-en une, ou importe la base « Plantes et arbre » de Notion.</Empty>
           ) : (
-            <div className="table-wrap">
+            <div
+              className="table-wrap"
+              tabIndex={0}
+              role="group"
+              aria-label="Tableau : Calendrier potager : S semis, P plantation, R récolte"
+            >
               <table className="table garden">
                 <caption className="sr">Calendrier potager : S semis, P plantation, R récolte</caption>
                 <thead>

@@ -132,7 +132,7 @@ export default async function MapSetupPage() {
             </li>
             <li>Reviens ici et clique « Vérifier à nouveau » : la page lit l&apos;en-tête du fichier et dit s&apos;il est complet.</li>
           </ol>
-          <div className="table-wrap">
+          <div className="table-wrap" tabIndex={0} role="group" aria-label="Tableau : Niveau de détail et poids du fond de carte">
             <table className="table">
               <caption className="sr">Niveau de détail et poids du fond de carte</caption>
               <thead>

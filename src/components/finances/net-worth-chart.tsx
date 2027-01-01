@@ -178,7 +178,7 @@ export function NetWorthChart({ points, label }: { points: WorthPoint[]; label: 
       </div>
       <details>
         <summary className="tiny">Voir les valeurs</summary>
-        <div className="table-wrap">
+        <div className="table-wrap" tabIndex={0} role="group" aria-label={`Tableau : ${label}`}>
           <table className="table">
             <caption className="sr">{label}</caption>
             <thead>

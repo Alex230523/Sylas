@@ -249,7 +249,7 @@ function AgentJournal({ calls, name }: { calls: CallRow[]; name: string }) {
       <summary>
         Journal<span className="sr"> de {name}</span> ({calls.length} derniers appels)
       </summary>
-      <div className="table-wrap">
+      <div className="table-wrap" tabIndex={0} role="group" aria-label={`Tableau : Journal de ${name}`}>
         <table className="table">
           <thead>
             <tr>

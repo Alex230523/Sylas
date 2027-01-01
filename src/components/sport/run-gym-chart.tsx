@@ -56,7 +56,7 @@ export function RunGymChart({ weeks }: { weeks: WeekRunGym[] }) {
       </div>
       <details className="run-gym-values">
         <summary className="tiny">Voir les valeurs</summary>
-        <div className="table-wrap">
+        <div className="table-wrap" tabIndex={0} role="group" aria-label="Tableau : Valeurs du graphique">
           <table className="table">
             <thead>
               <tr>

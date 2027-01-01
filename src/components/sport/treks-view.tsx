@@ -244,7 +244,7 @@ function TrekDialog({ trek, people, onClose }: { trek: TrekView; people: PersonC
         trek.notes && <p className="soft">{trek.notes}</p>
       )}
       {trek.multiDay && (
-        <div className="table-wrap">
+        <div className="table-wrap" tabIndex={0} role="group" aria-label="Tableau : Les jours du trek">
           <table className="table">
             <caption className="sr">Les jours du trek</caption>
             <thead>
