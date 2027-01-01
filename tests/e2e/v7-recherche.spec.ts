@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createPool, type Pool } from "../../src/lib/db";
+import { localDate } from "../../src/lib/time";
 import { createItem } from "../../src/lib/items/items";
 import { createPerson } from "../../src/domains/crm/people";
 import { recordEncounter } from "../../src/domains/crm/encounters";
@@ -58,10 +59,10 @@ test.beforeAll(async ({ browser }) => {
   await mail("Facture zorglub mystère (e2e08)", "Votre facture est dans votre espace client.", 1, "facture");
   const lou = await createPerson(pool, { givenName: "Lou", familyName: "Croisée e2e08", inICloud: false }, "owner");
   person = lou.id;
-  const lastMonth = new Date();
-  lastMonth.setUTCDate(1);
-  lastMonth.setUTCMonth(lastMonth.getUTCMonth() - 1);
-  lastMonth.setUTCDate(12);
+  // Le 12 du mois d'avant, compté depuis la date de Bruxelles : entre 23 h et minuit UTC le dernier jour du
+  // mois, Bruxelles est déjà au mois suivant.
+  const [y, m] = localDate().split("-").map(Number);
+  const lastMonth = new Date(Date.UTC(y!, m! - 2, 12, 12));
   await recordEncounter(pool, { personIds: [lou.id], occurredAt: lastMonth.toISOString(), place: "Zorgville, salle e2e08" }, "owner");
 });
 
@@ -92,7 +93,8 @@ test("une question devient des filtres ; la réponse renvoie au mail exact ; un 
   await expect(mails.getByRole("link")).toHaveCount(2);
 
   const field = page.getByLabel("Rechercher ou poser une question");
-  await field.fill("Factures zorglub de ce mois-ci au-dessus de 500 €");
+  // « Les 7 derniers jours », pas « ce mois-ci » : le 1er du mois, la facture d'hier est du mois d'avant.
+  await field.fill("Factures zorglub sur les 7 derniers jours au-dessus de 500 €");
   await page.getByRole("button", { name: "Poser la question" }).click();
   await expect(page).toHaveURL(/\/recherche\?q=Factures/);
   await expect(chips).toContainText("Montant au-dessus de 500 €");
