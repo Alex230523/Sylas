@@ -761,7 +761,10 @@ test("Slack (lot 20) : jeton essayé, ce qui t'attend dans « À traiter », une
   await waiting.getByRole("button", { name: "Ignorer : Léa Témoin dans #general" }).click();
   await expect(waiting.getByRole("listitem")).toHaveCount(1);
   await expect.poll(() => ignoreAsked).toBe(1);
+  // Recharger avant la réponse peut couper l'écriture en route : l'essai échouait alors au hasard.
+  const ignored = page.waitForResponse((response) => response.url().includes("/api/slack/attentes/"));
   releaseIgnore();
+  expect((await ignored).ok()).toBe(true);
   await page.unrouteAll({ behavior: "wait" });
   // Le serveur l'a bien retirée : après un rechargement, il n'en reste qu'une.
   await page.reload();
