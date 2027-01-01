@@ -5,6 +5,7 @@ import { createPerson } from "../../src/domains/crm/people";
 import { listProperties, removeProperty } from "../../src/domains/finances/properties";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
+import { openAdd } from "./fenetres";
 
 /**
  * Finances › Biens immobiliers (ADR 0068) : un bien ajouté depuis la liste, sa
@@ -61,12 +62,15 @@ test("un bien : ajout, fiche, bail avec un contact, charge, montants de l'année
   await expect(page.getByText("Aucun bail en cours : le logement est vide.")).toBeVisible();
   await expect(page.getByText("note le prix d'achat pour le calculer")).toBeVisible();
 
+  await page.getByRole("button", { name: "Modifier la fiche" }).click();
   const fiche = page.getByRole("form", { name: "Fiche du bien" });
   await fiche.getByLabel("Prix d'achat ou prix demandé (€)").fill("200000");
   await fiche.getByLabel("Frais d'achat : notaire, droits (€)").fill("25000");
   await fiche.getByRole("button", { name: "Enregistrer la fiche" }).click();
-  await expect(fiche.getByText("Fiche enregistrée.")).toBeVisible();
+  await expect(page.getByText("Fiche enregistrée.")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 
+  await openAdd(page, "Un bail");
   const lease = page.getByRole("form", { name: "Ajouter un bail" });
   await lease.getByLabel("Locataire (fiche des Contacts)").selectOption(tenant.id);
   await lease.getByLabel("Début").fill("2026-01-01");
@@ -78,6 +82,7 @@ test("un bien : ajout, fiche, bail avec un contact, charge, montants de l'année
   await expect(leases.getByText("En cours", { exact: true })).toBeVisible();
   await expect(page.getByText("Aucun bail en cours : le logement est vide.")).toHaveCount(0);
 
+  await openAdd(page, "Une charge");
   const charge = page.getByRole("form", { name: "Ajouter une charge" });
   await charge.getByLabel("Charge", { exact: true }).fill("Assurance incendie");
   await charge.getByLabel("Sorte").selectOption("assurance");
@@ -157,6 +162,7 @@ test("un problème : noté avec sa tâche et son artisan, photo déposée, coût
   await page.getByRole("link", { name: NAME }).click();
   await page.waitForURL(/\/finances\/biens\/[0-9a-f-]{36}$/);
 
+  await openAdd(page, "Un problème ou des travaux");
   const note = page.getByRole("form", { name: "Noter un problème" });
   await note.getByLabel("Problème ou travaux").fill("Fuite fictive sous l'évier");
   await note.getByLabel("Sorte").selectOption("degat");
@@ -228,10 +234,12 @@ test("repères de la région : enregistrement du bail et indexation du loyer à 
   await expect(leases.getByRole("link", { name: "règles d'indexation (Bruxelles)" })).toHaveAttribute("href", /be\.brussels/);
 
   // Le PEB et la signature se notent sur la fiche et sur le bail.
+  await page.getByRole("button", { name: "Modifier la fiche" }).click();
   const fiche = page.getByRole("form", { name: "Fiche du bien" });
   await fiche.getByLabel("Certificat PEB").selectOption("C");
   await fiche.getByRole("button", { name: "Enregistrer la fiche" }).click();
-  await expect(fiche.getByText("Fiche enregistrée.")).toBeVisible();
+  await expect(page.getByText("Fiche enregistrée.")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText("PEB C", { exact: true })).toBeVisible();
   await leases.getByText("Modifier ou retirer ce bail").click();
   const edit = page.getByRole("form", { name: "Modifier le bail" });
@@ -253,7 +261,7 @@ test("montants réels : un loyer saisi à la main, une règle, et les loyers qui
   // Tant que rien n'est suivi, SYLAS ne pose pas la question du loyer.
   await expect(page.getByText(/vus sur 900,00\s€\./)).toHaveCount(0);
 
-  await real.getByText("Saisir un mouvement à la main").click();
+  await openAdd(page, "Un mouvement à la main");
   const move = page.getByRole("form", { name: "Saisir un mouvement" });
   await move.getByLabel("Montant (€)").fill("900");
   await move.getByLabel("Libellé").fill("Loyer fictif en liquide");
@@ -300,10 +308,12 @@ test("« j'utilise ce logement » : plus de rendement ni de logement vide, puis 
   await leases.getByRole("button", { name: "Retirer ce bail" }).click();
   await expect(page.getByText("Aucun bail en cours : le logement est vide.")).toBeVisible();
 
+  await page.getByRole("button", { name: "Modifier la fiche" }).click();
   const fiche = page.getByRole("form", { name: "Fiche du bien" });
   await fiche.getByLabel("J'utilise ce logement").check();
   await fiche.getByRole("button", { name: "Enregistrer la fiche" }).click();
-  await expect(fiche.getByText("Fiche enregistrée.")).toBeVisible();
+  await expect(page.getByText("Fiche enregistrée.")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText("Aucun bail en cours : le logement est vide.")).toHaveCount(0);
   await expect(page.getByText("un logement que tu utilises ne se juge pas à son rendement")).toBeVisible();
   await expect(page.getByRole("link", { name: "Maison", exact: true }).last()).toBeVisible();

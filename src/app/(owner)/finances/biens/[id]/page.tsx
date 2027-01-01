@@ -1,6 +1,8 @@
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
-import { formatDay } from "@/components/format";
+import { Fragment } from "react";
+import { AddMenu, DialogButton } from "@/components/add-menu";
+import { formatDay, formatDayYear } from "@/components/format";
 import { Empty, Panel, Tag } from "@/components/hud";
 import {
   ChargeForm,
@@ -194,12 +196,6 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
           Apport : {formatCents(cash.ownFundsCents)} (prix et frais, moins {formatCents(cash.borrowedCents)} empruntés).
         </p>
       )}
-      <details style={{ marginTop: 8 }}>
-        <summary style={{ cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>Ajouter un prêt</summary>
-        <div style={{ marginTop: 8 }}>
-          <LoanForm propertyId={id} />
-        </div>
-      </details>
       <p className="tiny muted">
         Mensualité constante à taux fixe, calculée ici : l&apos;offre de la banque fait foi (assurances, frais, taux variable).
       </p>
@@ -233,23 +229,91 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
     </>
   ) : null;
 
+  // La fiche en clair : seulement ce qui est noté. Le formulaire s'ouvre par « Modifier la fiche ».
+  const facts = (
+    [
+      ["Surface", property.surfaceM2 !== null ? `${property.surfaceM2} m²` : null],
+      ["Chambres", property.bedrooms !== null ? String(property.bedrooms) : null],
+      ["Construit en", property.builtYear !== null ? String(property.builtYear) : null],
+      ["Acquis le", property.acquiredOn ? formatDayYear(property.acquiredOn) : null],
+      [project ? "Prix demandé" : "Prix d'achat", property.priceCents !== null ? formatCents(property.priceCents) : null],
+      ["Frais d'achat", property.feesCents !== null ? formatCents(property.feesCents) : null],
+      [
+        "Valeur estimée",
+        property.valueCents !== null
+          ? `${formatCents(property.valueCents)}${property.valuedOn ? ` (au ${formatDayYear(property.valuedOn)})` : ""}`
+          : null,
+      ],
+      ["Loyer attendu", property.expectedRentCents !== null ? `${formatCents(property.expectedRentCents)} / mois` : null],
+      [
+        "Certificat PEB",
+        property.pebClass
+          ? `${property.pebClass}${property.pebValidUntil ? `, valable jusqu'au ${formatDayYear(property.pebValidUntil)}` : ""}`
+          : null,
+      ],
+      ["Revenu cadastral", property.cadastralIncomeCents !== null ? formatCents(property.cadastralIncomeCents) : null],
+    ] as [string, string | null][]
+  ).filter((fact): fact is [string, string] => fact[1] !== null);
+
   return (
     <div className="stack">
-      <div>
-        <p className="mono tiny muted">
-          <Link href="/finances">Finances</Link> / <Link href="/finances/biens">Biens immobiliers</Link>
-        </p>
-        <h1 className="page-title detail-title">{property.name}</h1>
-        <p className="soft">
-          {PROPERTY_KINDS[property.kind]} · {PROPERTY_ROLES[property.role].toLowerCase()}
-          {part ? ` à ${property.sharePct} %` : ""} · {address ?? "adresse non notée"}
-          {property.region ? ` · ${REGIONS[property.region]}` : ""}
-        </p>
-        <p className="cluster" style={{ marginTop: 6 }}>
-          <Tag>{PROPERTY_STAGES[property.stage]}</Tag>
-          {property.usedByMe && <Tag>J&apos;utilise ce logement</Tag>}
-          {property.pebClass && <Tag>PEB {property.pebClass}</Tag>}
-        </p>
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div>
+          <p className="mono tiny muted">
+            <Link href="/finances">Finances</Link> / <Link href="/finances/biens">Biens immobiliers</Link>
+          </p>
+          <h1 className="page-title detail-title">{property.name}</h1>
+          <p className="soft">
+            {PROPERTY_KINDS[property.kind]} · {PROPERTY_ROLES[property.role].toLowerCase()}
+            {part ? ` à ${property.sharePct} %` : ""} · {address ?? "adresse non notée"}
+            {property.region ? ` · ${REGIONS[property.region]}` : ""}
+          </p>
+          <p className="cluster" style={{ marginTop: 6 }}>
+            <Tag>{PROPERTY_STAGES[property.stage]}</Tag>
+            {property.usedByMe && <Tag>J&apos;utilise ce logement</Tag>}
+            {property.pebClass && <Tag>PEB {property.pebClass}</Tag>}
+          </p>
+        </div>
+        <AddMenu
+          entries={[
+            {
+              id: "ajouter-bail",
+              label: "Un bail",
+              title: "Ajouter un bail",
+              wide: true,
+              content: <LeaseForm propertyId={id} other={other} choices={leaseChoices} />,
+            },
+            {
+              id: "ajouter-charge",
+              label: "Une charge",
+              title: "Ajouter une charge",
+              wide: true,
+              content: <ChargeForm propertyId={id} categories={chargeCategories} periods={options(PERIODS)} owner={owner} />,
+            },
+            ...(owner
+              ? [{ id: "ajouter-pret", label: "Un prêt", title: "Ajouter un prêt", wide: true, content: <LoanForm propertyId={id} /> }]
+              : []),
+            {
+              id: "ajouter-mouvement",
+              label: "Un mouvement à la main",
+              title: "Saisir un mouvement à la main",
+              wide: true,
+              content: <MovementForm propertyId={id} today={today} />,
+            },
+            {
+              id: "ajouter-probleme",
+              label: "Un problème ou des travaux",
+              title: "Noter un problème",
+              wide: true,
+              content: (
+                <IssueForm
+                  propertyId={id}
+                  choices={{ kinds: options(ISSUE_KINDS), statuses: options(ISSUE_STATUSES), payers: options(ISSUE_PAYERS), contacts }}
+                />
+              ),
+            },
+          ]}
+        />
       </div>
 
       {remarks.map((r) => (
@@ -261,7 +325,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
       {unpaid.map((u) => (
         <p key={u.month} className="alert" data-tone="warning">
           Loyer {ofMonth(u.month)} (attendu le {formatDay(u.dueOn)}) : {formatCents(u.receivedCents)} vus sur {formatCents(u.expectedCents)}
-          . Reçu ailleurs ? Rattache la transaction ou saisis le mouvement <a href="#reel">plus bas</a>.
+          . Reçu ailleurs ? Rattache la transaction <a href="#reel">plus bas</a>, ou saisis le mouvement avec « + Ajouter ».
         </p>
       ))}
 
@@ -351,16 +415,33 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
       <div className="g">
         {project && financing}
         <Panel id="fiche" title="Fiche" span={12}>
-          <PropertyForm
-            property={{ ...property }}
-            choices={{
-              kinds: options(PROPERTY_KINDS),
-              roles: options(PROPERTY_ROLES),
-              stages: options(PROPERTY_STAGES),
-              regions: options(REGIONS),
-              pebClasses: PEB_CLASSES.map((c) => ({ id: c, label: c })),
-            }}
-          />
+          {facts.length === 0 ? (
+            <Empty>Rien de noté sur la fiche : surface, prix, valeur, PEB… « Modifier la fiche » les ajoute.</Empty>
+          ) : (
+            <dl className="facts">
+              {facts.map(([label, value]) => (
+                <Fragment key={label}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </Fragment>
+              ))}
+            </dl>
+          )}
+          {property.notes && <p className="soft">{property.notes}</p>}
+          <div className="cluster" style={{ marginTop: 12 }}>
+            <DialogButton label="Modifier la fiche" title="Modifier la fiche" subtitle={property.name} wide>
+              <PropertyForm
+                property={{ ...property }}
+                choices={{
+                  kinds: options(PROPERTY_KINDS),
+                  roles: options(PROPERTY_ROLES),
+                  stages: options(PROPERTY_STAGES),
+                  regions: options(REGIONS),
+                  pebClasses: PEB_CLASSES.map((c) => ({ id: c, label: c })),
+                }}
+              />
+            </DialogButton>
+          </div>
           {property.usedByMe && (
             <p className="tiny muted" style={{ marginTop: 8 }}>
               Tu utilises ce logement : ses appareils et son plan sont dans <Link href="/maison">Maison</Link>, ce qu&apos;il contient dans{" "}
@@ -535,13 +616,6 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
               {formatDay(RULES_CHECKED_ON)}.
             </p>
           )}
-          {/* Replié dès qu'un bail existe : la page reste courte. */}
-          <details open={leases.length === 0 && !project} style={{ marginTop: 8 }}>
-            <summary style={{ cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>Ajouter un bail</summary>
-            <div style={{ marginTop: 8 }}>
-              <LeaseForm propertyId={id} other={other} choices={leaseChoices} />
-            </div>
-          </details>
         </Panel>
 
         <Panel id="charges" title="Charges par an" aside={<b>{formatCents(figures.chargesCents + figures.recoverableCents)}</b>} span={12}>
@@ -591,12 +665,6 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
               })}
             </ul>
           )}
-          <details open={charges.length === 0 && !project} style={{ marginTop: 8 }}>
-            <summary style={{ cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>Ajouter une charge</summary>
-            <div style={{ marginTop: 8 }}>
-              <ChargeForm propertyId={id} categories={chargeCategories} periods={options(PERIODS)} owner={owner} />
-            </div>
-          </details>
         </Panel>
 
         <Panel id="reel" title="Encaissé et payé" aside={<b>{year}</b>} span={12}>
@@ -686,14 +754,6 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
               </p>
             </div>
           </details>
-          <details>
-            <summary style={{ cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>
-              Saisir un mouvement à la main
-            </summary>
-            <div style={{ marginTop: 8 }}>
-              <MovementForm propertyId={id} today={today} />
-            </div>
-          </details>
         </Panel>
 
         <Panel
@@ -738,15 +798,6 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
               . Ces montants ne sont pas dans les « charges par an ».
             </p>
           )}
-          <details open={issues.length === 0 && !project} style={{ marginTop: 8 }}>
-            <summary style={{ cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>Noter un problème</summary>
-            <div style={{ marginTop: 8 }}>
-              <IssueForm
-                propertyId={id}
-                choices={{ kinds: options(ISSUE_KINDS), statuses: options(ISSUE_STATUSES), payers: options(ISSUE_PAYERS), contacts }}
-              />
-            </div>
-          </details>
         </Panel>
 
         {!project && financing}
