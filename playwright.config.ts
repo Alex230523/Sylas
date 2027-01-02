@@ -163,6 +163,8 @@ export default defineConfig({
     { name: "givre-pages", testMatch: "givre-pages.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Agenda : vues Jour, 7 jours et Mois, filtre par calendrier.
     { name: "agenda-vues", testMatch: "agenda-vues.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Agenda › Trajets et lieux (01/01/2027) : lieux fréquents, signaux de l'iPhone, durées apprises.
+    { name: "agenda-trajets", testMatch: "agenda-trajets.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Agenda : un événement devient une tâche et inversement (30/12/2026).
     { name: "agenda-nature", testMatch: "agenda-nature.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Style Givre, lot 5 : Sport, Santé et Finances.

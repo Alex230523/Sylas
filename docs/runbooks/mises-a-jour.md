@@ -66,7 +66,7 @@ docker compose logs --tail=50 migrate web worker
 
 - Les migrations s'appliquent seules (service `migrate`) ; web et worker ne démarrent que si elles réussissent.
 - Paperless-ngx (lot 3) suit avec `COMPOSE_PROFILES=documents` dans `.env` ; il applique lui-même les migrations de sa base au démarrage. Lire ses notes de version avant de fusionner sa mise à jour.
-- Immich (lot 6) suit avec `photos` dans `COMPOSE_PROFILES`. Dependabot regroupe ses images (groupe `immich`) : serveur et machine learning à la même version, base selon le `docker-compose.yml` de cette version d'Immich. Immich casse parfois entre deux versions : lire ses notes de version avant de fusionner, et vérifier après coup qu'une fiche de voyage montre ses photos ([installer-immich.md](installer-immich.md#mettre-immich-à-jour)).
+- Immich (lot 6) suit avec `photos` dans `COMPOSE_PROFILES`. Dependabot regroupe ses images (groupe `immich`) : serveur et machine learning à la même version, base selon le `docker-compose.yml` de cette version d'Immich. Immich casse parfois entre deux versions : lire ses notes de version avant de fusionner, et vérifier après coup qu'une fiche de voyage montre ses photos ([installer-immich.md](installer-immich.md#mettre-immich-à-jour)). De la version 3 à la 4 : [immich-version-4.md](immich-version-4.md), **avant** de déployer.
 - Avant une mise à jour majeure de PostgreSQL (19…), suivre une procédure dédiée (dump puis restauration) : une nouvelle version majeure ne relit pas les fichiers de l'ancienne.
 - En cas de problème : `git checkout <version précédente>` puis rebâtir. Une migration déjà appliquée ne se défait pas : restaurer la sauvegarde de la nuit si nécessaire ([restaurer.md](restaurer.md)).
 

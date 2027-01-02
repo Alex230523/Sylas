@@ -88,5 +88,6 @@ Une fiche par choix structurant, pour savoir dans dix ans **pourquoi** SYLAS est
 | 0082 | [Conseil sport par IA : le cardio et les notes de séance partent aussi, bilan du mois](0082-conseil-sport-cardio-notes-bilan-du-mois.md)      | Acceptée (amende 0079)             |
 | 0083 | [Conseil sport par IA : réécrit seul après chaque séance](0083-conseil-sport-reecrit-apres-chaque-seance.md)                                  | Acceptée (amende 0079)             |
 | 0084 | [Veille légale : un contrôle chaque janvier, par une tâche planifiée de Claude](0084-veille-legale-de-janvier.md)                             | Acceptée                           |
+| 0085 | [Trajets et lieux : dans l'Agenda, mesurés par l'iPhone, Google plus tard](0085-trajets-et-lieux-dans-agenda.md)                              | Acceptée                           |
 
 Nouvelle fiche : copier [0000-modele.md](0000-modele.md), prendre le numéro suivant, l'ajouter à ce tableau dans la même pull request que le code concerné.

@@ -60,7 +60,7 @@ Profil `photos` (lot 6, facultatif : `docker compose --profile photos …` ; au 
 | `immich-server`           | `ghcr.io/immich-app/immich-server`            | Photothèque ; interface (et app iPhone) sur `https://<SYLAS_DOMAIN>:8030` par Caddy ; SYLAS lui parle par `http://immich-server:2283` |
 | `immich-machine-learning` | `ghcr.io/immich-app/immich-machine-learning`  | Visages et recherche ; même version que le serveur                                                                                    |
 | `immich-redis`            | `valkey/valkey` (par empreinte)               | File de tâches d'Immich ; aucun port publié                                                                                           |
-| `immich-db`               | `ghcr.io/immich-app/postgres` (par empreinte) | Base d'Immich (PostgreSQL 14 + VectorChord), à part de celle de SYLAS ; exportée chaque nuit dans `data/immich/library/backups`       |
+| `immich-db`               | `ghcr.io/immich-app/postgres` (par empreinte) | Base d'Immich (PostgreSQL 16 + VectorChord), à part de celle de SYLAS ; exportée chaque nuit dans `data/immich/library/backups`       |
 
 Toutes les images tierces sont **épinglées** sur une version ; Dependabot propose les mises à jour ([mises-a-jour](../docs/runbooks/mises-a-jour.md)).
 
