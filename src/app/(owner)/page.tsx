@@ -1313,7 +1313,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             // Repliable (plan unique 09) : les horaires restent à un clic, sans allonger la colonne.
             <FoldPanel id="trains" title="Prochains trains" defaultOpen={false}>
               <p className="tiny">
-                <Link href="/voyages#trains">Trajets habituels</Link>
+                <Link href="/agenda/trajets#trains">Trajets habituels</Link>
               </p>
               <Suspense fallback={<p className="tiny soft">Lecture des horaires…</p>}>
                 <div className="stack">

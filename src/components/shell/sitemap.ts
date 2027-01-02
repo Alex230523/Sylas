@@ -68,7 +68,16 @@ export const DAILY: SiteSection = {
         { href: "/taches/projets", label: "Projets" },
       ],
     },
-    single("agenda", "Agenda", "/agenda"),
+    {
+      id: "agenda",
+      label: "Agenda",
+      href: "/agenda",
+      pages: [
+        { href: "/agenda", label: "Agenda" },
+        // Demande d'Alex du 1er janvier 2027 : les trajets du quotidien et les trains vivent avec l'agenda (ADR 0085).
+        { href: "/agenda/trajets", label: "Trajets et lieux" },
+      ],
+    },
     {
       id: "mails",
       label: "Mails",

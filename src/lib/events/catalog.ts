@@ -129,6 +129,9 @@ export const EVENT_SCHEMAS = {
   "calendar.overlap_accepted": z.object({}),
   "calendar.overlap_reactivated": z.object({}),
   "calendar.overlap_suggestion_dismissed": z.object({}),
+  // Trajets et lieux (ADR 0085) : ce qui change, jamais un nom, une adresse ni une heure.
+  "calendar.place_changed": z.object({ placeId: id, action: z.enum(["created", "updated", "archived"]) }),
+  "calendar.commute_changed": z.object({ commuteId: id, action: z.enum(["recorded", "mode_set", "removed"]) }),
   // Lot 1 · Automatisations du lot (modèles de préparation, échéances récurrentes)
   "automation.template_applied": z.object({ templateId: id, tasksCreated: z.number().int().nonnegative() }),
   "automation.deadline_task_created": z.object({ deadlineId: id, dueOn: z.string() }),
@@ -758,6 +761,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "calendar.overlap_accepted": "Agenda : chevauchement gardé cette fois",
   "calendar.overlap_reactivated": "Agenda : alerte de chevauchement réactivée",
   "calendar.overlap_suggestion_dismissed": "Agenda : proposition de SYLAS ignorée",
+  "calendar.place_changed": "Agenda : lieu fréquent",
+  "calendar.commute_changed": "Agenda : trajet mesuré",
   "automation.template_applied": "Modèle de tâches appliqué",
   "automation.deadline_task_created": "Échéance récurrente : tâche créée",
   "deadline.changed": "Échéance récurrente : ajoutée, modifiée ou retirée",

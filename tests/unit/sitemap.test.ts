@@ -43,6 +43,10 @@ describe("plan du site", () => {
     expect(currentPage(meuble.module, "/inventaire/prets")?.label).toBe("Inventaire");
     expect(currentPage(meuble.module, "/inventaire/assurance")?.label).toBe("Inventaire");
     expect(currentPage(meuble.module, "/inventaire")?.label).toBe("Vue d'ensemble");
+    // 01/01/2027 : Agenda a un second onglet, « Trajets et lieux » ; une fiche d'événement reste sous « Agenda ».
+    const agenda = moduleOf("/agenda/trajets")!;
+    expect(currentPage(agenda.module, "/agenda/trajets")?.label).toBe("Trajets et lieux");
+    expect(currentPage(agenda.module, "/agenda/evenements/42")?.label).toBe("Agenda");
     expect(moduleOf("/reglages/securite")?.module.id).toBe("reglages");
     expect(moduleOf("/homestead/plan")?.module.id).toBe("homestead");
   });
