@@ -17,6 +17,7 @@ import { listConnectors } from "@/connectors/store";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 import { SettingsStage } from "@/components/settings/stages";
+import { DialogButton } from "@/components/add-menu";
 
 export const metadata = { title: "Agenda — réglages" };
 
@@ -121,7 +122,18 @@ export default async function AgendaSettingsPage({
               {icloud.last_error && ` · ${icloud.last_error}`}
             </p>
           )}
-          <ICloudConnectForm connected={Boolean(icloud)} />
+          {/* Règle 8 des Réglages : le bloc dit l'état ; les identifiants se saisissent dans une fenêtre. */}
+          <div className="cluster">
+            <DialogButton
+              label={icloud ? "Remplacer les identifiants" : "Connecter Apple Calendar"}
+              className={icloud ? "btn small" : "btn primary"}
+              title="Apple Calendar (iCloud)"
+              wide
+            >
+              <ICloudConnectForm connected={Boolean(icloud)} />
+            </DialogButton>
+            {!icloud && <span className="tiny soft">Avec un mot de passe d&apos;application, pas ton mot de passe Apple.</span>}
+          </div>
         </Panel>
         <Panel
           id="google"
@@ -148,7 +160,12 @@ export default async function AgendaSettingsPage({
               {pcm.last_error && ` · ${pcm.last_error}`}
             </p>
           )}
-          <PcmConnectForm connected={Boolean(pcm)} contexts={contextOptions} />
+          <div className="cluster">
+            <DialogButton label={pcm ? "Remplacer le lien" : "S'abonner"} title="Parasport Manager" wide>
+              <PcmConnectForm connected={Boolean(pcm)} contexts={contextOptions} />
+            </DialogButton>
+            {!pcm && <span className="tiny soft">Les matchs et entraînements du club, par le lien d&apos;abonnement.</span>}
+          </div>
         </Panel>
         <Panel id="calendriers" title="Calendriers" span={12} aside={calendars.length}>
           {calendars.length === 0 ? (

@@ -1,5 +1,6 @@
 "use client";
 
+import { DialogButton } from "../add-menu";
 import { submitHandler } from "../forms";
 import { Feedback, LeaveFallback, useAction } from "../use-action";
 import { api } from "../use-api";
@@ -27,6 +28,8 @@ export function GoogleCalendarConnect({
   const { busy, error, errorCode, leave, leavingTo } = useAction();
   const start = (body: Record<string, unknown>) =>
     leave("google", async () => (await api<{ authorizeUrl: string }>("/api/calendar/connect/google", { body })).authorizeUrl);
+  // Règle 8 des Réglages (01/01/2027) : le bloc montre les agendas branchés ; le formulaire s'ouvre dans une fenêtre.
+  // « Reconnecter » reste sur la ligne : c'est le geste attendu quand Google le demande.
   return (
     <div className="stack">
       {accounts.length > 0 && (
@@ -43,6 +46,24 @@ export function GoogleCalendarConnect({
           ))}
         </ul>
       )}
+      <div className="cluster">
+        <DialogButton label="Brancher un agenda Google" className="btn primary" title="Brancher un agenda Google">
+          <GoogleCalendarForm ready={ready} contexts={contexts} />
+        </DialogButton>
+        {!ready && <span className="tiny soft">Enregistre d&apos;abord l&apos;application Google dans Réglages › Mails.</span>}
+        <Feedback error={error} code={errorCode} />
+        <LeaveFallback url={leavingTo} provider="Google" />
+      </div>
+    </div>
+  );
+}
+
+function GoogleCalendarForm({ ready, contexts }: { ready: boolean; contexts: Option[] }) {
+  const { busy, error, errorCode, leave, leavingTo } = useAction();
+  const start = (body: Record<string, unknown>) =>
+    leave("google", async () => (await api<{ authorizeUrl: string }>("/api/calendar/connect/google", { body })).authorizeUrl);
+  return (
+    <div className="stack">
       <form
         method="post"
         className="form-grid"

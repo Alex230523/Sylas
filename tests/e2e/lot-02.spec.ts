@@ -194,7 +194,9 @@ test("réglages › Mails : applications gardées, et « Brancher » ouvre bien 
   await page.goto("/reglages/agenda");
   await expectNoA11yViolations(page);
   const agenda = page.getByRole("region", { name: /^Google Agenda/ });
+  // Le bouton du bloc ouvre la fenêtre (règle 8 des Réglages) ; celui de la fenêtre part chez Google.
   await agenda.getByRole("button", { name: "Brancher un agenda Google" }).click();
+  await page.getByRole("dialog", { name: "Brancher un agenda Google" }).getByRole("button", { name: "Brancher un agenda Google" }).click();
   await page.waitForURL(/^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth/);
   const agendaUrl = new URL(page.url());
   expect(agendaUrl.searchParams.get("redirect_uri")).toBe(`${E2E_BASE_URL}/api/mail/oauth/retour`);
@@ -293,6 +295,7 @@ test("plan 06 : « Brancher » explique chaque échec, débloque le bouton et ga
     .getByRole("region", { name: /^Google Agenda/ })
     .getByRole("button", { name: "Brancher un agenda Google" })
     .click();
+  await page.getByRole("dialog", { name: "Brancher un agenda Google" }).getByRole("button", { name: "Brancher un agenda Google" }).click();
   await page.waitForURL(/^https:\/\/accounts\.google\.com\//);
   const state = new URL(page.url()).searchParams.get("state")!;
   await page.unroute("https://accounts.google.com/**");
