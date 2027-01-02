@@ -13876,7 +13876,15 @@ strong.pw-amount {
   width: 32px;
   height: 32px;
 }
-/* Un long nom se coupe au lieu de passer sous l'étoile. */
+/* Dans une carte, l'étoile va dans le coin du bas : à côté du nom, elle le coupait en trois lignes. */
+.person-card .star-toggle {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+}
+.person-card > :last-child {
+  padding-right: 36px;
+}
 .person-card-id {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
