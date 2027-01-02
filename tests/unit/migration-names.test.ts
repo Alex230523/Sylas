@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { checkMigrationNames, SAME_MINUTE_PAIR, compareMigrationNames, compareWithBase, utcStamp } from "@/lib/db/migrations";
+import {
+  checkMigrationNames,
+  SAME_MINUTE_PAIR,
+  SAME_MINUTE_PAIRS,
+  compareMigrationNames,
+  compareWithBase,
+  utcStamp,
+} from "@/lib/db/migrations";
 
 /** Noms des migrations (ADR 0054) : numéros historiques, puis heure UTC de création ; jamais de doublon. */
 describe("noms des migrations", () => {
@@ -38,6 +45,15 @@ describe("noms des migrations", () => {
     for (const other of ["202612250949_autre.sql", "202612250949_zebre.sql"]) {
       expect(() => checkMigrationNames([...SAME_MINUTE_PAIR, other])).toThrow(/en double : 202612250949/);
       for (const one of SAME_MINUTE_PAIR) expect(() => checkMigrationNames([one, other])).toThrow(/en double : 202612250949/);
+    }
+    // La paire du 02/01/2027 (#414, #416) : même règle, seule la paire exacte passe.
+    expect(SAME_MINUTE_PAIRS).toHaveLength(2);
+    for (const pair of SAME_MINUTE_PAIRS) {
+      const stamp = pair[0].slice(0, 12);
+      expect(pair[1].slice(0, 12)).toBe(stamp);
+      expect(checkMigrationNames([...pair].reverse())).toEqual([...pair]);
+      expect(() => checkMigrationNames([...pair, `${stamp}_autre.sql`])).toThrow(new RegExp(`en double : ${stamp}`));
+      for (const one of pair) expect(() => checkMigrationNames([one, `${stamp}_zebre.sql`])).toThrow(new RegExp(`en double : ${stamp}`));
     }
     expect(() => checkMigrationNames(["67_a.sql"])).toThrow(/Nom de migration invalide/);
     expect(() => checkMigrationNames(["202612191630_Majuscule.sql"])).toThrow(/Nom de migration invalide/);
