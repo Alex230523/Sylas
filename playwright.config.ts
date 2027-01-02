@@ -282,6 +282,13 @@ export default defineConfig({
     },
     // Fiches proposées (29/12/2026) : créer, relier, écarter les personnes sans fiche.
     { name: "contacts-proposes", testMatch: "contacts-proposes.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Profil d'une organisation par type (2/1/2027) : club adverse, sponsor… et les personnes qui y tiennent un rôle.
+    {
+      name: "organisations-types",
+      testMatch: "organisations-types.spec.ts",
+      dependencies: ["socle"],
+      use: { ...devices["Desktop Chrome"] },
+    },
     // Étape 14C : opérations de Finances d'une personne, proches reliés.
     { name: "v7-contacts-liens", testMatch: "v7-contacts-liens.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Logos des plateformes (29/12/2026) : pastille d'une conversation, avec et sans logo déposé.

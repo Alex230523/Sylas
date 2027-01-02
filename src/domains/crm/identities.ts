@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { Actor } from "../../lib/audit/audit";
 import { listContexts } from "../../lib/contexts/contexts";
 import { isProjectContext } from "../../lib/contexts/projects";
-import { withTransaction, type Queryable } from "../../lib/db";
+import { foreignKeyConstraint, withTransaction, type Queryable } from "../../lib/db";
 import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
 import { normalizeEmail, normalizePhone } from "./dedupe";
@@ -789,9 +789,75 @@ export async function endAffiliation(db: Queryable, input: z.input<typeof endInp
   });
 }
 
+export const affiliationRoleInput = z.strictObject({
+  personId: z.uuid(),
+  organizationId: z.uuid(),
+  role: z.string().trim().min(1).max(120),
+});
+
+/**
+ * Donner un rôle à une personne dans une organisation (coach d'un club, personne de contact d'un sponsor).
+ * Une personne déjà rattachée garde son affiliation : seul son rôle change. Sinon l'affiliation est créée.
+ */
+export async function setAffiliationRole(db: Queryable, input: z.input<typeof affiliationRoleInput>, actor: Actor) {
+  const data = affiliationRoleInput.parse(input);
+  return withTransaction(db, async (client) => {
+    await lockLivePerson(client, data.personId);
+    const open = await client.query<{ id: string }>(
+      `UPDATE crm_affiliations SET role = $3, validation = 'validated'
+        WHERE person_item_id = $1 AND organization_item_id = $2 AND status <> 'past' RETURNING id`,
+      [data.personId, data.organizationId, data.role],
+    );
+    if (open.rows[0]) {
+      await changed(client, actor, "affiliation", "updated");
+      return { id: open.rows[0].id };
+    }
+    try {
+      return await addAffiliation(client, { ...data, status: "current" }, actor);
+    } catch (error) {
+      if (foreignKeyConstraint(error)) throw new AppError("NOT_FOUND", "Organisation introuvable.");
+      throw error;
+    }
+  });
+}
+
+export const clearAffiliationRoleInput = z.strictObject({ id: z.uuid(), organizationId: z.uuid() });
+
+/**
+ * Retirer le rôle d'une personne dans une organisation. Une affiliation ajoutée à la main aujourd'hui, pour
+ * quelqu'un dont la fiche ne nomme pas l'organisation, est une erreur de saisie : elle est effacée. Sinon le
+ * lien reste dans le parcours de la personne, sans rôle.
+ */
+export async function clearAffiliationRole(db: Queryable, input: z.input<typeof clearAffiliationRoleInput>, today: string, actor: Actor) {
+  const data = clearAffiliationRoleInput.parse(input);
+  return withTransaction(db, async (client) => {
+    const removed = await client.query(
+      `DELETE FROM crm_affiliations a
+        WHERE a.id = $1 AND a.organization_item_id = $2 AND a.source = 'manual' AND a.started_on IS NULL
+          AND (a.created_at AT TIME ZONE 'Europe/Brussels')::date = $3::date
+          AND NOT EXISTS (SELECT 1 FROM item_links l WHERE l.from_item_id = a.person_item_id AND l.to_item_id = a.organization_item_id
+                           AND l.relation = 'member_of')`,
+      [data.id, data.organizationId, today],
+    );
+    if (removed.rowCount) {
+      await changed(client, actor, "affiliation", "removed");
+      return { removed: true };
+    }
+    const cleared = await client.query(`UPDATE crm_affiliations SET role = NULL WHERE id = $1 AND organization_item_id = $2`, [
+      data.id,
+      data.organizationId,
+    ]);
+    if (!cleared.rowCount) throw new AppError("NOT_FOUND");
+    await changed(client, actor, "affiliation", "updated");
+    return { removed: false };
+  });
+}
+
 export type Affiliation = {
   id: string;
   personId: string;
+  /** Nom de la personne, pour une liste lue depuis l'organisation. */
+  person: string;
   organizationId: string;
   organization: string;
   role: string | null;
@@ -806,6 +872,7 @@ export async function listAffiliations(db: Queryable, filter: { personId?: strin
   const rows = await db.query<{
     id: string;
     person_item_id: string;
+    person: string;
     organization_item_id: string;
     organization: string;
     role: string | null;
@@ -815,8 +882,9 @@ export async function listAffiliations(db: Queryable, filter: { personId?: strin
     status: Affiliation["status"];
     source: Source;
   }>(
-    `SELECT a.id, a.person_item_id, a.organization_item_id, i.title AS organization, a.role, a.team, a.started_on::text, a.ended_on::text, a.status, a.source
-       FROM crm_affiliations a JOIN items i ON i.id = a.organization_item_id
+    `SELECT a.id, a.person_item_id, pi.title AS person, a.organization_item_id, i.title AS organization, a.role, a.team,
+            a.started_on::text, a.ended_on::text, a.status, a.source
+       FROM crm_affiliations a JOIN items i ON i.id = a.organization_item_id JOIN items pi ON pi.id = a.person_item_id
       WHERE ($1::uuid IS NULL OR a.person_item_id = $1) AND ($2::uuid IS NULL OR a.organization_item_id = $2) AND a.validation <> 'rejected'
       ORDER BY a.status = 'past', a.ended_on DESC NULLS FIRST, a.started_on DESC NULLS LAST`,
     [filter.personId ?? null, filter.organizationId ?? null],
@@ -824,6 +892,7 @@ export async function listAffiliations(db: Queryable, filter: { personId?: strin
   return rows.rows.map((r) => ({
     id: r.id,
     personId: r.person_item_id,
+    person: r.person,
     organizationId: r.organization_item_id,
     organization: r.organization,
     role: r.role,

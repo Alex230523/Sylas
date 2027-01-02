@@ -53,6 +53,109 @@ export const ORGANIZATION_RELATION_LABELS: Record<(typeof ORGANIZATION_PROJECT_R
   autre: "Autre",
 };
 
+// ── Profil d'une organisation, par type ──
+
+/**
+ * Le type d'une organisation choisit les champs proposés sur sa page. Tous sont facultatifs, et
+ * les valeurs restent quand le type change : un club devenu sponsor garde sa salle.
+ */
+export const ORGANIZATION_KINDS = ["club-adverse", "federation", "sponsor", "subsidiant", "fournisseur", "ecole", "autre"] as const;
+export type OrganizationKind = (typeof ORGANIZATION_KINDS)[number];
+
+export const ORGANIZATION_PROFILE_KEYS = [
+  "division",
+  "venue",
+  "colors",
+  "nextMatch",
+  "lastMatch",
+  "bodyRole",
+  "keyDates",
+  "sponsorAmount",
+  "sponsorPeriod",
+  "sponsorReturn",
+  "grantFile",
+  "grantAsked",
+  "grantReceived",
+  "grantDeadlines",
+  "customerNumber",
+  "supplies",
+  "warranty",
+  "faculty",
+  "years",
+] as const;
+export type OrganizationProfileKey = (typeof ORGANIZATION_PROFILE_KEYS)[number];
+export type OrganizationProfile = Partial<Record<OrganizationProfileKey, string>>;
+
+export type OrganizationProfileField = { key: OrganizationProfileKey; label: string; group?: string; placeholder?: string };
+
+export const ORGANIZATION_KIND_INFO: Record<
+  OrganizationKind,
+  { label: string; peopleTitle: string; roles: readonly string[]; fields: readonly OrganizationProfileField[] }
+> = {
+  "club-adverse": {
+    label: "Club adverse",
+    peopleTitle: "Les personnes du club",
+    roles: ["Coach", "Responsable", "Joueur"],
+    fields: [
+      { key: "division", label: "Division" },
+      { key: "venue", label: "Salle" },
+      { key: "colors", label: "Couleurs" },
+      { key: "nextMatch", label: "Prochain", group: "Matchs", placeholder: "Samedi 16 janvier, 14 h, à domicile" },
+      { key: "lastMatch", label: "Dernier", group: "Matchs", placeholder: "Gagné 3 – 1, le 21 novembre" },
+    ],
+  },
+  federation: {
+    label: "Fédération ou ligue",
+    peopleTitle: "Les personnes de contact",
+    roles: ["Personne de contact", "Président", "Secrétaire"],
+    fields: [
+      { key: "bodyRole", label: "Rôle" },
+      { key: "keyDates", label: "Dates à retenir" },
+    ],
+  },
+  sponsor: {
+    label: "Sponsor",
+    peopleTitle: "Les personnes de contact",
+    roles: ["Personne de contact"],
+    fields: [
+      { key: "sponsorAmount", label: "Montant" },
+      { key: "sponsorPeriod", label: "Période" },
+      { key: "sponsorReturn", label: "Promis en échange" },
+    ],
+  },
+  subsidiant: {
+    label: "Pouvoir subsidiant",
+    peopleTitle: "Les personnes de contact",
+    roles: ["Gestionnaire du dossier", "Personne de contact"],
+    fields: [
+      { key: "grantFile", label: "Dossier" },
+      { key: "grantAsked", label: "Montant demandé" },
+      { key: "grantReceived", label: "Montant reçu" },
+      { key: "grantDeadlines", label: "Échéances" },
+    ],
+  },
+  fournisseur: {
+    label: "Fournisseur",
+    peopleTitle: "Les personnes de contact",
+    roles: ["Personne de contact", "Commercial"],
+    fields: [
+      { key: "customerNumber", label: "Numéro de client" },
+      { key: "supplies", label: "Ce qu'il fournit" },
+      { key: "warranty", label: "Garantie" },
+    ],
+  },
+  ecole: {
+    label: "École ou unif",
+    peopleTitle: "Les personnes de contact",
+    roles: ["Personne de contact", "Professeur"],
+    fields: [
+      { key: "faculty", label: "Faculté" },
+      { key: "years", label: "Années" },
+    ],
+  },
+  autre: { label: "Autre", peopleTitle: "Les personnes de contact", roles: ["Personne de contact"], fields: [] },
+};
+
 // ── Annuaire (C3) ──
 
 export const DIRECTORY_SORTS = ["name", "first_name", "last_exchange", "last_met", "recent", "birthday"] as const;

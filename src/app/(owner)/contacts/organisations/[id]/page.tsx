@@ -5,6 +5,8 @@ import { formatAgo } from "@/components/format";
 import { Avatar, ContextChip, Empty, Panel, TabLinks, Tag } from "@/components/hud";
 import { OrganizationForm } from "@/components/crm/person-actions";
 import { OrganizationProjectForm } from "@/components/crm/organization-project-form";
+import { OrganizationPersonForm, OrganizationProfileForm, RemoveOrganizationRole } from "@/components/crm/organization-profile";
+import { ORGANIZATION_KIND_INFO } from "@/domains/crm/catalog";
 import { listContexts } from "@/lib/contexts/contexts";
 import { projectContexts } from "@/lib/contexts/projects";
 import { listLinks } from "@/lib/items/links";
@@ -89,7 +91,7 @@ export default async function OrganizationPage({
             {affiliations.map((a) => (
               <li key={a.id} className="row">
                 <span>
-                  <Link href={`/contacts/${a.personId}`}>Fiche</Link>
+                  <Link href={`/contacts/${a.personId}`}>{a.person}</Link>
                   {a.role && <span className="soft"> · {a.role}</span>}
                 </span>
                 <span className="tiny muted">
@@ -102,6 +104,72 @@ export default async function OrganizationPage({
           </ul>
         </>
       )}
+    </Panel>
+  );
+
+  // Le profil suit le type choisi : ses champs remplis, puis les personnes qui y tiennent un rôle.
+  const kind = organization.kind ? ORGANIZATION_KIND_INFO[organization.kind] : null;
+  const filled = (kind?.fields ?? []).filter((f) => organization.profile[f.key]);
+  const groups = [...new Set(filled.map((f) => f.group ?? ""))];
+  const holders = affiliations.filter((a) => a.status !== "past" && a.role);
+  const profile = (
+    <Panel id="profil" title={kind ? `Profil · ${kind.label}` : "Profil"}>
+      {!kind ? (
+        <Empty>Choisis un type (club adverse, sponsor, fournisseur…) : la page propose alors les champs utiles.</Empty>
+      ) : filled.length === 0 ? (
+        <Empty>Aucun champ rempli pour l&apos;instant.</Empty>
+      ) : (
+        groups.map((g) => (
+          <div key={g} className="org-profile-group">
+            {g && <p className="lbl tiny">{g}</p>}
+            <dl className="facts">
+              {filled
+                .filter((f) => (f.group ?? "") === g)
+                .map((f) => (
+                  <div key={f.key} style={{ display: "contents" }}>
+                    <dt>{f.label}</dt>
+                    <dd>{organization.profile[f.key]}</dd>
+                  </div>
+                ))}
+            </dl>
+          </div>
+        ))
+      )}
+      {kind && (
+        <div className="org-profile-group">
+          <p className="lbl tiny">{kind.peopleTitle}</p>
+          {holders.length === 0 ? (
+            <p className="tiny muted">Personne pour l&apos;instant.</p>
+          ) : (
+            <ul className="list" style={{ gap: 6 }}>
+              {holders.map((a) => (
+                <li key={a.id} className="row">
+                  <span>
+                    <span className="soft">{a.role} · </span>
+                    <Link href={`/contacts/${a.personId}`}>{a.person}</Link>
+                  </span>
+                  <RemoveOrganizationRole organizationId={id} id={a.id} name={a.person} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      <div className="cluster" style={{ marginTop: 12 }}>
+        <DialogButton
+          label={kind ? "Modifier le profil" : "Choisir un type"}
+          title="Profil de l'organisation"
+          subtitle={organization.name}
+          wide
+        >
+          <OrganizationProfileForm organization={{ id, kind: organization.kind, profile: organization.profile }} />
+        </DialogButton>
+        {kind && (
+          <DialogButton label="Ajouter une personne" title={kind.peopleTitle} subtitle={organization.name}>
+            <OrganizationPersonForm organizationId={id} roles={kind.roles} />
+          </DialogButton>
+        )}
+      </div>
     </Panel>
   );
 
@@ -156,6 +224,7 @@ export default async function OrganizationPage({
     apercu: (
       <div className="org-overview">
         <div className="stack">
+          {profile}
           <Panel id="resume" title="Résumé">
             {organization.notes ? (
               <p style={{ whiteSpace: "pre-wrap" }}>{organization.notes}</p>
@@ -254,6 +323,7 @@ export default async function OrganizationPage({
           <div>
             <h1 className="person-name">{organization.name}</h1>
             <div className="cluster">
+              {kind && <Tag>{kind.label}</Tag>}
               {current.map((p) => (
                 <Tag key={p.id} kind="project" color={p.contextColor}>
                   {p.contextLabel} · {relation(p.relation)}

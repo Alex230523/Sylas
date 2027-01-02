@@ -6,6 +6,10 @@ import {
   addLink,
   addPersonRole,
   affiliationInput,
+  affiliationRoleInput,
+  clearAffiliationRole,
+  clearAffiliationRoleInput,
+  setAffiliationRole,
   archiveRelationType,
   archiveRelationTypeInput,
   attachMention,
@@ -40,6 +44,7 @@ import { factInput, removeFact, saveFact } from "../domains/crm/person-facts";
 import { decideOperations, operationsInput } from "../domains/crm/person-operations";
 import { bankInput, privateNoteInput, removePrivate, revealBank, saveBank, savePrivateNote } from "../domains/crm/person-secrets";
 import { mailCategoriesInput, setMailCategories } from "../domains/mail/categories";
+import { localDate } from "../lib/time";
 import { defineAction, keyringOf } from "./action";
 
 /**
@@ -250,6 +255,26 @@ export const declareAffiliationAction = defineAction({
   agents: "forbidden",
   input: declareAffiliationInput,
   run: ({ db, actor }, input) => declareAffiliation(db, input, actor),
+});
+
+export const setAffiliationRoleAction = defineAction({
+  name: "crm.affiliation.role.set",
+  module: "crm",
+  summary: "Donner un rôle à une personne dans une organisation (coach, personne de contact…)",
+  effect: "update",
+  agents: "validation",
+  input: affiliationRoleInput,
+  run: ({ db, actor }, input) => setAffiliationRole(db, input, actor),
+});
+
+export const clearAffiliationRoleAction = defineAction({
+  name: "crm.affiliation.role.clear",
+  module: "crm",
+  summary: "Retirer le rôle d'une personne dans une organisation",
+  effect: "update",
+  agents: "validation",
+  input: clearAffiliationRoleInput,
+  run: ({ db, actor }, input) => clearAffiliationRole(db, input, localDate(), actor),
 });
 
 export const endAffiliationAction = defineAction({
