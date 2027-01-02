@@ -26,7 +26,7 @@ Le copier dans Bitwarden (élément « SYLAS — Immich »). Sans lui, `docker c
 ## 2. Démarrer Immich
 
 ```bash
-mkdir -p data/immich/library data/immich/postgres data/immich/model-cache
+mkdir -p data/immich/library data/immich/postgres data/immich/model-cache data/immich/cache
 docker compose --profile photos up -d
 docker compose --profile photos logs -f immich-server   # attendre « Immich Server is listening » (premier démarrage : 1 à 2 minutes)
 ```
@@ -68,6 +68,10 @@ Créer une nouvelle clé dans Immich (étape 4), la coller dans Réglages › Ph
 ## Mettre Immich à jour
 
 Les versions sont épinglées dans `compose.yaml` (serveur et machine learning à la même version ; base et Valkey par empreinte). Immich change souvent et casse parfois : lire les notes de version (<https://github.com/immich-app/immich/releases>) avant de monter, et suivre leur fichier `docker-compose.yml` pour la base. Une mise à jour passe par une pull request qui change les quatre images ensemble ; `tests/unit/deploy-images.test.ts` refuse un serveur et une IA de versions différentes.
+
+**Passer de la version 3 à la version 4** : suivre [immich-version-4.md](immich-version-4.md) avant de déployer. Une version majeure ne se défait pas en remettant l'ancienne image.
+
+À la mise à jour majeure suivante, changer aussi `PREVIOUS_IMMICH` (`.github/workflows/deploiement.yml`) : la CI répète le passage et le retour en arrière sur un Immich jetable.
 
 ## En cas de problème
 

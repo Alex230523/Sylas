@@ -373,11 +373,13 @@ services:
   # (pas à pas : docs/runbooks/installer-immich.md). Interface :
   # https://<domaine>:8030 ; SYLAS lui parle par http://immich-server:2283 avec
   # une clé d'API limitée à asset.read et asset.view. Immich garde sa propre
-  # base (PostgreSQL 14 avec VectorChord, image d'Immich) et l'exporte chaque
+  # base (PostgreSQL 16 avec VectorChord, image d'Immich) et l'exporte chaque
   # nuit dans data/immich/library/backups, sauvegardé avec la photothèque.
   # Compter environ 4 Go de RAM de plus (reconnaissance des visages et recherche).
-  # Versions de la docker-compose.yml d'Immich v3.4.0 : serveur et IA vont ensemble
-  # (tests/unit/deploy-images.test.ts).
+  # Serveur et IA vont ensemble (tests/unit/deploy-images.test.ts). Immich 4 accepte
+  # cette base (VectorChord 0.4 au moins) ; PostgreSQL 19 est conseillé, pas exigé :
+  # on le fera à part, pour ne changer qu'une chose à la fois
+  # (docs/runbooks/immich-version-4.md).
   immich-server:
     image: ghcr.io/immich-app/immich-server:v4.0.1
     profiles: [photos]
@@ -392,6 +394,8 @@ services:
     secrets: [immich_db_password]
     volumes:
       - ${SYLAS_DATA_PATH:-./data}/immich/library:/data
+      # Immich 4 : fichiers temporaires qu'Immich refait, jamais sauvegardés.
+      - ${SYLAS_DATA_PATH:-./data}/immich/cache:/cache
       - /etc/localtime:/etc/localtime:ro
     depends_on:
       - immich-redis
