@@ -107,7 +107,7 @@ test("favori par le menu au clavier, sans ouvrir la fiche ; bande des favoris", 
   await menu.getByRole("menuitem", { name: "Ajouter aux favoris" }).click();
   await expect(page).toHaveURL(/\/contacts\?/);
   await expect(page.getByRole("region", { name: "Favoris" }).getByRole("link", { name: /Paul Annuaire-Essai/ })).toBeVisible();
-  // Le favori reste dans son résultat naturel, compté une seule fois.
+  // Le favori est compté une seule fois.
   await expect(page.getByRole("heading", { level: 2, name: /· 3 personnes$/ })).toBeVisible();
   // Échap ferme le menu et rend le focus au bouton.
   await more.click();
@@ -134,7 +134,8 @@ test("liste compacte, colonnes et tri mémorisés", async () => {
   await expect(page.locator("table.person-table")).toBeVisible();
   await expect(page.getByLabel("Trier par")).toHaveValue("first_name");
   const names = await page.locator("table.person-table tbody tr td:nth-child(2) a").allInnerTexts();
-  expect(names).toEqual(["Inès Annuaire-Essai", "Paul Annuaire-Essai", "Sans Coordonnées-Essai"]);
+  // Paul a son étoile depuis l'essai d'avant : il passe devant, puis le tri par prénom reprend.
+  expect(names).toEqual(["Paul Annuaire-Essai", "Inès Annuaire-Essai", "Sans Coordonnées-Essai"]);
   await expectNoA11yViolations(page);
   await page.getByRole("group", { name: "Affichage" }).getByRole("button", { name: "Grille" }).click();
   await expect(grid()).toBeVisible();
@@ -173,7 +174,8 @@ test("la carte ouvre la fiche, avec ses voisins ; trois vues, onglets, et retour
 
 test("sélection multiple : mail collectif en copie cachée, sans rien envoyer ; liste dynamique aperçue puis créée", async () => {
   await page.goto(`/contacts?etiquette=${tag}`);
-  await page.getByRole("checkbox", { name: "Sélectionner Inès Annuaire-Essai" }).click();
+  // Paul, favori, est le premier de la liste : de lui au dernier, la plage prend les trois.
+  await page.getByRole("checkbox", { name: "Sélectionner Paul Annuaire-Essai" }).click();
   await page.getByRole("checkbox", { name: "Sélectionner Sans Coordonnées-Essai" }).click({ modifiers: ["Shift"] });
   const bar = page.getByRole("region", { name: "Sélection" });
   await expect(bar).toContainText("3 sélectionnées parmi les 3 affichées");
@@ -183,7 +185,7 @@ test("sélection multiple : mail collectif en copie cachée, sans rien envoyer ;
   await expect(mail).toContainText("Sans adresse mail : Sans Coordonnées-Essai");
   await expect(mail.getByRole("link", { name: "Ouvrir dans l'application de mail" })).toHaveAttribute(
     "href",
-    "mailto:?bcc=ines@example.test,paul@example.test",
+    "mailto:?bcc=paul@example.test,ines@example.test",
   );
   await mail.getByRole("button", { name: "Fermer" }).click();
 

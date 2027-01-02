@@ -80,7 +80,9 @@ describe("ticket d'achat d'un objet", () => {
     const details = (
       await db.pool.query(`SELECT details FROM audit_log WHERE action = 'inventory.object_read_by_ai' AND target = $1`, [objectId])
     ).rows[0].details;
-    expect(JSON.stringify(details)).not.toMatch(/219|Boutique|Fictive/);
+    // L'identifiant du document est tiré au hasard : il peut contenir « 219 » sans que le prix y soit.
+    const { document: _document, ...said } = details as { document?: string };
+    expect(JSON.stringify(said)).not.toMatch(/219|Boutique|Fictive/);
   });
 
   it("ne remplace jamais ce qu'Alex a écrit ; une garantie écrite l'emporte sur la légale", async () => {

@@ -71,7 +71,7 @@ export function PlaceForm({ place }: { place?: PlaceValue }) {
         />
       </label>
       <p id={`adresse-aide-${place?.id ?? "nouveau"}`} className="tiny soft" style={{ gridColumn: "1 / -1" }}>
-        L&apos;adresse reste dans SYLAS. Elle servira plus tard aux itinéraires, si tu branches Google.
+        L&apos;adresse reste dans SYLAS. Elle ne part chez Google que si tu branches les itinéraires et demandes une estimation.
       </p>
       <div className="cluster" style={{ gridColumn: "1 / -1" }}>
         <button type="submit" className="btn primary" disabled={busy}>
