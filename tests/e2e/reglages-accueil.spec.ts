@@ -138,6 +138,35 @@ test("réglages : sept groupes, la recherche filtre, une ligne mène à sa page"
   if (folder) await page.screenshot({ path: `${folder}/reglages-bouton-module.png` });
   await page.goto("/reglages/raccourcis");
 
+  // Règle 8 : un bloc de réglage montre, et la saisie s'ouvre dans une fenêtre. Agenda, puis « Relier » de Mails.
+  await page.goto("/reglages/agenda");
+  const apple = page.getByRole("region", { name: /^Apple Calendar/ });
+  await expect(apple.getByLabel("Identifiant Apple")).toHaveCount(0);
+  await apple.getByRole("button", { name: /^(Connecter Apple Calendar|Remplacer les identifiants)$/ }).click();
+  const appleSheet = page.getByRole("dialog", { name: "Apple Calendar (iCloud)" });
+  await expect(appleSheet.getByLabel("Identifiant Apple")).toBeVisible();
+  await expectNoA11yViolations(page);
+  if (folder) await page.screenshot({ path: `${folder}/reglages-agenda-fenetre.png` });
+  await appleSheet.getByRole("button", { name: "Fermer" }).click();
+  const club = page.getByRole("region", { name: /^Parasport Manager/ });
+  await club.getByRole("button", { name: /^(S'abonner|Remplacer le lien)$/ }).click();
+  const clubSheet = page.getByRole("dialog", { name: "Parasport Manager" });
+  await expect(clubSheet.getByLabel("Lien d'abonnement (.ics)")).toBeVisible();
+  await clubSheet.getByRole("button", { name: "Fermer" }).click();
+  if (folder) await page.screenshot({ path: `${folder}/reglages-agenda.png`, fullPage: true });
+  await page.goto("/reglages/mails");
+  const senders = page.getByRole("region", { name: /^Expéditeurs reliés/ });
+  await senders.getByRole("button", { name: "Relier un expéditeur" }).click();
+  const link = page.getByRole("dialog", { name: "Relier un expéditeur" });
+  await link.getByLabel("Adresse ou domaine").fill("@club-reglages.example.test");
+  await link.getByRole("button", { name: "Relier", exact: true }).click();
+  await expect(link).toBeHidden();
+  await expect(senders.getByRole("status").filter({ hasText: "Expéditeur relié." })).toBeVisible();
+  await expect(senders.getByText("@club-reglages.example.test")).toBeVisible();
+  await senders.getByRole("button", { name: "Délier @club-reglages.example.test" }).click();
+  await expect(senders.getByText("@club-reglages.example.test")).toHaveCount(0);
+  await page.goto("/reglages/raccourcis");
+
   // De retour : la page ouverte est proposée en tête, et les lignes sans connecteur disent aussi leur état.
   await page.goto("/reglages");
   const recent = page.getByRole("navigation", { name: "Ouverts récemment" });

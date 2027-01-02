@@ -1,5 +1,6 @@
 "use client";
 
+import { DialogButton } from "../add-menu";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
@@ -108,6 +109,22 @@ export function SenderContextList({ links, contexts }: { links: SenderLink[]; co
           ))}
         </ul>
       )}
+      {/* Règle 8 des Réglages : la liste se lit, la saisie s'ouvre dans une fenêtre. */}
+      <div className="cluster">
+        <DialogButton label="Relier un expéditeur" title="Relier un expéditeur">
+          <LinkSenderForm contexts={contexts} />
+        </DialogButton>
+      </div>
+      <Feedback error={error} notice={notice} />
+    </div>
+  );
+}
+
+/** Relier une adresse ou un domaine à la main, dans sa fenêtre : elle se ferme quand c'est enregistré. */
+function LinkSenderForm({ contexts }: { contexts: Option[] }) {
+  const { busy, error, notice, run } = useAction();
+  return (
+    <div className="stack">
       <form
         className="cluster"
         aria-label="Relier un expéditeur"
