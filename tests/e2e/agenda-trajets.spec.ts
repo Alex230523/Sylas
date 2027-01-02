@@ -131,9 +131,17 @@ test("itinéraires Google : rien sans clé, une clé essayée, une estimation co
   const panel = page.getByRole("region", { name: "Itinéraires Google" });
   await expect(panel.getByText("Rien ne part tant que tu", { exact: false })).toBeVisible();
 
-  // Une mauvaise clé est refusée et n'est pas gardée.
+  // Brancher une clé demande une connexion récente : la session de la chaîne de tests a plus de 30 minutes.
   const window = await openFrom(page, panel.getByRole("button", { name: "Brancher Google" }));
   await window.getByLabel("Clé de l'API Routes").fill("une-mauvaise-cle-de-vingt-caracteres");
+  await pool.query(`UPDATE "session" SET "createdAt" = now() - interval '2 hours'`);
+  await window.getByRole("button", { name: "Brancher", exact: true }).click();
+  await expect(window.getByRole("alert")).toContainText("reconfirme ton identité");
+  await expect(window.getByRole("button", { name: "Reconfirmer mon identité" })).toBeVisible();
+  // Le test « reconfirme » en rajeunissant la session en base, comme le parcours du lot 3.
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+
+  // Une mauvaise clé est refusée et n'est pas gardée.
   await window.getByRole("button", { name: "Brancher", exact: true }).click();
   await expect(window.getByRole("alert")).toContainText("Google refuse cette clé");
   await expectNoA11yViolations(page);
