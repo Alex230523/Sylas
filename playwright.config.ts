@@ -4,6 +4,7 @@ import {
   E2E_ENCRYPTION_KEYS,
   E2E_FAKE_AI_URL,
   E2E_FAKE_GARMIN_URL,
+  E2E_FAKE_GOOGLE_ROUTES_URL,
   E2E_FAKE_IRAIL_URL,
   E2E_FAKE_OPENLIBRARY_URL,
   E2E_FAKE_SLACK_URL,
@@ -379,6 +380,8 @@ export default defineConfig({
       SYLAS_SLACK_API_URL: `${E2E_FAKE_SLACK_URL}/api`,
       // Lot 20 : Body Battery et VFC par une fausse API personnelle de Garmin.
       SYLAS_GARMIN_API_URL: E2E_FAKE_GARMIN_URL,
+      // Itinéraires Google (ADR 0086) : une fausse API Routes locale.
+      SYLAS_GOOGLE_ROUTES_URL: E2E_FAKE_GOOGLE_ROUTES_URL,
       // V7, étape 17D : le traducteur local est « installé » ; seul son parcours le démarre.
       SYLAS_TRANSLATION_URL: E2E_FAKE_TRANSLATOR_URL,
       LOG_LEVEL: "warn",

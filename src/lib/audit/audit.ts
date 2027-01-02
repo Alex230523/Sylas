@@ -58,6 +58,8 @@ export const AUDIT_ACTIONS = [
   "calendar.account_connected",
   "calendar.place_archived",
   "calendar.commute_removed",
+  "calendar.routes_connected",
+  "calendar.routes_disconnected",
   "calendar.calendar_updated",
   "calendar.change_retried",
   "calendar.conflict_resolved",

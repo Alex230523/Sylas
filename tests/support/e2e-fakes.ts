@@ -6,12 +6,14 @@ import { FakeOpenLibrary } from "./fake-openlibrary";
 import { FakeIRail } from "./fake-irail";
 import { FakeSlack } from "./fake-slack";
 import { FakeGarmin } from "./fake-garmin";
+import { FakeGoogleRoutes } from "./fake-google-routes";
 import {
   E2E_ACTUAL_BUDGETS,
   E2E_FAKE_ACTUAL_URL,
   E2E_FAKE_AI_URL,
   E2E_FAKE_APP_URL,
   E2E_FAKE_GARMIN_URL,
+  E2E_FAKE_GOOGLE_ROUTES_URL,
   E2E_FAKE_IRAIL_URL,
   E2E_FAKE_OPENLIBRARY_URL,
   E2E_FAKE_SLACK_URL,
@@ -84,6 +86,7 @@ export async function startE2eFakes(): Promise<{ stop: () => Promise<void> }> {
 
   const openLibrary = await new FakeOpenLibrary().start(Number(new URL(E2E_FAKE_OPENLIBRARY_URL).port));
   const irail = await new FakeIRail().start(Number(new URL(E2E_FAKE_IRAIL_URL).port));
+  const googleRoutes = await new FakeGoogleRoutes().start(Number(new URL(E2E_FAKE_GOOGLE_ROUTES_URL).port));
   const slack = await new FakeSlack().start(Number(new URL(E2E_FAKE_SLACK_URL).port));
   const garmin = new FakeGarmin();
   const day = (offset: number) =>
@@ -103,6 +106,7 @@ export async function startE2eFakes(): Promise<{ stop: () => Promise<void> }> {
         irail.stop(),
         slack.stop(),
         garmin.stop(),
+        googleRoutes.stop(),
       ]);
     },
   };

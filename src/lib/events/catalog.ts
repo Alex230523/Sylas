@@ -132,6 +132,8 @@ export const EVENT_SCHEMAS = {
   // Trajets et lieux (ADR 0085) : ce qui change, jamais un nom, une adresse ni une heure.
   "calendar.place_changed": z.object({ placeId: id, action: z.enum(["created", "updated", "archived"]) }),
   "calendar.commute_changed": z.object({ commuteId: id, action: z.enum(["recorded", "mode_set", "removed"]) }),
+  // Itinéraires Google (ADR 0086) : branché, débranché, un trajet estimé. Ni adresse ni durée.
+  "calendar.routes_changed": z.object({ action: z.enum(["connected", "disconnected", "estimated"]) }),
   // Lot 1 · Automatisations du lot (modèles de préparation, échéances récurrentes)
   "automation.template_applied": z.object({ templateId: id, tasksCreated: z.number().int().nonnegative() }),
   "automation.deadline_task_created": z.object({ deadlineId: id, dueOn: z.string() }),
@@ -763,6 +765,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "calendar.overlap_suggestion_dismissed": "Agenda : proposition de SYLAS ignorée",
   "calendar.place_changed": "Agenda : lieu fréquent",
   "calendar.commute_changed": "Agenda : trajet mesuré",
+  "calendar.routes_changed": "Agenda : itinéraires Google",
   "automation.template_applied": "Modèle de tâches appliqué",
   "automation.deadline_task_created": "Échéance récurrente : tâche créée",
   "deadline.changed": "Échéance récurrente : ajoutée, modifiée ou retirée",
