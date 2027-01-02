@@ -344,6 +344,26 @@ export function irailService(env: EnvSource = process.env): { baseUrl: string } 
 }
 
 /**
+ * Itinéraires Google (ADR 0086) : l'adresse de l'API Routes. Par défaut celle de Google ; « off » interdit tout
+ * appel, même avec une clé branchée. Les tests pointent vers un faux serveur local.
+ */
+export function googleRoutesService(env: EnvSource = process.env): { baseUrl: string } | undefined {
+  const base = readSetting(env, "SYLAS_GOOGLE_ROUTES_URL") ?? "https://routes.googleapis.com";
+  if (base.toLowerCase() === "off") return undefined;
+  let parsed: URL;
+  try {
+    parsed = new URL(base);
+  } catch {
+    throw new ConfigError("SYLAS_GOOGLE_ROUTES_URL doit être une adresse https (ou « off »).");
+  }
+  const local = parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost";
+  if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && local)) {
+    throw new ConfigError("SYLAS_GOOGLE_ROUTES_URL doit être en https:// (http:// seulement vers localhost, pour les tests).");
+  }
+  return { baseUrl: base.replace(/\/+$/, "") };
+}
+
+/**
  * Lot 20 : adresse de l'API Web de Slack, gardée dans le connecteur au
  * branchement. Toujours https://slack.com/api ; les tests pointent vers un
  * faux serveur local.

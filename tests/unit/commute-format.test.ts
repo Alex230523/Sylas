@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { commuteHabits, formatCommute, habitSentence, median, type MeasuredCommute } from "@/domains/calendar/commute-format";
+import { DEFAULT_MONTHLY_QUOTA, formatDistance, FREE_MONTHLY_CALLS, MAX_MONTHLY_QUOTA } from "@/domains/calendar/routes";
+import { googleRoutesService } from "@/lib/env";
 
 const commute = (day: number, minutes: number, mode: MeasuredCommute["mode"] = "bike", from = "a", to = "b"): MeasuredCommute => ({
   fromPlaceId: from,
@@ -49,5 +51,24 @@ describe("trajets : durées apprises (ADR 0085)", () => {
     const recent = Array.from({ length: 12 }, (_, i) => commute(i + 16, 20));
     const [habit] = commuteHabits([...old, ...recent]);
     expect(habit).toMatchObject({ count: 27, usualSeconds: 20 * 60, slowestSeconds: 20 * 60 });
+  });
+});
+
+describe("itinéraires Google (ADR 0086)", () => {
+  it("écrit une distance en mètres ou en kilomètres", () => {
+    expect(formatDistance(850)).toBe("850 m");
+    expect(formatDistance(6200)).toBe("6,2 km");
+  });
+
+  it("l'adresse de l'API : Google par défaut, « off » coupe, http seulement vers localhost", () => {
+    expect(googleRoutesService({})).toEqual({ baseUrl: "https://routes.googleapis.com" });
+    expect(googleRoutesService({ SYLAS_GOOGLE_ROUTES_URL: "off" })).toBeUndefined();
+    expect(googleRoutesService({ SYLAS_GOOGLE_ROUTES_URL: "http://127.0.0.1:3110/" })).toEqual({ baseUrl: "http://127.0.0.1:3110" });
+    expect(() => googleRoutesService({ SYLAS_GOOGLE_ROUTES_URL: "http://routes.example.test" })).toThrow(/https/);
+  });
+
+  it("le quota proposé et son plafond restent sous le palier gratuit mensuel", () => {
+    expect(DEFAULT_MONTHLY_QUOTA).toBeLessThan(MAX_MONTHLY_QUOTA);
+    expect(MAX_MONTHLY_QUOTA).toBeLessThan(FREE_MONTHLY_CALLS);
   });
 });

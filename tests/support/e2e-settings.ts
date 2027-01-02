@@ -30,6 +30,8 @@ export const E2E_FAKE_SLACK_URL = "http://127.0.0.1:3107";
 export const E2E_FAKE_GARMIN_URL = "http://127.0.0.1:3108";
 /** Traducteur local (V7, étape 17D) : le vrai serveur de deploy/traduction, lancé par son parcours avec un moteur inventé. */
 export const E2E_FAKE_TRANSLATOR_URL = "http://127.0.0.1:3109";
+/** Fausse API Routes de Google (ADR 0086) : durées fictives entre deux adresses. */
+export const E2E_FAKE_GOOGLE_ROUTES_URL = "http://127.0.0.1:3110";
 /** Budgets que ce faux serveur annonce (fictifs). */
 export const E2E_ACTUAL_BUDGETS = {
   perso: { groupId: "e2e-perso-0000-0000-000000000001", name: "Perso (e2e)" },

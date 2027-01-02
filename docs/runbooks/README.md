@@ -39,6 +39,7 @@ Lot 19 : [Hors ligne](hors-ligne.md) — vérifier la copie de l'appareil en mod
 | [Raccourci « Arrivée à la Basic-Fit »](raccourci-basic-fit.md)         | Lot 5 : la séance du jour préparée en arrivant à la salle, jeton « Sport »                                 |
 | [Bouton physique d'un consommable](bouton-consommable.md)              | Inventaire : un bouton connecté ou une étiquette NFC retire 1, jeton « Consommables »                      |
 | [Raccourcis « je pars » et « j'arrive »](raccourci-trajets.md)         | Agenda › Trajets et lieux : l'iPhone mesure les trajets entre les lieux fréquents, jeton « Trajets »       |
+| [Brancher les itinéraires Google](itineraires-google.md)               | Agenda › Trajets et lieux : créer la clé de l'API Routes, la restreindre, la brancher avec un quota        |
 | [Brancher Strava](brancher-strava.md)                                  | Lot 5 : application Strava d'Alex, affichage seulement, débrancher                                         |
 | [Installer Immich](installer-immich.md)                                | Lot 6 : profil « photos », sauvegarde de l'iPhone, clé de SYLAS, mise à jour                               |
 | [Passer Immich à la version 4](immich-version-4.md)                    | Une seule fois, avant de déployer la version 4 : copie, mise à jour, vérifications, retour en arrière      |

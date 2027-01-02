@@ -3,6 +3,7 @@ import { createPool, type Pool } from "../../src/lib/db";
 import { createCaptureToken } from "../../src/domains/tasks/capture";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
+import { FAKE_ROUTES_KEY } from "../support/fake-google-routes";
 import { openFrom, openOnly } from "./fenetres";
 
 /**
@@ -28,6 +29,7 @@ test.beforeAll(async ({ browser }) => {
 });
 
 test.afterAll(async () => {
+  await pool?.query(`DELETE FROM route_settings`).catch(() => {});
   await pool?.query(`DELETE FROM frequent_places WHERE name LIKE '%(e2e-trajets)'`).catch(() => {});
   await pool?.query(`DELETE FROM capture_tokens WHERE label LIKE '%(e2e-trajets)'`).catch(() => {});
   await pool?.end();
@@ -114,4 +116,62 @@ test("l'onglet de l'Agenda, deux lieux, un trajet mesuré par l'iPhone et sa dur
   const second = await openFrom(page, places.getByRole("button", { name: "Modifier : Bureau (e2e-trajets)" }));
   await second.getByRole("button", { name: "Retirer le lieu Bureau (e2e-trajets)" }).click();
   await expect(places.getByRole("listitem")).toHaveCount(1);
+});
+
+test("itinéraires Google : rien sans clé, une clé essayée, une estimation comptée dans le quota", async () => {
+  await pool.query(`DELETE FROM route_calls`);
+  // Deux lieux avec une adresse (fictive).
+  for (const [name, address] of [
+    ["Maison (e2e-trajets)", "1 rue de l'Exemple, 1000 Bruxelles"],
+    ["Club (e2e-trajets)", "2 avenue Témoin, 1050 Bruxelles"],
+  ] as const) {
+    await pool.query(`INSERT INTO frequent_places (name, kind, address, position) VALUES ($1, 'other', $2, 50)`, [name, address]);
+  }
+  await page.goto("/agenda/trajets");
+  const panel = page.getByRole("region", { name: "Itinéraires Google" });
+  await expect(panel.getByText("Rien ne part tant que tu", { exact: false })).toBeVisible();
+
+  // Une mauvaise clé est refusée et n'est pas gardée.
+  const window = await openFrom(page, panel.getByRole("button", { name: "Brancher Google" }));
+  await window.getByLabel("Clé de l'API Routes").fill("une-mauvaise-cle-de-vingt-caracteres");
+  await window.getByRole("button", { name: "Brancher", exact: true }).click();
+  await expect(window.getByRole("alert")).toContainText("Google refuse cette clé");
+  await expectNoA11yViolations(page);
+
+  await window.getByLabel("Clé de l'API Routes").fill(FAKE_ROUTES_KEY);
+  await window.getByLabel("Appels par mois, au plus").fill("4");
+  await window.getByRole("button", { name: "Brancher", exact: true }).click();
+  await expect(panel.getByText(/Branché\./)).toBeVisible();
+  await expect(panel).toContainText("2 appels ce mois-ci sur 4 au plus");
+  if (await page.getByRole("dialog").count()) await page.getByRole("dialog").getByRole("button", { name: "Fermer", exact: true }).click();
+
+  // Une estimation : un appel de plus ; la redemander n'en coûte pas.
+  await panel.getByRole("combobox", { name: "De", exact: true }).selectOption({ label: "Maison (e2e-trajets)" });
+  await panel.getByLabel("Vers").selectOption({ label: "Club (e2e-trajets)" });
+  await panel.getByLabel("Moyen").selectOption({ label: "Vélo" });
+  await panel.getByRole("button", { name: "Demander à Google" }).click();
+  const estimates = panel.getByRole("list", { name: "Estimations de Google" });
+  await expect(estimates.getByRole("listitem")).toContainText("Maison (e2e-trajets) vers Club (e2e-trajets)");
+  await expect(estimates.getByRole("listitem")).toContainText("19 min · 6,2 km");
+  await expect(panel).toContainText("3 appels ce mois-ci sur 4 au plus");
+  await panel.getByRole("button", { name: "Demander à Google" }).click();
+  await expect(panel.getByText("Google n'a pas été rappelé", { exact: false })).toBeVisible();
+  await expect(panel).toContainText("3 appels ce mois-ci sur 4 au plus");
+  await expectNoA11yViolations(page);
+  if (folder) await page.screenshot({ path: `${folder}/agenda-trajets-google-1440.png`, fullPage: true });
+
+  // Le quota : le quatrième appel passe, le cinquième est refusé sans partir.
+  await panel.getByLabel("Moyen").selectOption({ label: "À pied" });
+  await panel.getByRole("button", { name: "Demander à Google" }).click();
+  await expect(panel).toContainText("4 appels ce mois-ci sur 4 au plus");
+  await panel.getByLabel("Moyen").selectOption({ label: "Voiture" });
+  await panel.getByRole("button", { name: "Demander à Google" }).click();
+  await expect(panel.getByRole("alert")).toContainText("Quota du mois atteint");
+
+  // La clé n'est nulle part en clair ; débrancher l'efface.
+  const stored = (await pool.query<{ k: string }>(`SELECT api_key_encrypted AS k FROM route_settings`)).rows[0]!.k;
+  expect(stored).not.toContain(FAKE_ROUTES_KEY);
+  await panel.getByRole("button", { name: "Débrancher Google" }).click();
+  await expect(panel.getByRole("button", { name: "Brancher Google" })).toBeVisible();
+  expect((await pool.query(`SELECT 1 FROM route_settings`)).rowCount).toBe(0);
 });
