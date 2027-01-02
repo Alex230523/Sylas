@@ -51,6 +51,18 @@ export const SAME_MINUTE_PAIR: readonly [string, string] = [
   "202612250949_sante_frequence_cardiaque.sql",
 ];
 
+/**
+ * La même chose s'est reproduite le 02/01/2027 (#414 et #416) : deux branches ont créé leur migration à 00 h 48 UTC,
+ * chacune est passée en CI sans voir l'autre, et les deux ont été fusionnées — `main` ne migrait plus. Publiées, elles
+ * gardent leur nom (la CI refuse qu'une migration de `main` soit renommée). Elles ne touchent rien de commun : une
+ * ligne de `crm_relation_types` d'un côté, les tables `route_*` de l'autre. Leur ordre, celui du nom, est sans effet.
+ * Comme pour la paire du 25/12, seule cette paire exacte est admise.
+ */
+export const SAME_MINUTE_PAIRS: readonly (readonly [string, string])[] = [
+  SAME_MINUTE_PAIR,
+  ["202701020048_contacts_lien_sans_precision.sql", "202701020048_itineraires_google.sql"],
+];
+
 export type MigrationFile = { name: string; checksum: string; sql: string };
 export type MigrationState = { name: string; state: "applied" | "pending" | "modified" | "unknown" };
 
@@ -72,7 +84,7 @@ export function checkMigrationNames(names: readonly string[]): string[] {
     const prefix = match[1] as string;
     const owner = owners.get(prefix);
     // La liste est triée : le premier de la paire est toujours lu avant le second.
-    const pair = owner === SAME_MINUTE_PAIR[0] && name === SAME_MINUTE_PAIR[1];
+    const pair = SAME_MINUTE_PAIRS.some(([first, second]) => owner === first && name === second);
     if (owner && !pair && !(SHARED_LEGACY_NUMBERS.has(name) || SHARED_LEGACY_NUMBERS.has(owner))) {
       throw new Error(`Numéro de migration en double : ${prefix} (${owner} et ${name}). Recréer la plus récente avec npm run db:new.`);
     }
