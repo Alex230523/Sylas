@@ -24,7 +24,8 @@ export type TokenRow = {
     | "homestead"
     | "messages"
     | "voyages"
-    | "consommables";
+    | "consommables"
+    | "trajets";
   hint: string;
   createdAt: string;
   lastUsedAt: string | null;
@@ -43,6 +44,7 @@ const SCOPE_LABELS: Record<TokenRow["scope"], string> = {
   homestead: "Homestead (partage et dictée)",
   voyages: "Voyages (dossier Pin Traveler du Mac)",
   consommables: "Consommables (bouton « j'en entame un »)",
+  trajets: "Trajets (« je pars », « j'arrive »)",
 };
 
 export function CaptureTokens({
@@ -160,6 +162,7 @@ export function CaptureTokens({
             <option value="homestead">Homestead (partage et dictée des trouvailles)</option>
             <option value="voyages">Voyages (dossier Pin Traveler du Mac, dépôt uniquement)</option>
             <option value="consommables">Consommables (bouton physique : retire 1, rien d&apos;autre)</option>
+            <option value="trajets">Trajets (l&apos;iPhone signale un départ ou une arrivée, rien d&apos;autre)</option>
           </select>
         </label>
         <button type="submit" className="btn primary" disabled={busy}>

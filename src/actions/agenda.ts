@@ -31,6 +31,16 @@ import {
   overlapReactivateSchema,
   reactivateOverlap,
 } from "../domains/calendar/overlaps";
+import {
+  archivePlace,
+  commuteModeSchema,
+  createPlace,
+  placeInputSchema,
+  placePatchSchema,
+  removeCommute,
+  setCommuteMode,
+  updatePlace,
+} from "../domains/calendar/places";
 import { calendarShareSchema, setCalendarShared } from "../domains/calendar/shared-calendar";
 import { deadlineInputSchema, deleteDeadline, saveDeadline } from "../domains/tasks/deadlines";
 import { eventToTask, taskToEvent } from "../automations/event-task";
@@ -301,4 +311,56 @@ export const dismissOverlapSuggestionAction = defineAction({
   agents: "autonomous",
   input: overlapAcceptSchema,
   run: ({ db, actor }, input) => dismissOverlapSuggestion(db, input, actor),
+});
+
+// Trajets et lieux (ADR 0085). Un lieu fréquent est un réglage de l'agenda d'Alex : une IA le propose, Alex valide.
+export const createPlaceAction = defineAction({
+  name: "calendar.place.create",
+  module: "agenda",
+  summary: "Ajouter un lieu fréquent (domicile, travail, salle…)",
+  effect: "create",
+  agents: "validation",
+  input: placeInputSchema,
+  run: async ({ db, actor }, input) => ({ id: await createPlace(db, input, actor) }),
+});
+
+export const updatePlaceAction = defineAction({
+  name: "calendar.place.update",
+  module: "agenda",
+  summary: "Modifier un lieu fréquent (nom, genre, adresse)",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ id, patch: placePatchSchema }),
+  run: ({ db, actor }, input) => updatePlace(db, input.id, input.patch, actor),
+});
+
+export const archivePlaceAction = defineAction({
+  name: "calendar.place.archive",
+  module: "agenda",
+  summary: "Retirer un lieu fréquent (ses trajets mesurés ne s'affichent plus)",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => archivePlace(db, input.id, actor),
+});
+
+// Dire comment un trajet a été fait ne change que la lecture des durées : une IA peut le faire seule.
+export const setCommuteModeAction = defineAction({
+  name: "calendar.commute.set_mode",
+  module: "agenda",
+  summary: "Dire comment un trajet mesuré a été fait (vélo, transports, à pied, voiture, train)",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ id, mode: commuteModeSchema.shape.mode }),
+  run: ({ db, actor }, input) => setCommuteMode(db, input.id, { mode: input.mode }, actor),
+});
+
+export const removeCommuteAction = defineAction({
+  name: "calendar.commute.remove",
+  module: "agenda",
+  summary: "Retirer un trajet mal mesuré (il ne compte plus dans la durée habituelle)",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => removeCommute(db, input.id, actor),
 });

@@ -325,3 +325,66 @@ jobs:
       - name: Journaux de la base
         if: always()
         run: docker logs db-apres 2>&1 | tail -n 50 || true
+
+  mise-a-jour-immich:
+    # Les commandes de docs/runbooks/immich-version-4.md, jouées sur un Immich jetable : une photo déposée dans la
+    # version d'AVANT, relue par le vrai client de SYLAS après la mise à jour, puis après le retour en arrière.
+    # Sans l'IA d'Immich (plusieurs Go) : SYLAS ne s'en sert pas.
+    # Lors d'une mise à jour majeure : PREVIOUS_IMMICH = la version qu'on quitte.
+    name: Mise à jour d'Immich et retour en arrière
+    # arm64, comme le Mac d'Alex.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    env:
+      PREVIOUS_IMMICH: v3.4.2
+      AVANT: docker compose -f compose.yaml -f essai-port.yaml -f retour-immich.yaml --profile photos
+      APRES: docker compose -f compose.yaml -f essai-port.yaml --profile photos
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Configuration de test
+        run: |
+          cp deploy/.env.example deploy/.env
+          mkdir -p deploy/secrets
+          for s in database_password better_auth_secret sylas_encryption_keys sylas_setup_token vapid_private_key restic_password storagebox_ssh_key rclone_config paperless_db_password paperless_secret_key immich_db_password; do : > "deploy/secrets/$s"; done
+          openssl rand -hex 32 > deploy/secrets/immich_db_password
+          chmod 644 deploy/secrets/immich_db_password
+          printf 'services:\n  immich-server:\n    ports: ["127.0.0.1:2283:2283"]\n' > deploy/essai-port.yaml
+          printf 'services:\n  immich-server:\n    image: ghcr.io/immich-app/immich-server:%s\n' "$PREVIOUS_IMMICH" > deploy/retour-immich.yaml
+      - name: La version d'avant, avec une photo et la clé de SYLAS
+        working-directory: deploy
+        run: |
+          $AVANT up -d --wait --wait-timeout 300 immich-server
+          cle="$(npx tsx ../scripts/rehearse-immich.ts preparer)"
+          echo "::add-mask::$cle"
+          echo "IMMICH_KEY=$cle" >> "$GITHUB_ENV"
+          IMMICH_KEY="$cle" npx tsx ../scripts/rehearse-immich.ts verifier 3
+      - name: Copie de la base, Immich arrêté
+        working-directory: deploy
+        run: |
+          $AVANT exec -T immich-db pg_dump --clean --if-exists --dbname=immich --username=immich | gzip > immich-avant-v4.sql.gz
+          gzip -t immich-avant-v4.sql.gz
+          gunzip --stdout immich-avant-v4.sql.gz | grep -q "PostgreSQL database dump complete"
+          $AVANT stop immich-server immich-machine-learning immich-db
+          sudo cp -a data/immich/postgres data/immich/postgres-avant-v4
+      - name: La version d'aujourd'hui, sur la même base
+        working-directory: deploy
+        run: |
+          $APRES up -d --wait --wait-timeout 600 immich-server
+          npx tsx ../scripts/rehearse-immich.ts verifier 4
+      - name: Retour en arrière, avec la copie
+        working-directory: deploy
+        run: |
+          $APRES stop immich-server immich-machine-learning immich-db
+          sudo mv data/immich/postgres data/immich/postgres-v4
+          sudo cp -a data/immich/postgres-avant-v4 data/immich/postgres
+          $AVANT up -d --wait --wait-timeout 300 immich-server
+          npx tsx ../scripts/rehearse-immich.ts verifier 3
+      - name: Journaux d'Immich
+        if: failure()
+        working-directory: deploy
+        run: $APRES logs --no-color --tail=150 immich-server immich-db

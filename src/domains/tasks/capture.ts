@@ -49,6 +49,7 @@ export const TOKEN_SCOPES = [
   "messages",
   "voyages",
   "consommables",
+  "trajets",
 ] as const;
 export type TokenScope = (typeof TOKEN_SCOPES)[number];
 
