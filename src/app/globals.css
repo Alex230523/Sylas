@@ -13789,3 +13789,94 @@ strong.pw-amount {
 .settings-advanced[open] > summary::before {
   content: "▾";
 }
+
+/* Contacts, 2 janvier 2027 : la fiche complète avant une fusion. Chaque ligne dit d'où elle vient. */
+.merge-preview {
+  display: grid;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.merge-preview > div {
+  display: grid;
+  /* Colonnes fixes : chaque ligne est sa propre grille, les valeurs doivent rester alignées. */
+  grid-template-columns: minmax(96px, 0.3fr) minmax(0, 1fr) 7.5rem;
+  gap: 4px 12px;
+  align-items: start;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+}
+.merge-preview > div:first-child {
+  border-top: 0;
+}
+.merge-preview > div[data-conflict] {
+  background: var(--warn-soft);
+}
+.merge-preview dt {
+  color: var(--text-soft);
+}
+.merge-preview dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.merge-preview .merge-from {
+  justify-self: end;
+  padding: 2px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  color: var(--text-soft);
+  white-space: nowrap;
+}
+.merge-conflict,
+.merge-phone {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.merge-conflict {
+  border-color: var(--warn-line);
+}
+@media (max-width: 560px) {
+  .merge-preview > div {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .merge-preview dt {
+    grid-column: 1 / -1;
+  }
+}
+/* Un choix qui s'allume : lien, groupe, étoile. La coche du libellé le dit aussi sans la couleur. */
+.tie[aria-pressed="true"],
+.star-toggle[aria-pressed="true"] {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.star-toggle {
+  position: relative;
+  z-index: 1;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  color: var(--text-soft);
+  line-height: 1;
+}
+.person-nickname {
+  color: var(--text-soft);
+  font-weight: 500;
+}
+/* Dans une carte ou une ligne de l'annuaire, l'étoile a la taille du bouton « … » voisin. */
+.person-card .star-toggle,
+.person-table .star-toggle {
+  width: 32px;
+  height: 32px;
+}
+/* Un long nom se coupe au lieu de passer sous l'étoile. */
+.person-card-id {
+  overflow-wrap: anywhere;
+}

@@ -153,4 +153,29 @@ describe("fusion des champs", () => {
     expect(sameFields(m, roundTrip)).toBe(true);
     expect(sameFields(m, { ...m, jobTitle: "Trésorière" })).toBe(false);
   });
+
+  it("reprend l'adresse postale de la fiche écartée, sans doubler celle que les deux ont", () => {
+    const home = {
+      label: "home",
+      street: "Rue Exemple 12",
+      postalCode: "1000",
+      city: "Bruxelles",
+      region: null,
+      country: "Belgique",
+      countryCode: "BE",
+    };
+    const same = { ...home, label: "work", street: "rue exemple 12", city: "BRUXELLES" };
+    const other = { ...home, street: "Avenue Fictive 3", city: "Namur", postalCode: "5000" };
+    expect(mergeFields({ ...keep, addresses: [] }, { ...drop, addresses: [home] }).addresses).toEqual([home]);
+    expect(mergeFields({ ...keep, addresses: [home] }, { ...drop, addresses: [same, other] }).addresses).toEqual([home, other]);
+    // Une fusion enregistrée avant ce champ n'en parle pas : rien n'est inventé.
+    expect(mergeFields(keep, drop).addresses).toEqual([]);
+  });
+
+  it("la valeur écrite par Alex l'emporte sur les deux fiches", () => {
+    const m = mergeFields(keep, drop, { givenName: "drop", custom: { givenName: "Léa-Marie", organization: "  " } });
+    expect(m.givenName).toBe("Léa-Marie");
+    // Une valeur vide ne compte pas : le champ suit la règle habituelle.
+    expect(m.organization).toBe("Club Exemple");
+  });
 });

@@ -294,6 +294,33 @@ export async function endPersonRole(db: Queryable, input: z.input<typeof endInpu
   });
 }
 
+/**
+ * Retirer un rôle d'un appui (2 janvier 2027). Posé aujourd'hui, c'est une erreur de saisie : il disparaît. Plus ancien,
+ * il a existé : il se termine aujourd'hui et reste dans l'historique.
+ */
+export async function withdrawPersonRole(db: Queryable, id: string, today: string, actor: Actor) {
+  if (!z.uuid().safeParse(id).success) throw new AppError("NOT_FOUND", "Rôle introuvable.");
+  return withTransaction(db, async (client) => {
+    const role = (
+      await client.query<{ fresh: boolean; ended: boolean }>(
+        `SELECT (created_at AT TIME ZONE 'Europe/Brussels')::date >= $2::date AND started_on IS NULL AS fresh, ended_on IS NOT NULL AS ended
+           FROM crm_person_roles WHERE id = $1 FOR UPDATE`,
+        [id, today],
+      )
+    ).rows[0];
+    if (!role) throw new AppError("NOT_FOUND", "Rôle introuvable.");
+    if (role.ended) return { removed: false };
+    if (role.fresh) await client.query("DELETE FROM crm_person_roles WHERE id = $1", [id]);
+    else
+      await client.query("UPDATE crm_person_roles SET ended_on = greatest($2::date, coalesce(started_on, $2::date)) WHERE id = $1", [
+        id,
+        today,
+      ]);
+    await changed(client, actor, "role", role.fresh ? "removed" : "updated");
+    return { removed: role.fresh };
+  });
+}
+
 // ── Mentions ─────────────────────────────────────────────────────────────────────────────────
 
 export const mentionInput = z.strictObject({ label: z.string().trim().min(1).max(120), note: z.string().trim().max(1000).nullish() });

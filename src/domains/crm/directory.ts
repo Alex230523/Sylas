@@ -75,6 +75,8 @@ export type DirectoryProject = { id: string; label: string; color: string | null
 export type DirectoryEntry = {
   id: string;
   displayName: string;
+  /** Le surnom principal, propre à SYLAS. */
+  nickname: string | null;
   givenName: string | null;
   familyName: string | null;
   jobTitle: string | null;
@@ -109,6 +111,7 @@ type Row = {
   job_title: string | null;
   organization: string | null;
   organization_id: string | null;
+  nickname: string | null;
   tags: string[];
   emails: LabeledValue[];
   phones: LabeledValue[];
@@ -152,7 +155,8 @@ const tokenLike = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)
 
 /**
  * Personnes de l'annuaire, déjà triées et coupées à `limit` ; `total` compte les personnes distinctes trouvées.
- * Les favoris restent à leur place naturelle dans le résultat (C3) : ils ne sont ni dédoublés ni comptés deux fois.
+ * Les favoris passent devant, dans l'ordre choisi (demande d'Alex du 2 janvier 2027) : ils ne sont ni dédoublés ni
+ * comptés deux fois.
  */
 export async function searchDirectory(
   db: Queryable,
@@ -175,6 +179,8 @@ export async function searchDirectory(
       OR f_unaccent(lower(coalesce(p.organization, ''))) LIKE ${like}
       OR f_unaccent(lower(coalesce(p.job_title, ''))) LIKE ${like}
       OR EXISTS (SELECT 1 FROM crm_emails e WHERE e.person_item_id = p.item_id AND e.email LIKE ${like})
+      OR EXISTS (SELECT 1 FROM crm_person_facts nf WHERE nf.person_item_id = p.item_id AND nf.field = 'nickname'
+                 AND f_unaccent(lower(nf.value)) LIKE ${like})
       OR EXISTS (SELECT 1 FROM crm_identities ci WHERE ci.person_item_id = p.item_id AND ci.validation = 'validated'
                  AND f_unaccent(lower(ci.value)) LIKE ${like})
       ${digits ? `OR EXISTS (SELECT 1 FROM jsonb_array_elements(p.phones) ph WHERE regexp_replace(ph->>'value', '\\D', '', 'g') LIKE ${digits})` : ""})`);
@@ -201,6 +207,8 @@ export async function searchDirectory(
        SELECT b.*,
               (SELECT l.to_item_id FROM item_links l WHERE l.from_item_id = b.id AND l.relation = 'member_of'
                 ORDER BY l.created_at LIMIT 1) AS organization_id,
+              (SELECT nf.value FROM crm_person_facts nf WHERE nf.person_item_id = b.id AND nf.field = 'nickname'
+                ORDER BY nf.is_primary DESC, nf.created_at, nf.id LIMIT 1) AS nickname,
               coalesce((SELECT jsonb_agg(jsonb_build_object('id', c.id, 'label', c.label, 'color', c.color, 'parent_id', c.parent_id) ORDER BY c.position, c.label)
                  FROM contexts c
                 WHERE c.archived_at IS NULL AND (c.id = b.context_id OR c.id IN (
@@ -279,6 +287,7 @@ function toEntry(r: Row, today: string, dueOn: string | null): DirectoryEntry {
   return {
     id: r.id,
     displayName: r.title,
+    nickname: r.nickname,
     givenName: r.given_name,
     familyName: r.family_name,
     jobTitle: r.job_title,
@@ -326,22 +335,28 @@ export function comparator(sort: DirectorySort): (a: DirectoryEntry, b: Director
       return compare(x, y) || byName(a, b);
     };
   const desc = (x: Date, y: Date) => y.getTime() - x.getTime();
-  switch (sort) {
-    case "first_name":
-      return (a, b) => collator.compare(first(a), first(b)) || byName(a, b);
-    case "last_exchange":
-      return unknownLast((e) => e.lastExchangeAt, desc);
-    case "last_met":
-      return unknownLast((e) => e.lastMetAt, desc);
-    case "recent":
-      return unknownLast((e) => e.createdAt, desc);
-    case "birthday":
-      return unknownLast(
-        (e) => e.nextBirthday?.inDays ?? null,
-        (x, y) => x - y,
-      );
-    default:
-      return (a, b) => collator.compare(last(a), last(b)) || byName(a, b);
+  const ordered = keyComparator();
+  // Une étoile met la personne devant, quel que soit le tri ; entre favoris, le tri choisi décide.
+  return (a, b) => Number(b.favorite) - Number(a.favorite) || ordered(a, b);
+
+  function keyComparator(): (a: DirectoryEntry, b: DirectoryEntry) => number {
+    switch (sort) {
+      case "first_name":
+        return (a, b) => collator.compare(first(a), first(b)) || byName(a, b);
+      case "last_exchange":
+        return unknownLast((e) => e.lastExchangeAt, desc);
+      case "last_met":
+        return unknownLast((e) => e.lastMetAt, desc);
+      case "recent":
+        return unknownLast((e) => e.createdAt, desc);
+      case "birthday":
+        return unknownLast(
+          (e) => e.nextBirthday?.inDays ?? null,
+          (x, y) => x - y,
+        );
+      default:
+        return (a, b) => collator.compare(last(a), last(b)) || byName(a, b);
+    }
   }
 }
 
@@ -359,6 +374,23 @@ export async function setFavorite(db: Queryable, input: z.input<typeof favoriteI
     if (!updated.rowCount) throw new AppError("NOT_FOUND", "personne introuvable");
     await emitEvent(client, { type: "crm.directory_changed", actor, payload: { what: "favorite" } });
     return { id, favorite: value };
+  });
+}
+
+export const favoritesInput = z.strictObject({ ids: z.array(z.uuid()).min(1).max(500), value: z.boolean() });
+
+/** L'étoile pour plusieurs personnes à la fois (sélection de l'annuaire). */
+export async function setFavorites(db: Queryable, input: z.input<typeof favoritesInput>, actor: Actor) {
+  const { ids, value } = favoritesInput.parse(input);
+  return withTransaction(db, async (client) => {
+    const updated = await client.query(
+      `UPDATE crm_people p SET favorite_at = CASE WHEN $2 THEN coalesce(p.favorite_at, now()) ELSE NULL END
+         FROM items i WHERE i.id = p.item_id AND i.archived_at IS NULL AND p.item_id = ANY($1::uuid[])
+          AND (p.favorite_at IS NOT NULL) <> $2`,
+      [ids, value],
+    );
+    if (updated.rowCount) await emitEvent(client, { type: "crm.directory_changed", actor, payload: { what: "favorite" } });
+    return { changed: updated.rowCount ?? 0 };
   });
 }
 
@@ -465,6 +497,16 @@ export async function listContactLists(db: Queryable): Promise<ContactList[]> {
     lists.push({ id: r.id, name: r.name, kind: r.kind, rule: r.rule, count, onNetwork: r.on_network });
   }
   return lists;
+}
+
+/** Les groupes (listes manuelles) d'une personne. */
+export async function listsOfPerson(db: Queryable, personId: string): Promise<{ id: string; name: string }[]> {
+  const rows = await db.query<{ id: string; name: string }>(
+    `SELECT l.id, l.name FROM crm_list_members m JOIN crm_lists l ON l.id = m.list_id
+      WHERE m.person_id = $1 AND l.kind = 'manual' ORDER BY lower(l.name)`,
+    [personId],
+  );
+  return rows.rows;
 }
 
 /** Les personnes qu'une règle désigne aujourd'hui : chaque condition est un filtre de l'annuaire. */

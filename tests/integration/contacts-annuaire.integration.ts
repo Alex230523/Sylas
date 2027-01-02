@@ -96,12 +96,13 @@ describe("Filtres et tris", () => {
 });
 
 describe("Favoris, réglages et listes", () => {
-  it("un favori reste à sa place naturelle et ne compte qu'une fois", async () => {
+  it("un favori passe devant, dans tous les tris, et ne compte qu'une fois", async () => {
     await runAction(db.pool, owner, "crm.favorite.set", { id: ids.zoe!, value: true });
     expect((await listFavorites(db.pool)).map((f) => f.displayName)).toEqual(["Zoé Zeta"]);
     const all = await searchDirectory(db.pool, {});
     expect(all.total).toBe(4);
-    expect(names(all).at(-1)).toBe("Zoé Zeta");
+    expect(names(all)).toEqual(["Zoé Zeta", "Bruno Alpha", "Anonyme Beta", "Élodie Exemple-Martin"]);
+    expect(names(await searchDirectory(db.pool, { sort: "first_name" }))[0]).toBe("Zoé Zeta");
     expect(names(await searchDirectory(db.pool, { favorites: true }))).toEqual(["Zoé Zeta"]);
     await expect(runAction(db.pool, agent, "crm.favorite.set", { id: ids.bruno!, value: true })).rejects.toMatchObject({
       code: "FORBIDDEN",
@@ -130,7 +131,8 @@ describe("Favoris, réglages et listes", () => {
   it("liste manuelle : adhésions explicites ; la supprimer ne supprime aucun contact", async () => {
     const { id } = await runAction(db.pool, owner, "crm.list.create", { name: "Invités fictifs", kind: "manual", personIds: [ids.bruno!] });
     await runAction(db.pool, owner, "crm.list.members", { listId: id, personIds: [ids.zoe!] });
-    expect(names(await searchDirectory(db.pool, { listId: id }))).toEqual(["Bruno Alpha", "Zoé Zeta"]);
+    // Zoé a une étoile : elle passe devant.
+    expect(names(await searchDirectory(db.pool, { listId: id }))).toEqual(["Zoé Zeta", "Bruno Alpha"]);
     await expect(runAction(db.pool, owner, "crm.list.create", { name: "invités fictifs ", kind: "manual" })).rejects.toMatchObject({
       code: "CONFLICT",
     });
@@ -146,7 +148,7 @@ describe("Favoris, réglages et listes", () => {
         { field: "favorite" as const, value: true as const },
       ],
     };
-    expect(await previewRule(db.pool, rule)).toEqual({ count: 3, sample: ["Bruno Alpha", "Élodie Exemple-Martin", "Zoé Zeta"] });
+    expect(await previewRule(db.pool, rule)).toEqual({ count: 3, sample: ["Zoé Zeta", "Bruno Alpha", "Élodie Exemple-Martin"] });
     expect((await previewRule(db.pool, { ...rule, match: "all" })).count).toBe(0);
     const { id } = await runAction(db.pool, owner, "crm.list.create", { name: "Club ou favori", kind: "dynamic", rule });
     await person("nouveau", { givenName: "Nouveau", familyName: "Membre", tags: ["club"] });

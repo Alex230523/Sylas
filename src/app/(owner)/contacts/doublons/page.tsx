@@ -1,10 +1,19 @@
 import Link from "@/components/link";
 import { formatDateTime } from "@/components/format";
 import { Empty } from "@/components/hud";
-import { DuplicateDecision, MergeForm, UndoMergeButton, type ConflictRow } from "@/components/crm/duplicates";
+import { DuplicateDecision, MergeForm, UndoMergeButton, type ConflictRow, type PreviewRow } from "@/components/crm/duplicates";
 import { listContexts } from "@/lib/contexts/contexts";
 import { localDate } from "@/lib/time";
-import { conflictingFields, FIELD_LABELS, TEXT_FIELDS, type DuplicateHint, type MergeableFields } from "@/domains/crm/dedupe";
+import {
+  conflictingFields,
+  CUSTOM_FIELDS,
+  FIELD_LABELS,
+  mergeFields,
+  TEXT_FIELDS,
+  type DuplicateHint,
+  type MergeableFields,
+} from "@/domains/crm/dedupe";
+import { formatAddress } from "@/domains/crm/geography";
 import { formatBirthday } from "@/domains/crm/format";
 import { duplicatePair, listDuplicateCandidates, listMerges } from "@/domains/crm/merge";
 import { getPerson, type Person } from "@/domains/crm/people";
@@ -43,6 +52,7 @@ const fieldsOf = (p: Person): MergeableFields => ({
   jobTitle: p.jobTitle,
   emails: p.emails,
   phones: p.phones,
+  addresses: p.addresses,
   birthday: p.birthday,
   notes: p.notes,
   tags: p.tags,
@@ -165,12 +175,14 @@ function Compare({
 }) {
   const fa = fieldsOf(a);
   const fb = fieldsOf(b);
-  const show = (p: Person, f: string): string => {
+  const show = (p: MergeableFields, f: string): string => {
     switch (f) {
       case "emails":
-        return p.emails.map((e) => e.value).join(", ");
+        return p.emails.map((e) => e.value).join("\n");
       case "phones":
-        return p.phones.map((t) => t.value).join(", ");
+        return p.phones.map((t) => t.value).join("\n");
+      case "addresses":
+        return (p.addresses ?? []).map(formatAddress).filter(Boolean).join("\n");
       case "birthday":
         return p.birthday ? formatBirthday(p.birthday) : "";
       case "tags":
@@ -187,18 +199,22 @@ function Compare({
         return String((p as unknown as Record<string, unknown>)[f] ?? "");
     }
   };
-  const rows = Object.keys(FIELD_LABELS).map((f) => ({
-    f,
+  // La réunion des deux fiches, pour les listes : adresses, numéros, étiquettes.
+  const union = mergeFields(fa, fb);
+  const rows: PreviewRow[] = Object.keys(FIELD_LABELS).map((f) => ({
+    field: f,
     label: FIELD_LABELS[f as keyof typeof FIELD_LABELS],
-    va: show(a, f),
-    vb: show(b, f),
+    a: show(fa, f),
+    b: show(fb, f),
+    both: show(union, f),
   }));
   const conflicts: ConflictRow[] = conflictingFields(fa, fb).map((f) => ({
     field: f,
     label: FIELD_LABELS[f],
-    a: show(a, f),
-    b: show(b, f),
+    a: show(fa, f),
+    b: show(fb, f),
     text: (TEXT_FIELDS as readonly string[]).includes(f),
+    custom: (CUSTOM_FIELDS as readonly string[]).includes(f),
   }));
   const icloudA = a.source === "icloud";
   const icloudB = b.source === "icloud";
@@ -225,8 +241,8 @@ function Compare({
           <thead>
             <tr>
               <th scope="col">Champ</th>
-              <th scope="col">{a.displayName}</th>
-              <th scope="col">{b.displayName}</th>
+              <th scope="col">Fiche A : {a.displayName}</th>
+              <th scope="col">Fiche B : {b.displayName}</th>
               <th scope="col">Comparaison</th>
             </tr>
           </thead>
@@ -238,25 +254,26 @@ function Compare({
               <td />
             </tr>
             {rows
-              .filter((r) => r.va || r.vb)
+              .filter((r) => r.a || r.b)
               .map((r) => (
-                <tr key={r.f} data-state={r.va === r.vb ? "same" : !r.va || !r.vb ? "one" : "differs"}>
+                <tr key={r.field} data-state={r.a === r.b ? "same" : !r.a || !r.b ? "one" : "differs"}>
                   <th scope="row">{r.label}</th>
-                  <td style={{ whiteSpace: "pre-wrap" }}>{r.va || "—"}</td>
-                  <td style={{ whiteSpace: "pre-wrap" }}>{r.vb || "—"}</td>
-                  <td className="tiny">{r.va === r.vb ? "identique" : !r.va || !r.vb ? "d'un seul côté : gardé" : "différent"}</td>
+                  <td style={{ whiteSpace: "pre-wrap" }}>{r.a || "—"}</td>
+                  <td style={{ whiteSpace: "pre-wrap" }}>{r.b || "—"}</td>
+                  <td className="tiny">{r.a === r.b ? "identique" : !r.a || !r.b ? "d'un seul côté : gardé" : "différent"}</td>
                 </tr>
               ))}
           </tbody>
         </table>
       </div>
       <p className="tiny muted">
-        Les échanges, relations, tâches, prêts et messages reliés à la fiche en double passent sur la fiche gardée. La fiche en double est
-        archivée avec sa vCard et ses notes : la fusion s&apos;annule.
+        Les échanges, relations, tâches, prêts, messages, détails (surnom compris), groupes et photo de la fiche en double passent sur la
+        fiche gardée. La fiche en double est archivée avec sa vCard et ses notes : la fusion s&apos;annule.
       </p>
       <MergeForm
-        a={{ id: a.id, name: a.displayName, icloud: icloudA }}
-        b={{ id: b.id, name: b.displayName, icloud: icloudB }}
+        a={{ id: a.id, name: a.displayName, icloud: icloudA, deletable: icloudA && a.editable }}
+        b={{ id: b.id, name: b.displayName, icloud: icloudB, deletable: icloudB && b.editable }}
+        rows={rows}
         conflicts={conflicts}
         defaultKeep={defaultKeep}
       />

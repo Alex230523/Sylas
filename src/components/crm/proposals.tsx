@@ -6,6 +6,7 @@ import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
 import { exchangeSummary, splitDisplayName, type ProposalKind } from "@/domains/crm/proposals-format";
+import { GENERIC_ROLE_TYPE } from "@/domains/crm/catalog";
 
 /**
  * Fiches proposées (29/12/2026 ; lecture critique, regroupement, signature, tri et projet le 1er janvier 2027) :
@@ -255,14 +256,14 @@ export function ContactProposals({
                     {p.jobTitleFrom && d.jobTitle === p.jobTitle && hint(ORIGIN[p.jobTitleFrom])}
                   </label>
                   {projects.length > 0 && (
-                    <div className="field proposal-role" role="group" aria-label={`Projet et rôle (${about})`}>
-                      <span className="lbl">Projet et rôle</span>
+                    <div className="field proposal-role" role="group" aria-label={`Projet (${about}), précision facultative`}>
+                      <span className="lbl">Projet</span>
                       <select
                         className="select"
                         aria-label={`Projet (${about})`}
                         value={d.contextId}
                         onChange={(event) =>
-                          edit(p.key, { contextId: event.target.value, typeId: event.target.value ? d.typeId || roles[0]?.id || "" : "" })
+                          edit(p.key, { contextId: event.target.value, typeId: event.target.value ? d.typeId || GENERIC_ROLE_TYPE : "" })
                         }
                       >
                         <option value="">Aucun projet</option>
@@ -275,15 +276,18 @@ export function ContactProposals({
                       {d.contextId && (
                         <select
                           className="select"
-                          aria-label={`Rôle (${about})`}
+                          aria-label={`Précision, facultative (${about})`}
                           value={d.typeId}
                           onChange={(event) => edit(p.key, { typeId: event.target.value })}
                         >
-                          {roles.map((role) => (
-                            <option key={role.id} value={role.id}>
-                              {role.label}
-                            </option>
-                          ))}
+                          <option value={GENERIC_ROLE_TYPE}>Sans précision</option>
+                          {roles
+                            .filter((role) => role.id !== GENERIC_ROLE_TYPE)
+                            .map((role) => (
+                              <option key={role.id} value={role.id}>
+                                {role.label}
+                              </option>
+                            ))}
                         </select>
                       )}
                     </div>

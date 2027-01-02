@@ -215,7 +215,8 @@ test("une seule ligne par personne, une entreprise reconnue, le tri, puis une se
     .fill("Trésorière (e2e)");
   const project = row(NINA).getByRole("combobox", { name: /^Projet/ });
   await project.selectOption({ index: 1 });
-  await expect(row(NINA).getByRole("combobox", { name: /^Rôle/ })).toBeVisible();
+  // Le projet suffit : la précision est facultative, et reste sur « Sans précision ».
+  await expect(row(NINA).getByRole("combobox", { name: /^Précision, facultative/ })).toHaveValue("contact");
   await row(NINA).getByRole("checkbox").check();
   const icloud = page.getByLabel(/Créer aussi dans mes contacts iCloud/);
   if (await icloud.count()) await icloud.uncheck();

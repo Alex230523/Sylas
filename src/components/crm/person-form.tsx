@@ -143,11 +143,14 @@ function EntryList({
 
 export function PersonForm({
   person = EMPTY_PERSON,
+  nickname = null,
   contexts,
   icloudAvailable,
   syncedEditable = true,
 }: {
   person?: PersonFormData;
+  /** Le surnom montré à côté du nom. */
+  nickname?: string | null;
   contexts: Option[];
   /** Un carnet iCloud modifiable est branché (création). */
   icloudAvailable: boolean;
@@ -187,6 +190,8 @@ export function PersonForm({
             };
         const body = {
           ...synced,
+          // Propre à SYLAS : n'entre jamais dans la fiche iCloud.
+          nickname: text("nickname"),
           contextId: text("contextId"),
           tags: String(data.get("tags") ?? "")
             .split(",")
@@ -242,6 +247,10 @@ export function PersonForm({
           <input className="input" name="jobTitle" defaultValue={person.jobTitle ?? ""} maxLength={200} autoComplete="off" />
         </label>
       </fieldset>
+      <label className="field">
+        <span>Surnom (facultatif, dans SYLAS seulement)</span>
+        <input className="input" name="nickname" defaultValue={nickname ?? ""} maxLength={80} autoComplete="off" />
+      </label>
       <EntryList
         legend="Adresses mail"
         name="emails"

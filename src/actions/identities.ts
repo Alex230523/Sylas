@@ -34,7 +34,9 @@ import {
   relationTypeInput,
   removeIdentity,
   removeLink,
+  withdrawPersonRole,
 } from "../domains/crm/identities";
+import { localDate } from "../lib/time";
 import { addSkill, decideSkill, removeSkill, skillDecisionInput, skillInput } from "../domains/crm/skills";
 import { factInput, removeFact, saveFact } from "../domains/crm/person-facts";
 import { decideOperations, operationsInput } from "../domains/crm/person-operations";
@@ -88,6 +90,16 @@ export const endPersonRoleAction = defineAction({
   agents: "validation",
   input: endInput,
   run: ({ db, actor }, input) => endPersonRole(db, input, actor),
+});
+
+export const withdrawPersonRoleAction = defineAction({
+  name: "crm.role.withdraw",
+  module: "crm",
+  summary: "Retirer un rôle d'un appui : effacé s'il vient d'être posé, terminé sinon",
+  effect: "update",
+  agents: "forbidden",
+  input: z.strictObject({ id: z.uuid() }),
+  run: ({ db, actor }, input) => withdrawPersonRole(db, input.id, localDate(), actor),
 });
 
 export const createMentionAction = defineAction({
