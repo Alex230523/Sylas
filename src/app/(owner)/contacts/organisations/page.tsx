@@ -6,6 +6,7 @@ import { listContexts } from "@/lib/contexts/contexts";
 import { listOrganizations } from "@/domains/crm/organizations";
 import { followedOrganizations } from "@/domains/crm/identities";
 import { ORGANIZATION_RELATION_LABELS } from "@/domains/crm/organization-view";
+import { ORGANIZATION_KIND_INFO } from "@/domains/crm/catalog";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -23,6 +24,7 @@ export default async function OrganizationsPage({ searchParams }: { searchParams
   const [organizations, followed, contexts] = await Promise.all([listOrganizations(pool), followedOrganizations(pool), listContexts(pool)]);
   const label = new Map(contexts.map((c) => [c.id, c]));
   const members = new Map(organizations.map((o) => [o.id, o.memberCount]));
+  const kinds = new Map(organizations.map((o) => [o.id, o.kind ? ORGANIZATION_KIND_INFO[o.kind].label : null]));
   return (
     <div className="stack">
       <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
@@ -68,7 +70,11 @@ export default async function OrganizationsPage({ searchParams }: { searchParams
                 <li key={o.id} className="row">
                   <span>
                     <Link href={`/contacts/organisations/${o.id}`}>{o.name}</Link>
-                    <span className="mono tiny muted"> · {o.memberCount} membre(s)</span>
+                    <span className="mono tiny muted">
+                      {" "}
+                      · {o.kind ? `${ORGANIZATION_KIND_INFO[o.kind].label} · ` : ""}
+                      {o.memberCount} membre(s)
+                    </span>
                   </span>
                   {o.contextLabel && <ContextChip label={o.contextLabel} color={o.contextColor} />}
                 </li>
@@ -90,7 +96,10 @@ export default async function OrganizationsPage({ searchParams }: { searchParams
                     <Link href={`/contacts/organisations/${o.id}`} className="person-card-link">
                       {o.name}
                     </Link>
-                    <p className="tiny muted">{members.get(o.id) ?? 0} personne(s)</p>
+                    <p className="tiny muted">
+                      {kinds.get(o.id) ? `${kinds.get(o.id)} · ` : ""}
+                      {members.get(o.id) ?? 0} personne(s)
+                    </p>
                   </div>
                 </div>
                 <div className="cluster person-card-body">

@@ -366,6 +366,8 @@ const ACTIONS = {
   "crm.identity.remove": identities.removeIdentityAction,
   "crm.affiliation.add": identities.addAffiliationAction,
   "crm.affiliation.end": identities.endAffiliationAction,
+  "crm.affiliation.role.set": identities.setAffiliationRoleAction,
+  "crm.affiliation.role.clear": identities.clearAffiliationRoleAction,
   "crm.organization.project.link": identities.linkOrganizationProjectAction,
   "crm.organization.project.end": identities.endOrganizationProjectAction,
   "crm.organization.link": identities.linkOrganizationsAction,

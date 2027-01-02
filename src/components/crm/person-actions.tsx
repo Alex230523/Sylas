@@ -1,5 +1,6 @@
 "use client";
 
+import { ORGANIZATION_KINDS, ORGANIZATION_KIND_INFO } from "@/domains/crm/catalog";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { MANUAL_INTERACTION_KINDS, INTERACTION_KINDS, RELATIONSHIP_KINDS, RELATIONSHIP_KIND_IDS } from "@/domains/crm/format";
@@ -367,8 +368,11 @@ export function NewOrganizationForm() {
       onSubmit={submitHandler(async (data) => {
         let id: string | null = null;
         const ok = await run(async () => {
-          id = (await api<{ organization: { id: string } }>("/api/organizations", { body: { name: String(data.get("name") ?? "") } }))
-            .organization.id;
+          id = (
+            await api<{ organization: { id: string } }>("/api/organizations", {
+              body: { name: String(data.get("name") ?? ""), kind: String(data.get("kind") ?? "") || null },
+            })
+          ).organization.id;
         });
         if (ok && id) router.push(`/contacts/organisations/${id}`);
       })}
@@ -376,6 +380,17 @@ export function NewOrganizationForm() {
       <label className="field" style={{ flex: "1 1 240px" }}>
         <span>Nouvelle organisation</span>
         <input className="input" name="name" required maxLength={200} />
+      </label>
+      <label className="field">
+        <span>Type (facultatif)</span>
+        <select className="select" name="kind" defaultValue="">
+          <option value="">Sans type</option>
+          {ORGANIZATION_KINDS.map((k) => (
+            <option key={k} value={k}>
+              {ORGANIZATION_KIND_INFO[k].label}
+            </option>
+          ))}
+        </select>
       </label>
       <button type="submit" className="btn" disabled={busy}>
         Créer

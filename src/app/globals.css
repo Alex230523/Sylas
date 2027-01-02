@@ -5220,6 +5220,14 @@ details > summary.lnk {
   overflow-wrap: anywhere;
 }
 
+/* Profil d'une organisation : un bloc par groupe de champs (matchs, personnes). */
+.org-profile-group + .org-profile-group {
+  margin-top: 14px;
+}
+.org-profile-group > .lbl {
+  margin-bottom: 6px;
+}
+
 /* ── Lot 5 : sport et journal ──────────────────────────────────────────────
  * Étapes d'une compétence franchies, frise des 14 derniers jours d'une
  * habitude, humeur des 30 derniers jours. L'état ne repose jamais sur la

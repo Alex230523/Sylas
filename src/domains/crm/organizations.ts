@@ -6,6 +6,7 @@ import { emitEvent } from "../../lib/events/events";
 import { createItem, updateItem } from "../../lib/items/items";
 import { linkItems, unlinkItems } from "../../lib/items/links";
 import { matchName } from "./format";
+import { ORGANIZATION_KINDS, ORGANIZATION_PROFILE_KEYS, type OrganizationKind, type OrganizationProfile } from "./catalog";
 
 /**
  * Organisations du CRM (élément organization).
@@ -27,6 +28,10 @@ export type Organization = {
   contextLabel: string | null;
   contextColor: string | null;
   memberCount: number;
+  /** Type choisi par Alex : il décide des champs proposés sur la page. */
+  kind: OrganizationKind | null;
+  /** Champs du profil, tous types confondus : changer de type n'en efface aucun. */
+  profile: OrganizationProfile;
 };
 
 type OrganizationRecord = {
@@ -39,10 +44,12 @@ type OrganizationRecord = {
   context_label: string | null;
   context_color: string | null;
   member_count: number;
+  kind: OrganizationKind | null;
+  profile: OrganizationProfile;
 };
 
 const SELECT_ORGANIZATION = `
-  SELECT o.item_id, i.title, i.summary, o.website, o.email_domain, i.context_id, ctx.label AS context_label, ctx.color AS context_color,
+  SELECT o.item_id, i.title, i.summary, o.website, o.email_domain, o.kind, o.profile, i.context_id, ctx.label AS context_label, ctx.color AS context_color,
          (SELECT count(*) FROM item_links l JOIN items p ON p.id = l.from_item_id
            WHERE l.to_item_id = o.item_id AND l.relation = 'member_of' AND p.archived_at IS NULL)::int AS member_count
     FROM crm_organizations o
@@ -60,6 +67,8 @@ function toOrganization(r: OrganizationRecord): Organization {
     contextLabel: r.context_label,
     contextColor: r.context_color,
     memberCount: r.member_count,
+    kind: r.kind,
+    profile: r.profile,
   };
 }
 
@@ -94,7 +103,42 @@ export const organizationInputSchema = z.object({
     .nullish(),
   emailDomain: domainSchema,
   contextId: contextIdSchema,
+  kind: z.enum(ORGANIZATION_KINDS).nullish(),
+  /** Seuls les champs envoyés changent ; `null` ou un texte vide efface le champ. */
+  profile: z
+    .partialRecord(
+      z.enum(ORGANIZATION_PROFILE_KEYS),
+      z
+        .string()
+        .trim()
+        .max(300)
+        .nullable()
+        .transform((v) => v || null),
+    )
+    .optional(),
 });
+
+/** Écrit le type et fusionne les champs du profil ; rien n'est touché si ni l'un ni l'autre n'est envoyé. */
+async function writeProfile(
+  client: PoolClient,
+  id: string,
+  data: { kind?: OrganizationKind | null; profile?: Partial<Record<string, string | null>> },
+  actor: Actor,
+): Promise<void> {
+  const fields: string[] = [];
+  if (data.kind !== undefined) {
+    await client.query(`UPDATE crm_organizations SET kind = $2 WHERE item_id = $1`, [id, data.kind ?? null]);
+    fields.push("kind");
+  }
+  if (data.profile && Object.keys(data.profile).length) {
+    await client.query(`UPDATE crm_organizations SET profile = jsonb_strip_nulls(profile || $2::jsonb) WHERE item_id = $1`, [
+      id,
+      JSON.stringify(data.profile),
+    ]);
+    fields.push("profile");
+  }
+  if (fields.length) await emitEvent(client, { type: "item.updated", actor, itemId: id, payload: { fields } });
+}
 
 export const organizationPatchSchema = organizationInputSchema
   .omit({ name: true })
@@ -138,6 +182,8 @@ export async function createOrganization(
         data.emailDomain ?? null,
       ]);
       await updateItem(client, id, { summary: data.notes ?? null, contextId: data.contextId ?? null }, actor);
+      // Retrouver une organisation par son nom ne doit pas lui retirer son type : il ne s'écrit que s'il est donné.
+      await writeProfile(client, id, { kind: data.kind ?? undefined, profile: data.profile }, actor);
       return (await getOrganization(client, id))!;
     });
   } catch (error) {
@@ -168,6 +214,7 @@ export async function updateOrganization(
       if (data.notes !== undefined) itemPatch.summary = data.notes ?? null;
       if (data.contextId !== undefined) itemPatch.contextId = data.contextId ?? null;
       if (Object.keys(itemPatch).length) await updateItem(client, id, itemPatch, actor);
+      await writeProfile(client, id, { kind: data.kind, profile: data.profile }, actor);
       return (await getOrganization(client, id))!;
     });
   } catch (error) {

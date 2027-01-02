@@ -88,7 +88,7 @@ export const createOrganizationAction = defineAction({
 export const updateOrganizationAction = defineAction({
   name: "crm.organization.update",
   module: "crm",
-  summary: "Modifier une organisation (site, domaine des mails, notes, contexte)",
+  summary: "Modifier une organisation (type, champs du profil, site, domaine des mails, notes, contexte)",
   effect: "update",
   agents: "autonomous",
   input: z.object({ id, patch: organizationPatchSchema }),
