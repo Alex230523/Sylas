@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { DialogButton } from "../add-menu";
 import { signatureRuns, type Run, type SignatureLogo } from "@/domains/mail/compose-doc";
 import { SignatureEditor } from "../mail/composer/signature-editor";
 import { Feedback, useAction } from "../use-action";
@@ -82,6 +83,100 @@ function SignatureForm({
   );
 }
 
+/** Ce qu'une ligne dit d'une signature sans l'ouvrir : ses premières lignes, et si elle porte un logo. */
+function preview(signature: Signature | undefined): string {
+  if (!signature) return "Pas encore écrite";
+  const lines = signature.body
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const text = lines.slice(0, 2).join(" · ");
+  const short = text.length > 90 ? `${text.slice(0, 89)}…` : text;
+  return [short || "Sans texte", signature.logo ? "avec logo" : ""].filter(Boolean).join(" · ");
+}
+
+/**
+ * Une signature sur une ligne, et son bouton (règle 8 des Réglages, 01/01/2027) : l'éditeur et le logo s'ouvrent dans
+ * une fenêtre au lieu de rester ouverts dans la page — deux éditeurs par boîte, c'était la moitié de la page.
+ */
+function SignatureRow({
+  name,
+  existing,
+  ...form
+}: {
+  name: string;
+  connectorId: string;
+  contextId: string | null;
+  kind: "full" | "short";
+  existing: Signature | undefined;
+  label: string;
+  logos: SignatureLogo[];
+}) {
+  return (
+    <li className="row">
+      <span className="stack" style={{ gap: 2 }}>
+        <span>{name}</span>
+        <span className="tiny soft">{preview(existing)}</span>
+      </span>
+      <span className="cluster">
+        <DialogButton label={existing ? "Modifier" : "Écrire"} hidden={` : ${form.label}`} title={`Signature : ${form.label}`} wide>
+          <SignatureForm existing={existing} {...form} />
+        </DialogButton>
+      </span>
+    </li>
+  );
+}
+
+/** Une signature de projet à créer : le projet et le genre se choisissent dans la fenêtre, au-dessus de l'éditeur. */
+function ProjectSignatureDraft({
+  connectorId,
+  account,
+  projects,
+  mine,
+  logos,
+}: {
+  connectorId: string;
+  account: string;
+  projects: { id: string; label: string }[];
+  mine: Signature[];
+  logos: SignatureLogo[];
+}) {
+  const [draft, setDraft] = useState<{ contextId: string; kind: "full" | "short" }>({ contextId: projects[0]!.id, kind: "full" });
+  const project = projects.find((p) => p.id === draft.contextId)?.label ?? draft.contextId;
+  return (
+    <div className="stack">
+      <div className="cluster">
+        <label className="field">
+          <span>Projet</span>
+          <select className="select" value={draft.contextId} onChange={(e) => setDraft({ ...draft, contextId: e.target.value })}>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Genre</span>
+          <select className="select" value={draft.kind} onChange={(e) => setDraft({ ...draft, kind: e.target.value as "full" | "short" })}>
+            <option value="full">Complète</option>
+            <option value="short">Courte</option>
+          </select>
+        </label>
+      </div>
+      <SignatureForm
+        key={`${draft.contextId}-${draft.kind}`}
+        connectorId={connectorId}
+        contextId={draft.contextId}
+        kind={draft.kind}
+        existing={mine.find((s) => s.contextId === draft.contextId && s.kind === draft.kind)}
+        label={`${KIND[draft.kind]} — ${project} (${account})`}
+        logos={logos}
+      />
+    </div>
+  );
+}
+
 export function MailSignatures({
   accounts,
   projects,
@@ -91,7 +186,6 @@ export function MailSignatures({
   projects: { id: string; label: string }[];
   signatures: Signature[];
 }) {
-  const [adding, setAdding] = useState<Record<string, { contextId: string; kind: "full" | "short" } | undefined>>({});
   if (!accounts.length) return <p className="soft">Branche d&apos;abord une boîte pour lui donner une signature.</p>;
   const logos = [...new Map(signatures.flatMap((s) => (s.logo ? [[s.logo.id, s.logo] as const] : []))).values()];
   const projectLabel = (id: string) => projects.find((p) => p.id === id)?.label ?? id;
@@ -103,87 +197,52 @@ export function MailSignatures({
       </p>
       {accounts.map((a) => {
         const mine = signatures.filter((s) => s.connectorId === a.id);
-        const projectSignatures = mine.filter((s) => s.contextId);
-        const draft = adding[a.id];
         return (
           <section key={a.id} className="stack" aria-labelledby={`signatures-${a.id}`}>
             <h3 id={`signatures-${a.id}`} className="tiny">
               {a.label} — {a.address}
             </h3>
-            <div className="g">
+            <ul className="list">
               {(["full", "short"] as const).map((kind) => (
-                <div key={kind} style={{ gridColumn: "span 6" }}>
-                  <SignatureForm
-                    connectorId={a.id}
-                    contextId={null}
-                    kind={kind}
-                    existing={mine.find((s) => !s.contextId && s.kind === kind)}
-                    label={`${KIND[kind]} (${a.label})`}
-                    logos={logos}
-                  />
-                </div>
+                <SignatureRow
+                  key={kind}
+                  name={KIND[kind]}
+                  connectorId={a.id}
+                  contextId={null}
+                  kind={kind}
+                  existing={mine.find((s) => !s.contextId && s.kind === kind)}
+                  label={`${KIND[kind]} (${a.label})`}
+                  logos={logos}
+                />
               ))}
-            </div>
-            {projectSignatures.map((s) => (
-              <SignatureForm
-                key={s.id}
-                connectorId={a.id}
-                contextId={s.contextId}
-                kind={s.kind}
-                existing={s}
-                label={`${KIND[s.kind]} — ${projectLabel(s.contextId!)} (${a.label})`}
-                logos={logos}
-              />
-            ))}
-            {projects.length > 0 &&
-              (draft ? (
-                <div className="stack">
-                  <div className="cluster">
-                    <label className="field">
-                      <span>Projet</span>
-                      <select
-                        className="select"
-                        value={draft.contextId}
-                        onChange={(e) => setAdding((x) => ({ ...x, [a.id]: { ...draft, contextId: e.target.value } }))}
-                      >
-                        {projects.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="field">
-                      <span>Genre</span>
-                      <select
-                        className="select"
-                        value={draft.kind}
-                        onChange={(e) => setAdding((x) => ({ ...x, [a.id]: { ...draft, kind: e.target.value as "full" | "short" } }))}
-                      >
-                        <option value="full">Complète</option>
-                        <option value="short">Courte</option>
-                      </select>
-                    </label>
-                  </div>
-                  <SignatureForm
-                    key={`${draft.contextId}-${draft.kind}`}
+              {mine
+                .filter((s) => s.contextId)
+                .map((s) => (
+                  <SignatureRow
+                    key={s.id}
+                    name={`${KIND[s.kind]} — ${projectLabel(s.contextId!)}`}
                     connectorId={a.id}
-                    contextId={draft.contextId}
-                    kind={draft.kind}
-                    existing={mine.find((s) => s.contextId === draft.contextId && s.kind === draft.kind)}
-                    label={`${KIND[draft.kind]} — ${projectLabel(draft.contextId)} (${a.label})`}
+                    contextId={s.contextId}
+                    kind={s.kind}
+                    existing={s}
+                    label={`${KIND[s.kind]} — ${projectLabel(s.contextId!)} (${a.label})`}
                     logos={logos}
                   />
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  className="btn small"
-                  onClick={() => setAdding((x) => ({ ...x, [a.id]: { contextId: projects[0]!.id, kind: "full" } }))}
+                ))}
+            </ul>
+            {projects.length > 0 && (
+              <div className="cluster">
+                <DialogButton
+                  label="Ajouter une signature de projet"
+                  hidden={` pour ${a.label}`}
+                  title="Signature de projet"
+                  subtitle={`${a.label} — ${a.address}`}
+                  wide
                 >
-                  Ajouter une signature de projet<span className="sr"> pour {a.label}</span>
-                </button>
-              ))}
+                  <ProjectSignatureDraft connectorId={a.id} account={a.label} projects={projects} mine={mine} logos={logos} />
+                </DialogButton>
+              </div>
+            )}
           </section>
         );
       })}

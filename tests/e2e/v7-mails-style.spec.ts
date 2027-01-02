@@ -74,6 +74,16 @@ test("signature : gras, lien et retour à la ligne, enregistrés puis relus", as
   const panel = page.getByRole("region", { name: `${label} — alex.e2e13a@example.test` });
   const form = panel.locator("form").filter({ has: page.getByRole("textbox", { name: `Complète (${label})` }) });
   const field = form.getByRole("textbox", { name: `Complète (${label})` });
+  // L'éditeur s'ouvre dans une fenêtre, depuis la ligne de la signature (règle 8 des Réglages).
+  await panel.getByRole("button", { name: `Écrire : Complète (${label})` }).click();
+  const sheet = page.getByRole("dialog", { name: `Signature : Complète (${label})` });
+  await field.click();
+  // Échap dans le panneau du lien ne ferme que lui : la fenêtre et sa saisie restent.
+  await form.getByRole("button", { name: "Lien", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Ajouter un lien" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Ajouter un lien" })).toHaveCount(0);
+  await expect(sheet).toBeVisible();
   await field.click();
   await page.keyboard.type("Alex Essai");
   await page.keyboard.press("Shift+Home");
@@ -91,8 +101,12 @@ test("signature : gras, lien et retour à la ligne, enregistrés puis relus", as
   await capture("signature");
   await expectNoA11yViolations(page);
   await form.getByRole("button", { name: `Enregistrer : Complète (${label})` }).click();
-  await expect(form.getByText("Signature enregistrée.")).toBeVisible();
+  await expect(sheet).toBeHidden();
+  await expect(panel.getByText("Signature enregistrée.")).toBeVisible();
+  await expect(panel.getByText("Alex Essai · Club fictif")).toBeVisible();
   await page.reload();
+  // Relue : la fenêtre rouverte montre la signature enregistrée (et reste ouverte pour le logo, juste après).
+  await panel.getByRole("button", { name: `Modifier : Complète (${label})` }).click();
   await expect(field.locator("strong")).toHaveText("Alex Essai");
   const row = (await pool.query("SELECT body, runs FROM mail_signatures WHERE connector_id = $1", [account])).rows[0];
   expect(row).toEqual({
@@ -121,7 +135,9 @@ test("logo : un dessin devient une image, réglée, enregistrée avec la signatu
   await capture("logo-reglage");
   await expectNoA11yViolations(page);
   await full.getByRole("button", { name: `Enregistrer : Complète (${label})` }).click();
-  await expect(full.getByText("Signature enregistrée.")).toBeVisible();
+  const panel = page.getByRole("region", { name: `${label} — alex.e2e13a@example.test` });
+  await expect(panel.getByText("Signature enregistrée.")).toBeVisible();
+  await expect(panel.getByText(/Club fictif · avec logo/)).toBeVisible();
   const row = (
     await pool.query(
       "SELECT s.logo, l.mime, l.size_bytes FROM mail_signatures s JOIN mail_logos l ON l.id::text = s.logo->>'id' WHERE s.connector_id = $1",
@@ -130,13 +146,23 @@ test("logo : un dessin devient une image, réglée, enregistrée avec la signatu
   ).rows[0];
   expect(row).toMatchObject({ mime: "image/png", logo: { alt: "Logo du club fictif", width: 180, href: "https://club.example.test" } });
   await page.reload();
+  await panel.getByRole("button", { name: `Modifier : Complète (${label})` }).click();
   await expect.poll(() => image.evaluate((n: HTMLImageElement) => n.naturalWidth)).toBe(600);
+  await page
+    .getByRole("dialog", { name: `Signature : Complète (${label})` })
+    .getByRole("button", { name: "Fermer" })
+    .click();
   // La signature courte le reprend sans nouveau dépôt.
+  await panel.getByRole("button", { name: `Écrire : Courte (${label})` }).click();
   const short = form("Courte");
   await short.getByRole("button", { name: "Reprendre le logo « Logo du club fictif »" }).click();
   await expect(short.getByLabel("Description du logo")).toHaveValue("Logo du club fictif");
   await short.getByRole("button", { name: /^Retirer le logo/ }).click();
   await expect(short.getByLabel("Ajouter un logo (facultatif)")).toBeVisible();
+  await page
+    .getByRole("dialog", { name: `Signature : Courte (${label})` })
+    .getByRole("button", { name: "Fermer" })
+    .click();
 });
 
 test("style : relevé seulement après accord, expliqué, corrigé, suspendu puis repris", async () => {
@@ -233,9 +259,18 @@ test("sur un téléphone, en sombre : réglages lisibles, sans débordement", as
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/reglages/mails#signatures");
-  await expect(page.getByRole("textbox", { name: `Complète (${label})` })).toBeVisible();
-  await page.getByRole("textbox", { name: `Complète (${label})` }).scrollIntoViewIfNeeded();
+  // La ligne de la signature, puis son éditeur dans la fenêtre : les deux se lisent sans déborder.
+  const open = page.getByRole("button", { name: `Modifier : Complète (${label})` });
+  await open.scrollIntoViewIfNeeded();
   await capture("telephone-sombre");
   await expectNoA11yViolations(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await open.click();
+  const sheet = page.getByRole("dialog", { name: `Signature : Complète (${label})` });
+  await expect(sheet.getByRole("textbox", { name: `Complète (${label})` })).toBeVisible();
+  await capture("telephone-sombre-fenetre");
+  await expectNoA11yViolations(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(await sheet.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await sheet.getByRole("button", { name: "Fermer" }).click();
 });
