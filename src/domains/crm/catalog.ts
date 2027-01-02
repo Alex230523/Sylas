@@ -110,3 +110,11 @@ export const DEFAULT_DIRECTORY_SETTINGS: DirectorySettings = {
   listColumns: [...LIST_COLUMNS],
   cardFields: ["tags", "contact", "last_exchange", "city"],
 };
+
+/** Le rôle « sans précision » : relier une personne à un projet sans dire ce qu'elle y fait (2 janvier 2027). */
+export const GENERIC_ROLE_TYPE = "contact";
+/** Liens personnels hors projet qu'un appui suffit à poser ; Famille et Amis restent des cercles (étiquettes). */
+export const PERSONAL_TIES = [
+  { typeId: "connaissance", label: "Connaissances" },
+  { typeId: "collegue", label: "Collègues" },
+] as const;

@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { withTransaction } from "../lib/db";
+import { nicknameInput, setNickname } from "../domains/crm/person-facts";
 import { addressBookUpdateSchema, updateAddressBook } from "../domains/crm/address-books";
 import { addInteractionNote, deleteInteractionNote, interactionNoteSchema } from "../domains/crm/interactions";
 import { encounterInput, encounterPatchInput, recordEncounter, removeFromEncounter, updateEncounter } from "../domains/crm/encounters";
@@ -51,8 +53,14 @@ export const createPersonAction = defineAction({
   summary: "Créer une personne (dans les contacts iCloud si un carnet est branché)",
   effect: "create",
   agents: "validation",
-  input: personInputSchema,
-  run: ({ db, actor }, input) => createPerson(db, input, actor),
+  // Le surnom est propre à SYLAS : il s'écrit dans la même transaction que la fiche, jamais dans iCloud.
+  input: z.object({ nickname: nicknameInput }).and(personInputSchema),
+  run: ({ db, actor }, { nickname, ...input }) =>
+    withTransaction(db, async (client) => {
+      const person = await createPerson(client, input, actor);
+      if (nickname) await setNickname(client, person.id, nickname, actor);
+      return person;
+    }),
 });
 
 export const updatePersonAction = defineAction({
@@ -61,8 +69,13 @@ export const updatePersonAction = defineAction({
   summary: "Modifier une personne (la fiche part vers iCloud)",
   effect: "update",
   agents: "validation",
-  input: z.object({ id, patch: personPatchSchema }),
-  run: ({ db, actor }, input) => updatePerson(db, input.id, input.patch, actor),
+  input: z.object({ id, patch: personPatchSchema, nickname: nicknameInput }),
+  run: ({ db, actor }, input) =>
+    withTransaction(db, async (client) => {
+      const person = await updatePerson(client, input.id, input.patch, actor);
+      if (input.nickname !== undefined) await setNickname(client, input.id, input.nickname, actor);
+      return person;
+    }),
 });
 
 export const deletePersonAction = defineAction({

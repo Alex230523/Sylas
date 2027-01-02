@@ -12,7 +12,13 @@ type Context = { params: Promise<{ id: string }> };
 export async function PATCH(request: Request, { params }: Context) {
   try {
     const id = uuidParam((await params).id);
-    return json({ person: await ownerAction(request, "crm.person.update", (patch) => ({ id, patch })) });
+    return json({
+      person: await ownerAction(request, "crm.person.update", (body) => {
+        // Le surnom reste dans SYLAS : il voyage à côté des champs de la fiche.
+        const { nickname, ...patch } = (body ?? {}) as Record<string, unknown>;
+        return { id, patch, nickname };
+      }),
+    });
   } catch (error) {
     return failure(error);
   }

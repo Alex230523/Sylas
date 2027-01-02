@@ -55,6 +55,8 @@ export function DirectoryResults({
   const [anchor, setAnchor] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ person: DirectoryEntry; x: number; y: number; opener: HTMLElement | null } | null>(null);
   const [bulk, setBulk] = useState<"list" | "mail" | null>(null);
+  // Le groupe proposé d'abord : le premier qui existe ; « » veut dire « un nouveau ».
+  const [groupChoice, setGroupChoice] = useState(lists[0]?.id ?? "");
   const { busy, error, notice, run } = useAction();
 
   // Même sans filtre, la fiche sait qu'elle vient de l'annuaire : elle montre la liste des voisins et y revient.
@@ -102,11 +104,33 @@ export function DirectoryResults({
     onTouchMove: () => window.clearTimeout(press.current),
   });
 
-  const favorite = (person: DirectoryEntry) =>
-    run(
-      () => api("/api/contacts/favoris", { body: { id: person.id, value: !person.favorite } }),
-      person.favorite ? "Retirée des favoris." : "Ajoutée aux favoris.",
+  // L'étoile répond à l'appui ; la liste relue la range ensuite devant, ou la remet à sa place.
+  const [starring, setStarring] = useState<Record<string, boolean>>({});
+  const starred = (person: DirectoryEntry) => starring[person.id] ?? person.favorite;
+  const favorite = async (person: DirectoryEntry) => {
+    const value = !starred(person);
+    setStarring((old) => ({ ...old, [person.id]: value }));
+    await run(
+      () => api("/api/contacts/favoris", { body: { id: person.id, value } }),
+      value ? "Ajoutée aux favoris." : "Retirée des favoris.",
     );
+    setStarring(({ [person.id]: _done, ...rest }) => rest);
+  };
+  const star = (p: DirectoryEntry) => (
+    <button
+      type="button"
+      className="star-toggle"
+      aria-pressed={starred(p)}
+      aria-label={`${starred(p) ? "Retirer des favoris" : "Mettre en favori"} : ${p.displayName}`}
+      title={starred(p) ? "Retirer des favoris" : "Mettre en favori"}
+      onClick={() => void favorite(p)}
+    >
+      <span aria-hidden="true">{starred(p) ? "★" : "☆"}</span>
+    </button>
+  );
+  const nickname = (p: DirectoryEntry) => p.nickname && <span className="person-nickname"> « {p.nickname} »</span>;
+  const starMany = () =>
+    run(() => api("/api/contacts/favoris/plusieurs", { body: { ids, value: true } }), "Étoile mise : ces personnes passent devant.");
 
   const selectionBar = selected.size > 0 && (
     <div className="selection-bar" role="region" aria-label="Sélection">
@@ -121,9 +145,17 @@ export function DirectoryResults({
         <button type="button" className="btn small" onClick={() => setBulk("mail")}>
           Préparer un mail collectif
         </button>
-        <button type="button" className="btn small" onClick={() => setBulk("list")} disabled={!lists.length}>
-          Ajouter à une liste
+        <button type="button" className="btn small" onClick={() => setBulk("list")}>
+          Ranger dans un groupe
         </button>
+        <button type="button" className="btn small" disabled={busy} onClick={() => void starMany()}>
+          Mettre une étoile
+        </button>
+        {ids.length === 2 && (
+          <Link className="btn small" href={`/contacts/doublons?a=${ids[0]}&b=${ids[1]}#comparer`}>
+            Fusionner ces deux fiches
+          </Link>
+        )}
         <a className="btn small" href={`${exportBase}&portee=selection&ids=${ids.join(",")}`}>
           Exporter la sélection
         </a>
@@ -155,15 +187,12 @@ export function DirectoryResults({
                   <Link href={href(p.id)} className="person-card-link">
                     {p.displayName}
                   </Link>
+                  {p.nickname && <p className="tiny soft truncate">« {p.nickname} »</p>}
                   {(p.jobTitle || p.organization) && (
                     <p className="tiny soft truncate">{[p.jobTitle, p.organization].filter(Boolean).join(" · ")}</p>
                   )}
                 </div>
-                {p.favorite && (
-                  <span className="person-star">
-                    ★<span className="sr"> favori</span>
-                  </span>
-                )}
+                {star(p)}
                 <input
                   type="checkbox"
                   className="person-check"
@@ -230,29 +259,27 @@ export function DirectoryResults({
                   </td>
                   <td>
                     <Link href={href(p.id)}>{p.displayName}</Link>
-                    {p.favorite && (
-                      <span className="person-star">
-                        {" "}
-                        ★<span className="sr"> favori</span>
-                      </span>
-                    )}
+                    {nickname(p)}
                   </td>
                   {columns.map((c) => (
                     <td key={c}>{cell(p, c)}</td>
                   ))}
                   <td>
-                    <button
-                      type="button"
-                      className="person-more"
-                      aria-haspopup="menu"
-                      aria-label={`Actions pour ${p.displayName}`}
-                      onClick={(e) => {
-                        const box = e.currentTarget.getBoundingClientRect();
-                        openMenu(p, box.right - 220, box.bottom + 4, e.currentTarget);
-                      }}
-                    >
-                      …
-                    </button>
+                    <span className="cluster" style={{ flexWrap: "nowrap", gap: 6 }}>
+                      {star(p)}
+                      <button
+                        type="button"
+                        className="person-more"
+                        aria-haspopup="menu"
+                        aria-label={`Actions pour ${p.displayName}`}
+                        onClick={(e) => {
+                          const box = e.currentTarget.getBoundingClientRect();
+                          openMenu(p, box.right - 220, box.bottom + 4, e.currentTarget);
+                        }}
+                      >
+                        …
+                      </button>
+                    </span>
                   </td>
                 </tr>
               ))}
@@ -279,13 +306,23 @@ export function DirectoryResults({
           }}
         />
       )}
-      <Dialog open={bulk === "list"} onClose={() => setBulk(null)} title="Ajouter à une liste" subtitle={`${selected.size} personne(s)`}>
+      <Dialog open={bulk === "list"} onClose={() => setBulk(null)} title="Ranger dans un groupe" subtitle={`${selected.size} personne(s)`}>
         <form
           className="stack"
           onSubmit={(e) => {
             e.preventDefault();
-            const listId = new FormData(e.currentTarget).get("liste") as string;
-            void run(() => api("/api/contacts/listes/membres", { body: { listId, personIds: ids } }), "Ajoutées à la liste.").then((ok) => {
+            const data = new FormData(e.currentTarget);
+            const listId = lists.length ? groupChoice : "";
+            const name = String(data.get("nom") ?? "").trim();
+            if (!listId && !name) return;
+            // Un nom tapé crée le groupe avec ces personnes ; sinon elles rejoignent le groupe choisi.
+            void run(
+              () =>
+                listId
+                  ? api("/api/contacts/listes/membres", { body: { listId, personIds: ids } })
+                  : api("/api/contacts/listes", { body: { name, kind: "manual", personIds: ids } }),
+              listId ? "Rangées dans le groupe." : "Groupe créé.",
+            ).then((ok) => {
               if (ok) {
                 setBulk(null);
                 router.refresh();
@@ -293,18 +330,27 @@ export function DirectoryResults({
             });
           }}
         >
-          <label className="field">
-            <span>Liste manuelle</span>
-            <select className="select" name="liste" required>
-              {lists.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          {lists.length > 0 && (
+            <label className="field">
+              <span>Groupe</span>
+              <select className="select" name="liste" value={groupChoice} onChange={(e) => setGroupChoice(e.target.value)}>
+                {lists.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+                <option value="">Nouveau groupe…</option>
+              </select>
+            </label>
+          )}
+          {(lists.length === 0 || groupChoice === "") && (
+            <label className="field">
+              <span>Nom du nouveau groupe</span>
+              <input className="input" name="nom" maxLength={80} autoComplete="off" placeholder="Potes de l'unif" required />
+            </label>
+          )}
           <button type="submit" className="btn primary" disabled={busy}>
-            Ajouter
+            Ranger
           </button>
         </form>
       </Dialog>

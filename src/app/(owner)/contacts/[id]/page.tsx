@@ -1,4 +1,4 @@
-import { AddMenu } from "@/components/add-menu";
+import { AddMenu, DialogButton } from "@/components/add-menu";
 import Link from "@/components/link";
 import { SourceLinks } from "@/components/transform/source-links";
 import { notFound, redirect } from "next/navigation";
@@ -59,13 +59,16 @@ import { formatBirthday, INTERACTION_KINDS, nextBirthday, RELATIONSHIP_KINDS } f
 import { listInteractions } from "@/domains/crm/interactions";
 import { photoOf } from "@/domains/crm/photos";
 import { getPerson } from "@/domains/crm/people";
-import { isFavorite, searchDirectory } from "@/domains/crm/directory";
+import { isFavorite, listContactLists, listsOfPerson, searchDirectory } from "@/domains/crm/directory";
+import { GENERIC_ROLE_TYPE } from "@/domains/crm/catalog";
+import { MergeWithButton } from "@/components/crm/merge-with";
+import { TiesEditor } from "@/components/crm/ties";
 import { directoryFilter, directorySearch, type DirectoryParams } from "@/domains/crm/directory-query";
 import { listAffiliations, listIdentities, listPersonLinks, listPersonRoles, listRelationTypes } from "@/domains/crm/identities";
 import { listMerges, personHistory, personProjectContexts } from "@/domains/crm/merge";
 import { CircleToggles, UndoMergeButton } from "@/components/crm/duplicates";
 import { EVENT_LABELS, type EventType } from "@/lib/events/catalog";
-import { isProjectContext } from "@/lib/contexts/projects";
+import { isProjectContext, projectContexts } from "@/lib/contexts/projects";
 import { listRelationships } from "@/domains/crm/relationships";
 import { getTask, isClosed } from "@/domains/tasks/tasks";
 import { getKeyring, getPool } from "@/server/runtime";
@@ -199,6 +202,8 @@ export default async function PersonPage({
     [touch = null],
     facts,
     profiles,
+    groups,
+    memberOf,
   ] = await Promise.all([
     listInteractions(pool, id, 60),
     listRelationships(pool, id),
@@ -233,7 +238,13 @@ export default async function PersonPage({
     // V7 14A : détails complémentaires et profils (la rubrique privée, elle, ne se lit qu'à l'ouverture).
     listFacts(pool, id),
     listIdentities(pool, id),
+    // 2 janvier 2027 : ses groupes (listes manuelles de l'annuaire), et ceux où la ranger.
+    listContactLists(pool).then((lists) => lists.filter((l) => l.kind === "manual")),
+    listsOfPerson(pool, id),
   ]);
+  // Le surnom montré à côté du nom : le principal, sinon le premier noté.
+  const nickname = facts.find((f) => f.field === "nickname")?.value ?? null;
+  const currentRoles = roles.filter((r) => r.validation === "validated" && !r.endedOn);
   // Les anciennes relations (sans sens) sont déjà dans `relationships` : ici, les liens déclarés, puis ceux à valider.
   const validatedLinks = declaredLinks.filter((l) => l.origin === "link");
   const personLinks = [...validatedLinks, ...suggestedLinks];
@@ -255,7 +266,11 @@ export default async function PersonPage({
               : null,
         )
       : null;
-  const projects = contexts.filter((c) => isProjectContext(c) && (projectIds.includes(c.id) || c.id === person.contextId));
+  // Un projet auquel Alex l'a reliée compte aussi, même sans tâche ni rendez-vous en commun.
+  const projects = contexts.filter(
+    (c) =>
+      isProjectContext(c) && (projectIds.includes(c.id) || c.id === person.contextId || currentRoles.some((r) => r.contextId === c.id)),
+  );
   // Le cercle de la personne préremplit la casquette d'un nouveau rendez-vous ; dans deux cercles, Alex choisit.
   const circles = (Object.keys(CIRCLE_CONTEXTS) as (keyof typeof CIRCLE_CONTEXTS)[]).filter((c) => person.tags.includes(c));
   const circleContext = circles.length === 1 ? CIRCLE_CONTEXTS[circles[0]!] : null;
@@ -860,6 +875,7 @@ export default async function PersonPage({
       </summary>
       <div style={{ marginTop: 12 }} className="stack">
         <PersonForm
+          nickname={nickname}
           person={{
             id: person.id,
             givenName: person.givenName,
@@ -1014,6 +1030,7 @@ export default async function PersonPage({
             <div style={{ minWidth: 0 }}>
               <h1 className="person-name">
                 {person.displayName}
+                {nickname && <span className="person-nickname"> « {nickname} »</span>}
                 {person.important && (
                   <span className="acc">
                     {" "}
@@ -1039,14 +1056,20 @@ export default async function PersonPage({
                     {c.label}
                   </Tag>
                 ))}
-                {roles
-                  .filter((r) => r.validation === "validated" && !r.endedOn)
+                {currentRoles
+                  // Relié à un projet sans précision : l'étiquette du projet, juste avant, le dit déjà.
+                  .filter((r) => !(r.typeId === GENERIC_ROLE_TYPE && r.contextId))
                   .map((r) => (
                     <Tag key={r.id} kind="relation">
                       {r.label}
                       {r.contextId ? ` · ${contextLabel(r.contextId)}` : ""}
                     </Tag>
                   ))}
+                {memberOf.map((g) => (
+                  <Link key={g.id} className="chip" href={`/contacts?liste=${g.id}`}>
+                    {g.name}
+                  </Link>
+                ))}
                 {person.contextLabel && !projects.some((c) => c.id === person.contextId) && (
                   <ContextChip label={person.contextLabel} color={person.contextColor} />
                 )}
@@ -1085,6 +1108,18 @@ export default async function PersonPage({
               Modifier
             </Link>
             <FavoriteButton id={person.id} favorite={favorite} />
+            <DialogButton label="Liens et groupes" className="btn" title="Liens et groupes" subtitle={person.displayName} wide keepOpen>
+              <TiesEditor
+                personId={person.id}
+                tags={person.tags}
+                roles={currentRoles.map((r) => ({ id: r.id, typeId: r.typeId, label: r.label, contextId: r.contextId }))}
+                groups={groups.map((g) => ({ id: g.id, label: g.name }))}
+                memberOf={memberOf.map((g) => g.id)}
+                projects={projectContexts(contexts.filter((c) => !c.archived_at)).map((c) => ({ id: c.id, label: c.label }))}
+                roleTypes={relationTypes.map((t) => ({ id: t.id, label: t.label }))}
+              />
+            </DialogButton>
+            <MergeWithButton id={person.id} name={person.displayName} />
             <AddMenu
               entries={[
                 {

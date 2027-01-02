@@ -118,6 +118,53 @@ export async function saveFact(db: Queryable, input: z.input<typeof factInput>, 
   });
 }
 
+export const nicknameInput = z
+  .string()
+  .trim()
+  .max(80)
+  .nullish()
+  .transform((v) => (v === undefined ? undefined : v || null));
+
+/**
+ * Le surnom montré à côté du nom (2 janvier 2027) : le surnom principal de la fiche. Un autre texte le remplace, un
+ * surnom déjà noté devient le principal, rien l'efface. Les autres surnoms de « Détails » ne bougent pas.
+ */
+export async function setNickname(db: Queryable, personId: string, value: string | null, actor: Actor): Promise<void> {
+  await withTransaction(db, async (client) => {
+    await lockLivePerson(client, personId);
+    const rows = (
+      await client.query<{ id: string; value: string; is_primary: boolean }>(
+        `SELECT id, value, is_primary FROM crm_person_facts WHERE person_item_id = $1 AND field = 'nickname'
+          ORDER BY is_primary DESC, created_at, id`,
+        [personId],
+      )
+    ).rows;
+    const shown = rows[0];
+    if (value === null) {
+      if (!shown) return;
+      await client.query("DELETE FROM crm_person_facts WHERE id = $1", [shown.id]);
+    } else {
+      const known = rows.find((r) => r.value.trim().toLowerCase() === value.toLowerCase());
+      if (known && known.id === shown?.id && known.value === value) return;
+      await client.query("UPDATE crm_person_facts SET is_primary = false WHERE person_item_id = $1 AND field = 'nickname' AND is_primary", [
+        personId,
+      ]);
+      if (known) await client.query("UPDATE crm_person_facts SET value = $2, is_primary = true WHERE id = $1", [known.id, value]);
+      else if (shown) await client.query("UPDATE crm_person_facts SET value = $2, is_primary = true WHERE id = $1", [shown.id, value]);
+      else
+        await client.query("INSERT INTO crm_person_facts (person_item_id, field, value, is_primary) VALUES ($1, 'nickname', $2, true)", [
+          personId,
+          value,
+        ]);
+    }
+    await emitEvent(client, {
+      type: "crm.identity_changed",
+      actor,
+      payload: { entity: "fact", action: value === null ? "removed" : "updated" },
+    });
+  });
+}
+
 export async function removeFact(db: Queryable, id: string, actor: Actor) {
   return withTransaction(db, async (client) => {
     const row = await client.query("DELETE FROM crm_person_facts WHERE id = $1", [id]);

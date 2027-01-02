@@ -6,6 +6,7 @@ import { safeCell, toCsv, toPdf, toXlsx, zipStore } from "@/domains/crm/export";
 const entry = (over: Partial<DirectoryEntry>): DirectoryEntry => ({
   id: over.id ?? "00000000-0000-4000-8000-000000000000",
   displayName: "Sans Nom",
+  nickname: null,
   givenName: null,
   familyName: null,
   jobTitle: null,
@@ -44,6 +45,12 @@ describe("tri stable", () => {
   const a = entry({ id: "a", displayName: "Anne Zed", givenName: "Anne", familyName: "Zed", lastExchangeAt: new Date("2026-05-01") });
   const b = entry({ id: "b", displayName: "Zoé Abel", givenName: "Zoé", familyName: "Abel" });
   const c = entry({ id: "c", displayName: "Marc Moyen", givenName: "Marc", familyName: "Moyen", lastExchangeAt: new Date("2026-06-01") });
+  it("met les favoris devant, puis suit le tri choisi", () => {
+    const star = entry({ id: "s", displayName: "Yann Zuzu", givenName: "Yann", familyName: "Zuzu", favorite: true });
+    const star2 = entry({ id: "t", displayName: "Alix Young", givenName: "Alix", familyName: "Young", favorite: true });
+    expect([a, star, b, c, star2].sort(comparator("name")).map((e) => e.id)).toEqual(["t", "s", "b", "c", "a"]);
+    expect([a, star, b, c].sort(comparator("last_exchange")).map((e) => e.id)).toEqual(["s", "c", "a", "b"]);
+  });
   it("par nom, par prénom, et valeurs inconnues en fin de liste", () => {
     expect([a, b, c].sort(comparator("name")).map((e) => e.id)).toEqual(["b", "c", "a"]);
     expect([a, b, c].sort(comparator("first_name")).map((e) => e.id)).toEqual(["a", "c", "b"]);

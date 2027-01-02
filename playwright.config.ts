@@ -282,6 +282,8 @@ export default defineConfig({
     },
     // Fiches proposées (29/12/2026) : créer, relier, écarter les personnes sans fiche.
     { name: "contacts-proposes", testMatch: "contacts-proposes.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Contacts (2 janvier 2027) : surnom, étoiles, fusion à la main, liens et groupes.
+    { name: "contacts-fiches", testMatch: "contacts-fiches.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 14C : opérations de Finances d'une personne, proches reliés.
     { name: "v7-contacts-liens", testMatch: "v7-contacts-liens.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Logos des plateformes (29/12/2026) : pastille d'une conversation, avec et sans logo déposé.

@@ -6,8 +6,10 @@ import {
   deleteContactList,
   directorySettingsInput,
   favoriteInput,
+  favoritesInput,
   listMembersInput,
   setFavorite,
+  setFavorites,
   updateContactList,
   updateDirectorySettings,
   updateListInput,
@@ -26,6 +28,16 @@ export const setFavoriteAction = defineAction({
   agents: "forbidden",
   input: favoriteInput,
   run: ({ db, actor }, input) => setFavorite(db, input, actor),
+});
+
+export const setFavoritesAction = defineAction({
+  name: "crm.favorite.set_many",
+  module: "crm",
+  summary: "Mettre ou retirer l'étoile de plusieurs personnes à la fois",
+  effect: "update",
+  agents: "forbidden",
+  input: favoritesInput,
+  run: ({ db, actor }, input) => setFavorites(db, input, actor),
 });
 
 export const updateDirectorySettingsAction = defineAction({

@@ -1,5 +1,5 @@
 import { matchName } from "./format";
-import type { Birthday, LabeledValue } from "./vcard";
+import type { Birthday, LabeledValue, PostalAddress } from "./vcard";
 
 /**
  * Plan unique 35 : reconnaître deux fiches qui désignent sans doute la même personne, et préparer leur
@@ -175,6 +175,8 @@ export type MergeableFields = {
   jobTitle: string | null;
   emails: LabeledValue[];
   phones: LabeledValue[];
+  /** Absent des fusions enregistrées avant le 2 janvier 2027 : elles ne touchaient pas aux adresses postales. */
+  addresses?: PostalAddress[];
   birthday: Birthday | null;
   notes: string | null;
   tags: string[];
@@ -192,10 +194,20 @@ export type ChoiceField = (typeof CHOICE_FIELDS)[number];
 /** Les textes longs : gardés, l'un, l'autre, ou les deux l'un sous l'autre. */
 export const TEXT_FIELDS = ["notes", "giftIdeas"] as const;
 export type TextField = (typeof TEXT_FIELDS)[number];
-export type MergeChoices = Partial<Record<ChoiceField, MergeSide>> & Partial<Record<TextField, MergeSide | "both">>;
+/** Les champs qu'Alex peut aussi réécrire lui-même quand les deux fiches ne sont pas d'accord. */
+export const CUSTOM_FIELDS = ["givenName", "familyName", "organization", "jobTitle"] as const;
+export type CustomField = (typeof CUSTOM_FIELDS)[number];
+
+export type MergeChoices = Partial<Record<ChoiceField, MergeSide>> &
+  Partial<Record<TextField, MergeSide | "both">> & { custom?: Partial<Record<CustomField, string>> };
+
+/** Deux adresses postales sont la même quand rue, code postal et ville se lisent pareil. */
+export function addressKey(a: PostalAddress): string {
+  return [a.street, a.postalCode, a.city, a.countryCode ?? a.country].map((v) => matchName(v ?? "")).join("|");
+}
 
 export const FIELD_LABELS: Record<
-  ChoiceField | TextField | "emails" | "phones" | "tags" | "customFields" | "important" | "keepInTouchDays",
+  ChoiceField | TextField | "emails" | "phones" | "tags" | "customFields" | "important" | "keepInTouchDays" | "addresses",
   string
 > = {
   givenName: "Prénom",
@@ -213,6 +225,7 @@ export const FIELD_LABELS: Record<
   customFields: "Champs libres",
   important: "Importante",
   keepInTouchDays: "Prendre des nouvelles",
+  addresses: "Adresses postales",
 };
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -258,11 +271,12 @@ export function mergeFields(
     const choice = choices[f] ?? "both";
     return choice === "keep" ? k : choice === "drop" ? d : `${k}\n\n${d}`;
   };
+  const written = (f: CustomField) => choices.custom?.[f]?.trim() || pick(f);
   return {
-    givenName: pick("givenName"),
-    familyName: pick("familyName"),
-    organization: pick("organization"),
-    jobTitle: pick("jobTitle"),
+    givenName: written("givenName"),
+    familyName: written("familyName"),
+    organization: written("organization"),
+    jobTitle: written("jobTitle"),
     birthday: pick("birthday"),
     linkedinUrl: pick("linkedinUrl"),
     contextId: pick("contextId"),
@@ -270,6 +284,8 @@ export function mergeFields(
     giftIdeas: text("giftIdeas"),
     emails: unionBy(keep.emails, drop.emails, (e) => normalizeEmail(e.value)),
     phones: unionBy(keep.phones, drop.phones, (t) => normalizePhone(t.value, countryCode)),
+    // Jusqu'au 2 janvier 2027, l'adresse de la fiche écartée se perdait.
+    addresses: unionBy(keep.addresses ?? [], drop.addresses ?? [], addressKey).slice(0, 20),
     tags: [...new Set([...keep.tags, ...drop.tags])],
     customFields: unionBy(keep.customFields, drop.customFields, (c) => c.label.trim().toLowerCase()),
     important: keep.important || drop.important,
@@ -299,6 +315,7 @@ export function sameFields(a: MergeableFields, b: MergeableFields, countryCode =
     (a.birthday?.year ?? null) === (b.birthday?.year ?? null) &&
     set(a.emails.map((e) => normalizeEmail(e.value))) === set(b.emails.map((e) => normalizeEmail(e.value))) &&
     set(a.phones.map((t) => normalizePhone(t.value, countryCode))) === set(b.phones.map((t) => normalizePhone(t.value, countryCode))) &&
+    (a.addresses === undefined || b.addresses === undefined || set(a.addresses.map(addressKey)) === set(b.addresses.map(addressKey))) &&
     set(a.tags) === set(b.tags) &&
     a.important === b.important &&
     a.keepInTouchDays === b.keepInTouchDays

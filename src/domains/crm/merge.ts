@@ -16,7 +16,7 @@ import {
   type MergeChoices,
 } from "./dedupe";
 import { getPerson, queueChange, setPersonEmails, updatePerson, type Person } from "./people";
-import type { LabeledValue } from "./vcard";
+import type { LabeledValue, PostalAddress } from "./vcard";
 
 /**
  * Plan unique 35 : doublons et fusion avec accord.
@@ -145,6 +145,15 @@ export const mergeInputSchema = z.strictObject({
       ...Object.fromEntries(TEXT_FIELDS.map((f) => [f, z.enum(["keep", "drop", "both"]).optional()])),
     })
     .default({}),
+  /** « Écrire autre chose » : la valeur tapée par Alex l'emporte sur les deux fiches. */
+  custom: z
+    .strictObject({
+      givenName: z.string().trim().min(1).max(200).optional(),
+      familyName: z.string().trim().min(1).max(200).optional(),
+      organization: z.string().trim().min(1).max(200).optional(),
+      jobTitle: z.string().trim().min(1).max(200).optional(),
+    })
+    .default({}),
   /** Second accord : supprimer aussi la fiche en double dans iCloud. */
   deleteRemote: z.boolean().default(false),
 });
@@ -159,6 +168,8 @@ type Row = {
   job_title: string | null;
   emails: LabeledValue[];
   phones: LabeledValue[];
+  /** Absent des états d'avant enregistrés avant le 2 janvier 2027. */
+  addresses?: PostalAddress[];
   birthday_month: number | null;
   birthday_day: number | null;
   birth_year: number | null;
@@ -186,7 +197,7 @@ async function lockRow(client: PoolClient, id: string): Promise<Row> {
   const row = (
     await client.query<Row>(
       `SELECT p.item_id, i.title, i.context_id, p.given_name, p.family_name, p.organization, p.job_title, p.emails, p.phones,
-              p.birthday_month, p.birthday_day, p.birth_year, p.notes, p.tags, p.important, p.keep_in_touch_days, p.gift_ideas,
+              p.addresses, p.birthday_month, p.birthday_day, p.birth_year, p.notes, p.tags, p.important, p.keep_in_touch_days, p.gift_ideas,
               p.custom_fields, p.linkedin_url, p.sync_state, p.merged_into, i.archived_at IS NOT NULL AS archived,
               p.address_book_id, p.href, p.uid, p.etag, p.vcard, ab.connector_id, ab.remote_url,
               (ab.writable AND ab.sync_enabled AND ab.removed_at IS NULL) AS book_usable
@@ -207,6 +218,7 @@ const fieldsOf = (r: Row): MergeableFields => ({
   jobTitle: r.job_title,
   emails: r.emails,
   phones: r.phones,
+  addresses: r.addresses,
   birthday: r.birthday_month && r.birthday_day ? { month: r.birthday_month, day: r.birthday_day, year: r.birth_year } : null,
   notes: r.notes,
   tags: r.tags,
@@ -506,7 +518,7 @@ export async function mergePeople(
 
     const moved = await moveReferences(client, keep.item_id, drop.item_id);
 
-    const merged = mergeFields(fieldsOf(keep), fieldsOf(drop), d.choices as MergeChoices);
+    const merged = mergeFields(fieldsOf(keep), fieldsOf(drop), { ...d.choices, custom: d.custom } as MergeChoices);
     // La fiche gardée prend les champs fusionnés : une fiche d'iCloud part vers iCloud par la boîte d'envoi.
     await updatePerson(
       client,
@@ -518,6 +530,7 @@ export async function mergePeople(
         jobTitle: merged.jobTitle,
         emails: merged.emails,
         phones: merged.phones,
+        addresses: merged.addresses,
         birthday: merged.birthday,
         notes: merged.notes,
         tags: merged.tags,
@@ -655,6 +668,8 @@ export async function undoMerge(db: Queryable, mergeId: string, actor: Actor, me
         jobTitle: before.job_title,
         emails: before.emails,
         phones: before.phones,
+        // Une fusion d'avant le 2 janvier 2027 n'a pas touché aux adresses : rien à remettre.
+        ...(before.addresses ? { addresses: before.addresses } : {}),
         birthday:
           before.birthday_month && before.birthday_day
             ? { month: before.birthday_month, day: before.birthday_day, year: before.birth_year }
