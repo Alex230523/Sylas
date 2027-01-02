@@ -154,6 +154,15 @@ test("réglages : sept groupes, la recherche filtre, une ligne mène à sa page"
   await expect(clubSheet.getByLabel("Lien d'abonnement (.ics)")).toBeVisible();
   await clubSheet.getByRole("button", { name: "Fermer" }).click();
   if (folder) await page.screenshot({ path: `${folder}/reglages-agenda.png`, fullPage: true });
+  await page.goto("/reglages/contacts");
+  const icloud = page.getByRole("region", { name: /^Contacts iCloud/ });
+  await expect(icloud.getByText(/Mot de passe d'application :/)).toHaveCount(0);
+  await icloud.getByRole("button", { name: /^(Brancher les contacts iCloud|Remplacer les identifiants)$/ }).click();
+  const icloudSheet = page.getByRole("dialog", { name: "Contacts iCloud" });
+  await expect(icloudSheet.getByText(/Mot de passe d'application :/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await icloudSheet.getByRole("button", { name: "Fermer" }).click();
+  if (folder) await page.screenshot({ path: `${folder}/reglages-contacts.png`, fullPage: true });
   await page.goto("/reglages/mails");
   const senders = page.getByRole("region", { name: /^Expéditeurs reliés/ });
   await senders.getByRole("button", { name: "Relier un expéditeur" }).click();

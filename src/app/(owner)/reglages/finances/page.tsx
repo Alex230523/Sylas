@@ -1,6 +1,7 @@
 import Link from "@/components/link";
 import { formatAgo, formatDay } from "@/components/format";
 import { Empty, Panel, StatusDot } from "@/components/hud";
+import { DialogButton } from "@/components/add-menu";
 import { ReconfirmIdentity } from "@/components/auth/reconfirm";
 import {
   ActualConnectForm,
@@ -76,8 +77,20 @@ export default async function FinanceSettingsPage() {
               ))}
             </ul>
           )}
+          {/* Règle 8 des Réglages (02/01/2027) : le bloc montre les budgets ; le branchement s'ouvre dans une fenêtre.
+              Elle reste ouverte entre ses deux temps (essayer, puis choisir les budgets). */}
           {recent ? (
-            <ActualConnectForm suggestedPublicUrl={suggested} contexts={options} />
+            <div className="cluster">
+              <DialogButton
+                label={budgets.length ? "Brancher un autre budget" : "Brancher Actual"}
+                className={budgets.length ? "btn small" : "btn primary"}
+                title="Brancher Actual Budget"
+                wide
+                keepOpen
+              >
+                <ActualConnectForm suggestedPublicUrl={suggested} contexts={options} />
+              </DialogButton>
+            </div>
           ) : (
             <div className="stack">
               <p className="tiny soft">Brancher Actual (un mot de passe) demande une confirmation de moins de 30 minutes.</p>
@@ -90,10 +103,12 @@ export default async function FinanceSettingsPage() {
             <Empty>Aucun budget suivi pour l&apos;instant.</Empty>
           ) : recent ? (
             <div className="stack">
-              <p className="tiny soft">
-                Changé dans Actual ? Donne-le ici : SYLAS l&apos;essaie, puis le recopie dans chaque budget suivi.
-              </p>
-              <ActualPasswordForm />
+              <p className="tiny soft">Changé dans Actual ? SYLAS l&apos;essaie, puis le recopie dans chaque budget suivi.</p>
+              <div className="cluster">
+                <DialogButton label="Changer le mot de passe" title="Mot de passe d'Actual">
+                  <ActualPasswordForm />
+                </DialogButton>
+              </div>
             </div>
           ) : (
             <div className="stack">
@@ -143,13 +158,22 @@ export default async function FinanceSettingsPage() {
                     {a.expiresOn ? `Accès valable jusqu'au ${formatDay(a.expiresOn)}` : "Date de l'accès pas encore notée"}
                     {a.lastBankSyncAt ? ` · dernière synchro ${formatAgo(a.lastBankSyncAt.toISOString())}` : ""}
                   </span>
-                  <ConsentForm
-                    connectorId={a.connectorId}
-                    remoteId={a.remoteId}
-                    account={a.name}
-                    givenOn={a.consentGivenOn}
-                    days={a.consentDays}
-                  />
+                  <div className="cluster">
+                    <DialogButton
+                      label="Noter l'accès"
+                      hidden={` : ${a.name}`}
+                      title={`Accès bancaire : ${a.name}`}
+                      subtitle={a.budgetName}
+                    >
+                      <ConsentForm
+                        connectorId={a.connectorId}
+                        remoteId={a.remoteId}
+                        account={a.name}
+                        givenOn={a.consentGivenOn}
+                        days={a.consentDays}
+                      />
+                    </DialogButton>
+                  </div>
                 </li>
               ))}
             </ul>

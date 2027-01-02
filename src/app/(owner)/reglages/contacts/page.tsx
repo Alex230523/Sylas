@@ -9,6 +9,7 @@ import { CONTACTS_CONNECTOR_ID } from "@/connectors/contacts-accounts";
 import { listConnectors } from "@/connectors/store";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { DialogButton } from "@/components/add-menu";
 import { SettingsStage } from "@/components/settings/stages";
 
 export const metadata = { title: "Contacts — réglages" };
@@ -96,7 +97,20 @@ export default async function ContactsSettingsPage() {
               {contacts.last_error && ` · ${contacts.last_error}`}
             </p>
           )}
-          <ContactsConnectForm connected={Boolean(contacts)} calendarConnected={Boolean(calendar)} />
+          {/* Règle 8 des Réglages : le bloc dit l'état ; les identifiants se saisissent dans une fenêtre. */}
+          <div className="cluster">
+            <DialogButton
+              label={contacts ? "Remplacer les identifiants" : "Brancher les contacts iCloud"}
+              className={contacts ? "btn small" : "btn primary"}
+              title="Contacts iCloud"
+              wide
+            >
+              <ContactsConnectForm connected={Boolean(contacts)} calendarConnected={Boolean(calendar)} />
+            </DialogButton>
+            {!contacts && (
+              <span className="tiny soft">Avec un mot de passe d&apos;application, ou celui de l&apos;agenda s&apos;il est branché.</span>
+            )}
+          </div>
         </Panel>
         <Panel id="carnets" title="Carnets d'adresses" span={6} aside={books.length}>
           {books.length === 0 ? (
