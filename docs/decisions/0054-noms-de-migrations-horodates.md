@@ -35,6 +35,9 @@ créent une migration au même moment sur deux branches, avant que l'un ait publ
    Une paire s'y ajoute le 25/12/2026, `202612250949_contacts_operations_proches` et
    `202612250949_sante_frequence_cardiaque` (`SAME_MINUTE_PAIR`) : créées à la même minute, fusionnées à
    quelques secondes d'écart, sans table commune. Publiées, elles gardent leur nom.
+   Une seconde paire le 02/01/2027, `202701020048_contacts_lien_sans_precision` et
+   `202701020048_itineraires_google` (#414, #416, `SAME_MINUTE_PAIRS`) : même cause, même réponse. `main`
+   ne migrait plus tant qu'elle n'était pas admise.
 2. **Les nouvelles migrations portent l'heure UTC de leur création** : `AAAAMMJJHHMM_sujet.sql`, créées
    par `npm run db:new sujet`. Deux agents qui en créent une au même moment ne prennent le même nom que
    dans la même minute **et** sur le même sujet. Les numéros à quatre chiffres s'arrêtent à 0066

@@ -101,6 +101,12 @@ test("réglages : Actual branché en deux temps, mot de passe essayé, budgets c
   await expect(page.getByRole("heading", { name: "Finances", level: 1 })).toBeVisible();
   await expectNoA11yViolations(page);
 
+  // Le branchement s'ouvre dans une fenêtre, qui reste ouverte entre ses deux temps (règle 8 des Réglages).
+  await page
+    .getByRole("region", { name: /^Actual Budget/ })
+    .getByRole("button", { name: "Brancher Actual" })
+    .click();
+  await expect(page.getByRole("dialog", { name: "Brancher Actual Budget" })).toBeVisible();
   await page.getByLabel("Adresse d'Actual sur le NAS").fill(E2E_FAKE_ACTUAL_URL);
   // Le panneau « Mot de passe d'Actual » porte le même nom que le champ : viser le champ par son rôle.
   const password = page.getByRole("textbox", { name: "Mot de passe d'Actual", exact: true });
@@ -229,8 +235,11 @@ test("revue du mois, cockpit et réglages du lot 4", async () => {
       .getByText("Compte courant")
       .first(),
   ).toBeVisible();
-  await page.getByLabel("Accès donné le (Compte courant)").fill(addDays(today, -80));
-  await page.getByRole("button", { name: "Noter pour Compte courant" }).click();
+  await page.getByRole("button", { name: "Noter l'accès : Compte courant" }).click();
+  const access = page.getByRole("dialog", { name: "Accès bancaire : Compte courant" });
+  await access.getByLabel("Accès donné le (Compte courant)").fill(addDays(today, -80));
+  await access.getByRole("button", { name: "Noter pour Compte courant" }).click();
+  await expect(access).toBeHidden();
   await expect(page.getByRole("status").filter({ hasText: "14 jours avant la fin" })).toBeVisible();
   await expect(page.getByText(`Accès valable jusqu'au ${formatDay(addDays(today, 10))}`)).toBeVisible();
   await expectNoA11yViolations(page);
